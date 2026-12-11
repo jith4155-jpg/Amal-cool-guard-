@@ -6,10 +6,12 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import {
   auth,
@@ -17,11 +19,13 @@ import {
   toAppUser,
   mapProductFromDb,
   mapLiveItemFromDb,
+  mapReviewFromDb,
+  mapReviewToDb,
   uploadDataUrlToStorage,
   OperationType,
   handleFirestoreError,
 } from '../firebase';
-import { Product } from '../data/mockProducts';
+import { Product, ProductReview } from '../data/mockProducts';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -49,6 +53,9 @@ import {
   getLiveItems,
   liveItemToProduct,
   getYoutubeEmbedUrl,
+  getProductReviews,
+  saveProductReview,
+  syncRemoteReviews,
 } from '../utils/storeSync';
 
 type DetailedProduct = Product & { liveVideos?: string[]; isLiveDeal?: boolean };
@@ -125,14 +132,17 @@ export default function ProductDetails() {
     setTimeout(() => setCopiedUpi(false), 1800);
   };
 
-  // Interactive Reviews state
-  const [reviewsList, setReviewsList] = useState<any[]>([
-    { name: 'Rahul K.', location: 'Wayanad', rating: 5, comment: 'Very good for summer bike riding in Wayanad sun! Keeps heat away nicely.', date: '2 days ago' },
-    { name: 'Anil Kumar', location: 'Kozhikode', rating: 5, comment: 'Super quality coat. Delivery was quick and payment on delivery worked smooth.', date: '1 week ago' }
-  ]);
+  // Interactive Reviews state (synced with storeSync & Firestore)
+  const [reviewsList, setReviewsList] = useState<ProductReview[]>(() =>
+    getProductReviews(id).filter(r => r.status !== 'hidden')
+  );
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [newRating, setNewRating] = useState(5);
+  const [reviewerName, setReviewerName] = useState('');
+  const [reviewerLocation, setReviewerLocation] = useState('');
   const [reviewerComment, setReviewerComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewSubmittedNotice, setReviewSubmittedNotice] = useState(false);
 
   const resolveDefaultPaymentMethod = (settings: StorePaymentSettings): string => {
     if (settings.enableUPI !== false) return 'UPI';
@@ -338,42 +348,111 @@ export default function ProductDetails() {
           )
       : null;
 
-    const localRev = safeJsonParse<any[]>(localStorage.getItem(`amal_reviews_${id}`), []);
-    if (localRev.length > 0) {
-      setReviewsList(prev => [...localRev, ...prev]);
+    // Migrate any legacy per-product localStorage reviews into unified store
+    const legacyLocalRev = safeJsonParse<any[]>(localStorage.getItem(`amal_reviews_${id}`), []);
+    if (id && legacyLocalRev.length > 0) {
+      legacyLocalRev.forEach((legacy, idx) => {
+        if (legacy && legacy.comment) {
+          saveProductReview({
+            id: legacy.id || `legacy_${id}_${idx}_${String(legacy.comment).slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}`,
+            productId: id,
+            productName: product?.name,
+            userName: legacy.name || 'Verified Customer',
+            location: legacy.location || 'Customer',
+            rating: Math.max(1, Math.min(5, Number(legacy.rating || 5))),
+            comment: String(legacy.comment),
+            status: 'approved',
+            createdAt: legacy.createdAt || new Date().toISOString(),
+          });
+        }
+      });
+      localStorage.removeItem(`amal_reviews_${id}`);
     }
+
+    const refreshLocalReviews = () => {
+      if (!isMounted || !id) return;
+      setReviewsList(getProductReviews(id).filter(r => r.status !== 'hidden'));
+    };
+    refreshLocalReviews();
+
+    const unsubReviews = id
+      ? onSnapshot(
+          query(collection(db, 'reviews'), where('productId', '==', id)),
+          snap => {
+            if (!isMounted) return;
+            const fetched = snap.docs.map(d => mapReviewFromDb(d.data(), d.id));
+            if (fetched.length > 0) {
+              syncRemoteReviews(fetched);
+            }
+            setReviewsList(getProductReviews(id).filter(r => r.status !== 'hidden'));
+          },
+          err => {
+            console.warn('Firestore reviews listener warning:', err);
+          }
+        )
+      : null;
+
+    const handleReviewsSync = () => refreshLocalReviews();
+    window.addEventListener('amal_store_updated', handleReviewsSync);
 
     return () => {
       isMounted = false;
       unsubSettings();
       if (unsubProd) unsubProd();
+      if (unsubReviews) unsubReviews();
+      window.removeEventListener('amal_store_updated', handleReviewsSync);
       window.removeEventListener('amal_store_updated', handleSync);
       window.removeEventListener('storage', handleSync);
     };
   }, [id]);
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewerComment.trim()) return;
+    if (!reviewerComment.trim() || !id || submittingReview) return;
 
-    const newRev = {
-      name: 'Verified Customer',
-      location: 'Customer',
+    setSubmittingReview(true);
+    const reviewId = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const resolvedName =
+      reviewerName.trim() ||
+      profile?.name ||
+      user?.displayName ||
+      'Verified Customer';
+    const savedLoc = getSavedDeliveryLocation();
+    const resolvedLocation =
+      reviewerLocation.trim() ||
+      (savedLoc && !isPlaceholderLocation(savedLoc.displayName) ? savedLoc.displayName : '') ||
+      'Customer';
+
+    const newRev: ProductReview = {
+      id: reviewId,
+      productId: id,
+      productName: product?.name || 'Product',
+      userId: user?.uid || '',
+      userEmail: user?.email || '',
+      userName: resolvedName,
+      location: resolvedLocation,
       rating: newRating,
       comment: reviewerComment.trim(),
-      date: 'Just now'
+      status: 'approved',
+      createdAt: new Date().toISOString(),
     };
 
-    const updated = [newRev, ...reviewsList];
-    setReviewsList(updated);
+    saveProductReview(newRev);
+    setReviewsList(getProductReviews(id).filter(r => r.status !== 'hidden'));
 
-    // Save to localStorage
-    const stored = JSON.parse(localStorage.getItem(`amal_reviews_${id}`) || '[]');
-    localStorage.setItem(`amal_reviews_${id}`, JSON.stringify([newRev, ...stored]));
+    try {
+      await setDoc(doc(db, 'reviews', reviewId), mapReviewToDb(newRev));
+    } catch (err) {
+      console.warn('Firestore review submit warning:', err);
+    }
 
-    // Reset form
     setReviewerComment('');
+    setReviewerName('');
+    setReviewerLocation('');
     setShowReviewForm(false);
+    setSubmittingReview(false);
+    setReviewSubmittedNotice(true);
+    setTimeout(() => setReviewSubmittedNotice(false), 3500);
   };
 
   const triggerUpiPayment = (orderId: string, amount: number) => {
@@ -1125,6 +1204,12 @@ export default function ProductDetails() {
                 </button>
               </div>
 
+              {reviewSubmittedNotice && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold">
+                  ✓ Thank you! Your rating &amp; review has been saved.
+                </div>
+              )}
+
               {showReviewForm && (
                 <form onSubmit={handleReviewSubmit} className="bg-blue-50/70 p-4 rounded-xl border border-blue-200 space-y-3">
                   <p className="text-xs font-bold text-blue-900">Add Rating & Review:</p>
@@ -1147,6 +1232,23 @@ export default function ProductDetails() {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      placeholder="Your Name (optional)"
+                      value={reviewerName}
+                      onChange={e => setReviewerName(e.target.value)}
+                      className="w-full p-2.5 text-xs bg-white border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <input
+                      type="text"
+                      placeholder="City / District (optional)"
+                      value={reviewerLocation}
+                      onChange={e => setReviewerLocation(e.target.value)}
+                      className="w-full p-2.5 text-xs bg-white border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
                   <textarea
                     placeholder="Share your experience with this product..."
                     required
@@ -1158,29 +1260,38 @@ export default function ProductDetails() {
 
                   <button
                     type="submit"
-                    className="w-full h-10 bg-blue-600 text-white font-bold rounded-lg text-xs shadow-xs hover:bg-blue-700 transition"
+                    disabled={submittingReview}
+                    className="w-full h-10 bg-blue-600 disabled:opacity-60 text-white font-bold rounded-lg text-xs shadow-xs hover:bg-blue-700 transition"
                   >
-                    Submit Review
+                    {submittingReview ? 'Submitting...' : 'Submit Review'}
                   </button>
                 </form>
               )}
 
               <div className="space-y-2.5">
-                {reviewsList.map((rev, idx) => (
-                  <div key={idx} className="p-3.5 bg-gray-50 rounded-xl text-xs border border-gray-100 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-gray-900">
-                        {rev.name} ({rev.location})
-                      </span>
-                      <span className="text-amber-500 font-bold tabular-nums">
-                        {'★'.repeat(rev.rating)}
-                        {'☆'.repeat(5 - rev.rating)}
-                      </span>
+                {reviewsList.length === 0 ? (
+                  <p className="text-xs text-gray-500 py-2">
+                    No reviews yet. Be the first to rate and review this product!
+                  </p>
+                ) : (
+                  reviewsList.map((rev, idx) => (
+                    <div key={rev.id || idx} className="p-3.5 bg-gray-50 rounded-xl text-xs border border-gray-100 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-gray-900">
+                          {rev.userName || 'Verified Customer'} ({rev.location || 'Customer'})
+                        </span>
+                        <span className="text-amber-500 font-bold tabular-nums">
+                          {'★'.repeat(Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
+                          {'☆'.repeat(5 - Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
+                        </span>
+                      </div>
+                      <p className="text-gray-700 leading-relaxed">{rev.comment}</p>
+                      <p className="text-[10px] text-gray-400 text-right">
+                        {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : 'Recent'}
+                      </p>
                     </div>
-                    <p className="text-gray-700 leading-relaxed">{rev.comment}</p>
-                    <p className="text-[10px] text-gray-400 text-right">{rev.date}</p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

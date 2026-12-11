@@ -26,11 +26,13 @@ import {
   mapProductFromDb,
   mapProductToDb,
   mapPromoterFromDb,
+  mapReviewFromDb,
+  mapReviewToDb,
   OperationType,
   uploadDataUrlToStorage,
 } from '../firebase';
 import AdminLiveTab from './AdminLiveTab';
-import { Product, ProductPlacement } from '../data/mockProducts';
+import { Product, ProductPlacement, ProductReview } from '../data/mockProducts';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import {
   type CategoryItem,
@@ -89,6 +91,11 @@ import {
   getLiveItems,
   mergeRemoteLiveItems,
   syncDeletedLiveItemIds,
+  getAllCustomerReviews,
+  saveProductReview,
+  deleteProductReview,
+  syncRemoteReviews,
+  saveQuickProductRating,
   type LiveSaleConfig,
   type LiveSaleItem,
 } from '../utils/storeSync';
@@ -138,7 +145,7 @@ export default function AdminDashboard() {
     }
   }, [navigate]);
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'customers' | 'products' | 'live' | 'promoters' | 'payments'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'customers' | 'products' | 'reviews' | 'live' | 'promoters' | 'payments'>('orders');
 
   // Toast feedback state (replaces blocked window.alert)
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -178,12 +185,16 @@ export default function AdminDashboard() {
   const [savingProduct, setSavingProduct] = useState(false);
   const [syncingCloudCatalog, setSyncingCloudCatalog] = useState(false);
 
-  // Custom commission inputs, Tracking ID drafts & Delivery Days ETA drafts
+  // Custom commission inputs, Tracking ID drafts, Delivery Days ETA & Inline Product Rating drafts
   const [customCommissionInputs, setCustomCommissionInputs] = useState<Record<string, string>>({});
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { trackingId: string; trackingUrl: string; courierName: string }>
   >({});
   const [deliveryDaysDrafts, setDeliveryDaysDrafts] = useState<Record<string, string>>({});
+  const [ratingDrafts, setRatingDrafts] = useState<Record<string, string>>({});
+  const [savingRatingId, setSavingRatingId] = useState<string | null>(null);
+  const [customerReviews, setCustomerReviews] = useState<ProductReview[]>(() => getAllCustomerReviews());
+  const [reviewProductFilter, setReviewProductFilter] = useState<string>('all');
 
   // Payment & store settings state
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() => getPaymentSettings());
@@ -340,11 +351,33 @@ export default function AdminDashboard() {
       }
     );
 
+    const unsubReviews = onSnapshot(
+      collection(db, 'reviews'),
+      snap => {
+        const fetched = snap.docs.map(d => mapReviewFromDb(d.data(), d.id));
+        if (fetched.length > 0) {
+          setCustomerReviews(syncRemoteReviews(fetched));
+        } else {
+          setCustomerReviews(getAllCustomerReviews());
+        }
+      },
+      err => {
+        console.warn('Firestore reviews listener warning:', err);
+      }
+    );
+
+    const handleLocalSync = () => {
+      setCustomerReviews(getAllCustomerReviews());
+    };
+    window.addEventListener('amal_store_updated', handleLocalSync);
+
     return () => {
       unsubProducts();
       unsubCategories();
       unsubLiveConfig();
       unsubLiveItems();
+      unsubReviews();
+      window.removeEventListener('amal_store_updated', handleLocalSync);
     };
   }, []);
 
@@ -1095,6 +1128,65 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleSaveQuickRating = async (prod: Product, overrideVal?: number) => {
+    const rawStr = overrideVal !== undefined ? String(overrideVal) : (ratingDrafts[prod.id] ?? String(prod.rating ?? 4.8));
+    const parsed = Number(rawStr);
+    if (Number.isNaN(parsed)) {
+      showToast('Enter a valid rating between 1.0 and 5.0', 'error');
+      return;
+    }
+    const clamped = Math.max(1, Math.min(5, Math.round(parsed * 10) / 10));
+    setSavingRatingId(prod.id);
+    const { products: nextProducts, updated } = saveQuickProductRating(prod.id, clamped);
+    setProducts(nextProducts);
+    setRatingDrafts(prev => ({ ...prev, [prod.id]: String(clamped) }));
+    try {
+      if (updated) {
+        await setDoc(doc(db, 'products', prod.id), mapProductToDb(updated), { merge: true });
+        clearCatalogDirty();
+      }
+      showToast(`★ Rating for "${prod.name}" updated to ${clamped}!`);
+    } catch (err) {
+      console.warn('Quick rating cloud sync warning:', err);
+      showToast(`★ Saved rating ${clamped} locally!`);
+    } finally {
+      setSavingRatingId(null);
+    }
+  };
+
+  const handleToggleReviewStatus = async (rev: ProductReview) => {
+    const nextStatus = rev.status === 'hidden' ? 'approved' : 'hidden';
+    const updated: ProductReview = { ...rev, status: nextStatus, updatedAt: new Date().toISOString() };
+    const nextList = saveProductReview(updated);
+    setCustomerReviews(nextList);
+    try {
+      await setDoc(doc(db, 'reviews', rev.id), mapReviewToDb(updated), { merge: true });
+    } catch (err) {
+      console.warn('Toggle review status sync warning:', err);
+    }
+    showToast(nextStatus === 'approved' ? '✓ Review is now visible on Storefront!' : '🚫 Review hidden from Storefront.');
+  };
+
+  const handleDeleteReview = (rev: ProductReview) => {
+    setConfirmDialog({
+      title: 'Delete Customer Review?',
+      message: `Delete review by "${rev.userName || 'Customer'}" (${rev.rating}★)?`,
+      confirmLabel: '🗑️ Delete Review',
+      danger: true,
+      onConfirm: async () => {
+        const nextList = deleteProductReview(rev.id);
+        setCustomerReviews(nextList);
+        setConfirmDialog(null);
+        showToast('✓ Review deleted.');
+        try {
+          await deleteDoc(doc(db, 'reviews', rev.id));
+        } catch (err) {
+          console.warn('Firestore delete review warning:', err);
+        }
+      },
+    });
+  };
+
   const handleClearDemoProducts = () => {
     setConfirmDialog({
       title: 'ഡെമോ കാർഡുകൾ മാത്രം ഒഴിവാക്കുക? (Remove Demo Items)',
@@ -1690,6 +1782,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           { id: 'orders', label: '📦 Customer Orders', badge: pendingCount ? `${pendingCount} Pending` : `${orders.length}` },
           { id: 'customers', label: '👥 Registered Customers', badge: 'Manage' },
           { id: 'products', label: '🏷️ Products & Multi-Images', badge: `${products.length}` },
+          { id: 'reviews', label: '⭐ Ratings & Reviews', badge: `${customerReviews.length}` },
           {
             id: 'live',
             label: '🔴 Live Sale & Offers',
@@ -3390,6 +3483,91 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             )}
                           </div>
 
+                          {/* Direct Inline Rating Control + Incoming Customer Reviews Summary */}
+                          {(() => {
+                            const prodReviews = customerReviews.filter(r => r.productId === p.id);
+                            const avgCustomerRating =
+                              prodReviews.length > 0
+                                ? Math.round(
+                                    (prodReviews.reduce((acc, r) => acc + Number(r.rating || 5), 0) /
+                                      prodReviews.length) *
+                                      10
+                                  ) / 10
+                                : null;
+                            const draftVal = ratingDrafts[p.id] ?? String(p.rating ?? 4.8);
+                            const isDirty = String(p.rating ?? 4.8) !== draftVal;
+                            return (
+                              <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 space-y-2">
+                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-extrabold text-amber-950 flex items-center gap-1">
+                                    <span>★ Store Rating:</span>
+                                    <span className="bg-emerald-600 text-white px-1.5 py-0.5 rounded font-black tabular-nums">
+                                      {p.rating ?? 4.8}
+                                    </span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReviewProductFilter(p.id);
+                                      setActiveTab('reviews');
+                                    }}
+                                    className="text-[10px] font-bold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                                  >
+                                    {prodReviews.length > 0
+                                      ? `${prodReviews.length} Customer Review${prodReviews.length > 1 ? 's' : ''} (Avg ${avgCustomerRating}★)`
+                                      : '0 Customer Reviews'}
+                                  </button>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    min="1"
+                                    max="5"
+                                    value={draftVal}
+                                    onChange={e =>
+                                      setRatingDrafts(prev => ({
+                                        ...prev,
+                                        [p.id]: e.target.value,
+                                      }))
+                                    }
+                                    aria-label={`Rating for ${p.name}`}
+                                    className="w-16 h-8 px-2 text-xs font-extrabold text-gray-900 bg-white border border-amber-300 rounded-lg outline-none focus:ring-2 focus:ring-amber-400 tabular-nums"
+                                  />
+                                  <div className="flex items-center gap-1 flex-1 overflow-x-auto no-scrollbar">
+                                    {[4.0, 4.5, 4.8, 5.0].map(preset => (
+                                      <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => handleSaveQuickRating(p, preset)}
+                                        className={`h-7 px-2 rounded-md text-[10px] font-extrabold border transition shrink-0 cursor-pointer ${
+                                          Number(p.rating ?? 4.8) === preset
+                                            ? 'bg-amber-500 text-white border-amber-600'
+                                            : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                                        }`}
+                                      >
+                                        {preset.toFixed(1)}★
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={savingRatingId === p.id}
+                                    onClick={() => handleSaveQuickRating(p)}
+                                    className={`h-8 px-3 rounded-lg text-[11px] font-extrabold transition shrink-0 cursor-pointer ${
+                                      isDirty
+                                        ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
+                                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                    }`}
+                                  >
+                                    {savingRatingId === p.id ? '...' : 'Save ★'}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           <div className="flex gap-2 pt-2 border-t">
                             <button
                               type="button"
@@ -4105,7 +4283,165 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         </div>
       )}
 
-      {/* TAB 5: LIVE SALE & OFFERS MANAGEMENT */}
+      {/* TAB 5: RATINGS & INCOMING CUSTOMER REVIEWS */}
+      {activeTab === 'reviews' && (() => {
+        const filteredReviews =
+          reviewProductFilter === 'all'
+            ? customerReviews
+            : customerReviews.filter(r => r.productId === reviewProductFilter);
+        const avgAll =
+          filteredReviews.length > 0
+            ? (
+                filteredReviews.reduce((acc, r) => acc + Number(r.rating || 5), 0) /
+                filteredReviews.length
+              ).toFixed(1)
+            : '0.0';
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
+                    <span>⭐</span> Incoming Customer Ratings &amp; Reviews
+                  </h2>
+                  <p className="text-xs text-gray-500">
+                    Manage customer reviews submitted from product pages alongside each product&apos;s admin-set store rating.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums">
+                    Avg Customer Rating: {avgAll} ★
+                  </span>
+                  <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums">
+                    {filteredReviews.length} Review{filteredReviews.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+                <label className="text-xs font-bold text-gray-700">Filter by Product:</label>
+                <select
+                  value={reviewProductFilter}
+                  onChange={e => setReviewProductFilter(e.target.value)}
+                  className="p-2 border border-gray-300 rounded-xl text-xs font-bold bg-gray-50 outline-none"
+                >
+                  <option value="all">All Products ({customerReviews.length})</option>
+                  {products.map(prod => {
+                    const count = customerReviews.filter(r => r.productId === prod.id).length;
+                    return (
+                      <option key={prod.id} value={prod.id}>
+                        {prod.name} (Admin ★{prod.rating ?? 4.8} · {count} reviews)
+                      </option>
+                    );
+                  })}
+                </select>
+                {reviewProductFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewProductFilter('all')}
+                    className="text-xs font-bold text-blue-600 hover:underline px-2"
+                  >
+                    Show All
+                  </button>
+                )}
+              </div>
+
+              {filteredReviews.length === 0 ? (
+                <div className="py-12 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200 space-y-1">
+                  <p className="text-sm font-bold text-gray-700">No Customer Reviews Found</p>
+                  <p className="text-xs text-gray-500">
+                    Reviews submitted by customers on product pages will automatically appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {filteredReviews.map(rev => {
+                    const matchedProd = products.find(p => p.id === rev.productId);
+                    const isHidden = rev.status === 'hidden';
+                    return (
+                      <div
+                        key={rev.id}
+                        className={`p-4 rounded-2xl border space-y-2.5 transition ${
+                          isHidden
+                            ? 'bg-gray-50 border-gray-200 opacity-70'
+                            : 'bg-white border-gray-200 shadow-2xs'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-extrabold text-sm text-gray-900">
+                                {rev.userName || 'Verified Customer'}
+                              </span>
+                              <span className="text-[11px] font-semibold text-gray-500">
+                                ({rev.location || 'Customer'})
+                              </span>
+                              <span
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                  isHidden
+                                    ? 'bg-gray-200 text-gray-700'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {isHidden ? 'HIDDEN' : 'VISIBLE'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-bold text-blue-700 truncate mt-0.5">
+                              Product: {matchedProd?.name || rev.productName || rev.productId}
+                              {matchedProd && (
+                                <span className="ml-2 text-amber-700">
+                                  (Admin Rating: ★{matchedProd.rating ?? 4.8})
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <span className="text-amber-500 font-extrabold text-sm shrink-0 tabular-nums">
+                            {'★'.repeat(Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
+                            {'☆'.repeat(5 - Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 leading-relaxed">
+                          {rev.comment}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[10px] text-gray-400">
+                            {rev.createdAt ? new Date(rev.createdAt).toLocaleString() : 'Recent'}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReviewStatus(rev)}
+                              className={`text-[11px] font-extrabold px-3 py-1 rounded-lg border transition cursor-pointer ${
+                                isHidden
+                                  ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
+                                  : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                              }`}
+                            >
+                              {isHidden ? 'Show on Store' : 'Hide'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReview(rev)}
+                              className="text-[11px] font-extrabold px-3 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* TAB 6: LIVE SALE & OFFERS MANAGEMENT */}
       {activeTab === 'live' && (
         <AdminLiveTab
           products={products}
@@ -4178,6 +4514,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     className="w-full p-2.5 border rounded-xl outline-none bg-gray-50"
                   />
                 </div>
+              </div>
+
+              <div className="bg-amber-50 p-3 rounded-xl border border-amber-200 flex items-center justify-between gap-3">
+                <label className="font-bold text-amber-950 whitespace-nowrap">★ Store Rating (1.0 – 5.0)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="1"
+                  max="5"
+                  value={editingProduct.rating ?? 4.8}
+                  onChange={e =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      rating: Math.max(1, Math.min(5, Number(e.target.value || 4.8))),
+                    })
+                  }
+                  className="w-24 p-2 border border-amber-300 rounded-lg outline-none bg-white font-extrabold text-amber-900 tabular-nums"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">

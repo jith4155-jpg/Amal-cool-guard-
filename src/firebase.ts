@@ -9,7 +9,7 @@ import {
   getDownloadURL,
 } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
-import { Product } from './data/mockProducts';
+import { Product, ProductReview } from './data/mockProducts';
 import { type CategoryItem, getCategoryAutoImage, slugifyCategoryId } from './utils/categoryArt';
 import {
   DEFAULT_LIVE_CONFIG,
@@ -514,6 +514,41 @@ export function mapLiveItemToDb(item: LiveSaleItem) {
     visible: item.visible !== false,
     sortOrder: Number(item.sortOrder ?? 99),
     createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 100),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function mapReviewFromDb(row: Record<string, any>, docId?: string): ProductReview {
+  return {
+    id: String(docId || row.id || ''),
+    productId: String(row.productId || ''),
+    productName: row.productName ? String(row.productName) : undefined,
+    userId: row.userId ? String(row.userId) : undefined,
+    userEmail: row.userEmail ? String(row.userEmail) : undefined,
+    userName: String(row.userName || 'Verified Customer'),
+    location: String(row.location || 'Customer'),
+    rating: Math.max(1, Math.min(5, Number(row.rating || 5))),
+    comment: String(row.comment || ''),
+    status: String(row.status || 'approved'),
+    createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
+    updatedAt: normalizeTimestampValue(row.updatedAt),
+  };
+}
+
+export function mapReviewToDb(rev: ProductReview) {
+  const cleanId = String(rev.id || `rev_${Date.now()}`).slice(0, 128);
+  return {
+    id: cleanId,
+    productId: String(rev.productId || '').slice(0, 128),
+    productName: String(rev.productName || '').trim().slice(0, 200),
+    userId: String(rev.userId || '').trim().slice(0, 128),
+    userEmail: String(rev.userEmail || '').trim().slice(0, 200),
+    userName: (String(rev.userName || 'Verified Customer').trim() || 'Verified Customer').slice(0, 120),
+    location: (String(rev.location || 'Customer').trim() || 'Customer').slice(0, 120),
+    rating: Math.max(1, Math.min(5, Math.round(Number(rev.rating || 5)))),
+    comment: (String(rev.comment || '').trim() || 'Great product').slice(0, 2000),
+    status: String(rev.status || 'approved').slice(0, 50),
+    createdAt: String(rev.createdAt || new Date().toISOString()).slice(0, 100),
     updatedAt: new Date().toISOString(),
   };
 }
