@@ -264,14 +264,14 @@ export const LanguageSelector: React.FC<{ className?: string; compact?: boolean 
           onClick={() => setOpen(prev => !prev)}
           title={`Language: ${currentOpt.name}`}
           aria-label="Select Language"
-          className="h-8 sm:h-9 px-2 sm:px-2.5 bg-white border border-gray-200 text-gray-800 text-[11px] font-extrabold rounded-full shadow-xs hover:border-blue-400 transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+          className="h-8 sm:h-9 px-2.5 theme-card border text-[11px] font-extrabold rounded-lg shadow-2xs hover:opacity-90 transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
         >
           <span>{currentOpt.short}</span>
           <span className="text-[8px] opacity-60">▼</span>
         </button>
 
         {open && (
-          <div className="theme-popover absolute right-0 top-full mt-2 w-36 rounded-xl shadow-2xl border border-gray-200 bg-white p-1.5 z-[300] space-y-0.5">
+          <div className="theme-popover absolute right-0 top-full mt-2 w-36 rounded-xl shadow-2xl border p-1.5 z-[300] space-y-0.5">
             {languageOptions.map(opt => {
               const active = opt.code === lang;
               return (
@@ -282,8 +282,8 @@ export const LanguageSelector: React.FC<{ className?: string; compact?: boolean 
                     setLang(opt.code);
                     setOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    active ? 'bg-blue-600 text-white' : 'text-gray-800 hover:bg-gray-100'
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    active ? 'theme-cta-btn' : 'hover:opacity-80'
                   }`}
                 >
                   <span>{opt.name}</span>
@@ -303,7 +303,7 @@ export const LanguageSelector: React.FC<{ className?: string; compact?: boolean 
         value={lang}
         onChange={e => setLang(e.target.value as Language)}
         aria-label="Select Language"
-        className="h-9 bg-white border border-gray-200 text-gray-800 text-xs font-bold rounded-lg pl-2.5 pr-6 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs appearance-none cursor-pointer hover:border-blue-400 transition whitespace-nowrap"
+        className="h-9 theme-card border text-xs font-bold rounded-lg pl-2.5 pr-6 focus:outline-none shadow-2xs appearance-none cursor-pointer transition whitespace-nowrap"
       >
         {languageOptions.map(opt => (
           <option key={opt.code} value={opt.code}>
@@ -311,7 +311,7 @@ export const LanguageSelector: React.FC<{ className?: string; compact?: boolean 
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute right-2 text-gray-400 text-[9px]">
+      <span className="pointer-events-none absolute right-2 opacity-60 text-[9px]">
         ▼
       </span>
     </div>

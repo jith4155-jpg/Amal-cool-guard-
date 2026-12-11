@@ -1,8 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
+import { db, mapCategoryFromDb, mapProductFromDb } from '../firebase';
+import { type Product } from '../data/mockProducts';
+import { type CategoryItem } from '../utils/categoryArt';
 import {
   DEFAULT_STORE_BASE_URL,
+  calculateProductTotals,
+  findCategoryCommissionRule,
+  getCatalogProducts,
+  getCategoryItems,
+  getPaymentSettings,
   getPromoterShareLink,
+  mergeRemoteCatalogProducts,
+  mergeRemoteCategoryItems,
+  normalizeCommissionRule,
+  resolveCommissionForProduct,
+  savePaymentSettingsSync,
+  syncDeletedCategoryIds,
+  syncDeletedProductIds,
+  type StorePaymentSettings,
 } from '../utils/storeSync';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +71,147 @@ export default function PromoterPortal() {
   // Copy states
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+
+  // Store Categories, Products & Category Cash commission settings
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const [settingsCategoryNames, setSettingsCategoryNames] = useState<string[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [selectedCashCategory, setSelectedCashCategory] = useState<string>('ALL');
+  const [salesCategoryFilter, setSalesCategoryFilter] = useState<string>('ALL');
+
+  useEffect(() => {
+    let isMounted = true;
+    const syncLocal = () => {
+      if (!isMounted) return;
+      setPaymentSettings(getPaymentSettings());
+      setCategoryItems(getCategoryItems());
+      setCatalogProducts(getCatalogProducts());
+    };
+    window.addEventListener('amal_store_updated', syncLocal);
+    window.addEventListener('storage', syncLocal);
+
+    const loadInitial = async () => {
+      try {
+        const [paySnap, catSettingsSnap, catalogSettingsSnap, catSnap, prodSnap] = await Promise.all([
+          getDoc(doc(db, 'settings', 'payment')),
+          getDoc(doc(db, 'settings', 'categories')),
+          getDoc(doc(db, 'settings', 'catalog')),
+          getDocs(collection(db, 'categories')),
+          getDocs(collection(db, 'products')),
+        ]);
+        if (!isMounted) return;
+        if (paySnap.exists()) {
+          setPaymentSettings(
+            savePaymentSettingsSync({
+              ...getPaymentSettings(),
+              ...(paySnap.data() as Partial<StorePaymentSettings>),
+            })
+          );
+        }
+        if (catSettingsSnap.exists()) {
+          const catSetData = catSettingsSnap.data();
+          if (Array.isArray(catSetData?.deletedCategoryIds)) {
+            syncDeletedCategoryIds(catSetData.deletedCategoryIds);
+          }
+          if (Array.isArray(catSetData?.list)) {
+            setSettingsCategoryNames(catSetData.list.map((s: any) => String(s || '').trim()).filter(Boolean));
+          }
+        }
+        if (catalogSettingsSnap.exists()) {
+          const catalogSetData = catalogSettingsSnap.data();
+          if (Array.isArray(catalogSetData?.deletedIds)) {
+            syncDeletedProductIds(catalogSetData.deletedIds);
+          }
+        }
+        if (!catSnap.empty) {
+          setCategoryItems(
+            mergeRemoteCategoryItems(catSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id)))
+          );
+        }
+        if (!prodSnap.empty) {
+          setCatalogProducts(
+            mergeRemoteCatalogProducts(prodSnap.docs.map(d => mapProductFromDb(d.data(), d.id)))
+          );
+        }
+      } catch {
+        // fallback to local cache
+      }
+    };
+    loadInitial();
+
+    const unsubPay = onSnapshot(doc(db, 'settings', 'payment'), snap => {
+      if (!isMounted || !snap.exists()) return;
+      setPaymentSettings(
+        savePaymentSettingsSync({
+          ...getPaymentSettings(),
+          ...(snap.data() as Partial<StorePaymentSettings>),
+        })
+      );
+    });
+    const unsubCatSettings = onSnapshot(doc(db, 'settings', 'categories'), snap => {
+      if (!isMounted || !snap.exists()) return;
+      const data = snap.data();
+      if (Array.isArray(data?.deletedCategoryIds)) {
+        syncDeletedCategoryIds(data.deletedCategoryIds);
+      }
+      if (Array.isArray(data?.list)) {
+        setSettingsCategoryNames(data.list.map((s: any) => String(s || '').trim()).filter(Boolean));
+      }
+    });
+    const unsubCatalogSettings = onSnapshot(doc(db, 'settings', 'catalog'), snap => {
+      if (!isMounted || !snap.exists()) return;
+      const data = snap.data();
+      if (Array.isArray(data?.deletedIds)) {
+        syncDeletedProductIds(data.deletedIds);
+      }
+    });
+    const unsubCats = onSnapshot(collection(db, 'categories'), snap => {
+      if (!isMounted) return;
+      if (!snap.empty) {
+        setCategoryItems(
+          mergeRemoteCategoryItems(snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)))
+        );
+      }
+    });
+    const unsubProds = onSnapshot(collection(db, 'products'), snap => {
+      if (!isMounted) return;
+      if (!snap.empty) {
+        setCatalogProducts(
+          mergeRemoteCatalogProducts(snap.docs.map(d => mapProductFromDb(d.data(), d.id)))
+        );
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubPay();
+      unsubCatSettings();
+      unsubCatalogSettings();
+      unsubCats();
+      unsubProds();
+      window.removeEventListener('amal_store_updated', syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
+
+  const allCategoryNames = useMemo(() => {
+    const map = new Map<string, string>();
+    const addName = (raw?: string | null) => {
+      const name = String(raw || '').trim();
+      if (name && !map.has(name.toLowerCase())) {
+        map.set(name.toLowerCase(), name);
+      }
+    };
+    categoryItems.forEach(c => addName(c.name));
+    settingsCategoryNames.forEach(addName);
+    catalogProducts.forEach(p => addName(p.category));
+    Object.keys(paymentSettings.categoryCommissions || {}).forEach(addName);
+    myPromoterSales.forEach(s => addName(s.productCategory));
+    return Array.from(map.values());
+  }, [categoryItems, settingsCategoryNames, catalogProducts, paymentSettings.categoryCommissions, myPromoterSales]);
 
   // Pre-fill Name & Mobile from authenticated user's profile
   useEffect(() => {
@@ -194,22 +352,72 @@ export default function PromoterPortal() {
     setTimeout(() => setCopiedId(false), 2000);
   };
 
-  // Commission & Delivery calculations
+  // Commission & Delivery calculations (summing exact per-sale commissions)
   const commissionRate = myPromoter?.commissionPerSale || 100;
-  const confirmedSales = myPromoterSales.filter(o => o.status === 'confirmed').length;
-  const pendingSales = myPromoterSales.filter(
+
+  const resolveSaleCategory = (ord: any): string => {
+    const directCat = String(ord?.productCategory || '').trim();
+    if (directCat) return directCat;
+    const matchedProd = catalogProducts.find(
+      p =>
+        (ord?.productId && p.id === String(ord.productId)) ||
+        (ord?.productName &&
+          p.name.trim().toLowerCase() === String(ord.productName).trim().toLowerCase())
+    );
+    return matchedProd?.category?.trim() || 'General';
+  };
+
+  const resolveSaleCommission = (ord: any): number => {
+    if (typeof ord?.commission === 'number' && !Number.isNaN(ord.commission) && ord.commission >= 0) {
+      return ord.commission;
+    }
+    const matchedProd = catalogProducts.find(
+      p =>
+        (ord?.productId && p.id === String(ord.productId)) ||
+        (ord?.productName &&
+          p.name.trim().toLowerCase() === String(ord.productName).trim().toLowerCase())
+    );
+    if (matchedProd) {
+      return resolveCommissionForProduct({
+        product: matchedProd,
+        promoterCommissionPerSale: commissionRate,
+        paymentSettings,
+      }).commissionAmount;
+    }
+    return commissionRate;
+  };
+
+  const confirmedOrders = myPromoterSales.filter(
+    o => o.status === 'confirmed' || o.status === 'completed'
+  );
+  const pendingOrders = myPromoterSales.filter(
     o => !o.status || o.status === 'pending' || o.status === 'pending_verification'
-  ).length;
+  );
+  const confirmedSales = confirmedOrders.length;
+  const pendingSales = pendingOrders.length;
   const dispatchedSalesCount = myPromoterSales.filter(
     o => o.deliveryStatus === 'shipped'
   ).length;
   const deliveredSalesCount = myPromoterSales.filter(
     o => o.deliveryStatus === 'delivered'
   ).length;
-  const totalEarnedCommission = confirmedSales * commissionRate;
-  const pendingCommission = pendingSales * commissionRate;
+  const totalEarnedCommission = confirmedOrders.reduce(
+    (sum, o) => sum + resolveSaleCommission(o),
+    0
+  );
+  const pendingCommission = pendingOrders.reduce(
+    (sum, o) => sum + resolveSaleCommission(o),
+    0
+  );
   const paidOutCommission = myPromoter?.paidAmount || 0;
   const balancePayable = Math.max(0, totalEarnedCommission - paidOutCommission);
+
+  const filteredSalesList =
+    salesCategoryFilter === 'ALL'
+      ? myPromoterSales
+      : myPromoterSales.filter(
+          ord => resolveSaleCategory(ord).toLowerCase() === salesCategoryFilter.toLowerCase()
+        );
 
   return (
     <div className="min-h-screen bg-slate-950 text-white pb-24">
@@ -814,23 +1022,302 @@ export default function PromoterPortal() {
               </div>
             </div>
 
-            {/* Referred Orders Breakdown */}
+            {/* Category Cash Selector & Live Admin Commission Rates */}
+            <div className="bg-slate-900 border border-emerald-800/50 p-5 rounded-2xl space-y-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="font-black text-sm text-white flex items-center gap-1.5">
+                    <span>💰</span> Category Cash
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Select any category to check the exact ₹ or % commission configured in Admin
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold bg-slate-950 border border-slate-700 text-slate-300 px-2.5 py-1 rounded-full">
+                  Default Base: ₹{commissionRate}/sale
+                </span>
+              </div>
+
+              {allCategoryNames.length === 0 ? (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-slate-400 text-center">
+                  No categories configured yet. Default commission rate is ₹{commissionRate}/sale.
+                </div>
+              ) : (
+                <>
+                  {/* Category Cash Dropdown Selector */}
+                  <div className="bg-slate-950 border border-slate-800 p-3 rounded-xl space-y-2">
+                    <label
+                      htmlFor="promoter-category-cash-select"
+                      className="block text-[11px] font-extrabold text-emerald-300 uppercase tracking-wider"
+                    >
+                      Category Cash Selector (വിഭാഗം തിരഞ്ഞെടുക്കുക)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        id="promoter-category-cash-select"
+                        value={selectedCashCategory}
+                        onChange={e => {
+                          const nextVal = e.target.value;
+                          setSelectedCashCategory(nextVal);
+                          setSalesCategoryFilter(nextVal);
+                        }}
+                        className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        <option value="ALL">
+                          All Categories ({allCategoryNames.length}) — Show All Rates &amp; Sales
+                        </option>
+                        {allCategoryNames.map(catName => {
+                          const rule = findCategoryCommissionRule(
+                            catName,
+                            paymentSettings.categoryCommissions
+                          );
+                          const rateText = rule
+                            ? rule.type === 'percent'
+                              ? `${rule.value}% Commission`
+                              : `₹${rule.value} Cash`
+                            : `₹${commissionRate} (Default)`;
+                          return (
+                            <option key={catName} value={catName}>
+                              {catName} — {rateText}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {selectedCashCategory !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCashCategory('ALL');
+                            setSalesCategoryFilter('ALL');
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 shrink-0 transition"
+                        >
+                          Show All
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Clickable Category Cash Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {allCategoryNames.map(catName => {
+                      const rule = findCategoryCommissionRule(
+                        catName,
+                        paymentSettings.categoryCommissions
+                      );
+                      const isSelected =
+                        selectedCashCategory.toLowerCase() === catName.toLowerCase();
+                      const catSalesCount = myPromoterSales.filter(
+                        s => resolveSaleCategory(s).toLowerCase() === catName.toLowerCase()
+                      ).length;
+
+                      return (
+                        <button
+                          key={catName}
+                          type="button"
+                          onClick={() => {
+                            const nextVal = isSelected ? 'ALL' : catName;
+                            setSelectedCashCategory(nextVal);
+                            setSalesCategoryFilter(nextVal);
+                          }}
+                          className={`text-left px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition ${
+                            isSelected
+                              ? 'bg-emerald-950/60 border-emerald-500 ring-1 ring-emerald-500/40'
+                              : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-100 truncate block">
+                              {catName}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {rule ? 'Admin Category Cash' : 'Base Commission'}
+                              {catSalesCount > 0 ? ` · ${catSalesCount} sold` : ''}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-xs font-black px-2.5 py-1 rounded-lg tabular-nums shrink-0 ${
+                              rule
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-slate-800 text-slate-300 border border-slate-700'
+                            }`}
+                          >
+                            {rule
+                              ? rule.type === 'percent'
+                                ? `${rule.value}%`
+                                : `₹${rule.value}`
+                              : `₹${commissionRate}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Selected Category Live Commission & Product Preview */}
+                  {selectedCashCategory !== 'ALL' && (() => {
+                    const activeRule = findCategoryCommissionRule(
+                      selectedCashCategory,
+                      paymentSettings.categoryCommissions
+                    );
+                    const catProducts = catalogProducts.filter(
+                      p =>
+                        p.visible !== false &&
+                        String(p.category || '').trim().toLowerCase() ===
+                          selectedCashCategory.toLowerCase()
+                    );
+                    const catSales = myPromoterSales.filter(
+                      s =>
+                        resolveSaleCategory(s).toLowerCase() ===
+                        selectedCashCategory.toLowerCase()
+                    );
+                    const catEarned = catSales
+                      .filter(s => s.status === 'confirmed' || s.status === 'completed')
+                      .reduce((sum, s) => sum + resolveSaleCommission(s), 0);
+
+                    return (
+                      <div className="bg-emerald-950/30 border border-emerald-700/50 rounded-xl p-4 space-y-3 text-xs">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <p className="text-[10px] font-extrabold text-emerald-300 uppercase tracking-wider">
+                              Selected Category Rate
+                            </p>
+                            <h4 className="font-black text-sm text-white">
+                              {selectedCashCategory}
+                            </h4>
+                          </div>
+                          <div className="text-right tabular-nums">
+                            <span className="text-base font-black text-emerald-300 block">
+                              {activeRule
+                                ? activeRule.type === 'percent'
+                                  ? `${activeRule.value}% per sale`
+                                  : `₹${activeRule.value} per sale`
+                                : `₹${commissionRate} per sale`}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {catSales.length} {catSales.length === 1 ? 'order' : 'orders'} · ₹{catEarned} earned
+                            </span>
+                          </div>
+                        </div>
+
+                        {catProducts.length > 0 && (
+                          <div className="space-y-1.5 pt-2 border-t border-emerald-800/40">
+                            <p className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">
+                              Products &amp; Commission Payout in {selectedCashCategory}
+                            </p>
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                              {catProducts.map(prod => {
+                                const resolved = resolveCommissionForProduct({
+                                  product: prod,
+                                  promoterCommissionPerSale: commissionRate,
+                                  paymentSettings,
+                                });
+                                const prodTotal = calculateProductTotals(prod).finalTotal;
+                                return (
+                                  <div
+                                    key={prod.id}
+                                    className="bg-slate-950/90 border border-slate-800 px-3 py-2 rounded-lg flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-100 truncate">{prod.name}</p>
+                                      <p className="text-[10px] text-slate-400">
+                                        Store Price: ₹{prodTotal}
+                                      </p>
+                                    </div>
+                                    <span className="font-black text-emerald-300 tabular-nums shrink-0">
+                                      +₹{resolved.commissionAmount}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+
+              {(() => {
+                const customProdEntries = Object.entries(paymentSettings.productCommissions || {})
+                  .map(([pid, rawRule]) => {
+                    const prod = catalogProducts.find(p => p.id === pid);
+                    const rule = normalizeCommissionRule(rawRule);
+                    if (!prod || !rule) return null;
+                    const estRupees =
+                      rule.type === 'percent'
+                        ? Math.round((calculateProductTotals(prod).finalTotal * rule.value) / 100)
+                        : Math.round(rule.value);
+                    return { prod, rule, estRupees };
+                  })
+                  .filter(Boolean) as Array<{
+                  prod: Product;
+                  rule: { type: 'amount' | 'percent'; value: number };
+                  estRupees: number;
+                }>;
+                if (customProdEntries.length === 0) return null;
+                return (
+                  <div className="pt-2 border-t border-slate-800 space-y-2">
+                    <p className="text-[11px] font-bold text-amber-300 uppercase tracking-wider">
+                      Special Product Commission Rates
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {customProdEntries.map(({ prod, rule, estRupees }) => (
+                        <div
+                          key={prod.id}
+                          className="bg-slate-950 border border-amber-700/40 px-3 py-2 rounded-xl flex items-center justify-between gap-2"
+                        >
+                          <span className="font-bold text-slate-200 truncate">{prod.name}</span>
+                          <span className="text-[11px] font-black text-amber-300 tabular-nums shrink-0">
+                            {rule.type === 'percent'
+                              ? `${rule.value}% (~₹${estRupees})`
+                              : `₹${rule.value}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Referred Orders Breakdown ("Products Sold via Your Link") */}
             <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-3">
                 <div>
                   <h3 className="font-black text-sm text-white">Products Sold via Your Link</h3>
                   <p className="text-[11px] text-slate-400">
                     Code: {myPromoter.id} · {user.email}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => refreshMyPromoter()}
-                  className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-blue-300 flex items-center gap-1 transition"
-                >
-                  <span>🔄</span>
-                  <span>Refresh</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {allCategoryNames.length > 0 && (
+                    <select
+                      aria-label="Filter sold products by category"
+                      value={salesCategoryFilter}
+                      onChange={e => {
+                        setSalesCategoryFilter(e.target.value);
+                        setSelectedCashCategory(e.target.value);
+                      }}
+                      className="h-8 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-bold text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="ALL">All Categories ({myPromoterSales.length})</option>
+                      {allCategoryNames.map(catName => (
+                        <option key={catName} value={catName}>
+                          {catName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => refreshMyPromoter()}
+                    className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-blue-300 flex items-center gap-1 transition"
+                  >
+                    <span>🔄</span>
+                    <span>Refresh</span>
+                  </button>
+                </div>
               </div>
 
               {/* Live Delivery Overview Bar */}
@@ -853,33 +1340,93 @@ export default function PromoterPortal() {
 
               {loadingPromoter ? (
                 <div className="p-8 text-center text-xs text-slate-400">Updating sales...</div>
-              ) : myPromoterSales.length === 0 ? (
+              ) : filteredSalesList.length === 0 ? (
                 <div className="p-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl space-y-2">
                   <span className="text-3xl block">📦</span>
-                  <p className="font-bold text-slate-200">No products bought via your link yet</p>
-                  <p className="text-slate-400">
-                    Share {fullReferralLink} to earn ₹{commissionRate} on each verified order.
+                  <p className="font-bold text-slate-200">
+                    {salesCategoryFilter === 'ALL'
+                      ? 'No products bought via your link yet'
+                      : `No products sold in "${salesCategoryFilter}" yet`}
                   </p>
+                  <p className="text-slate-400">
+                    {salesCategoryFilter === 'ALL'
+                      ? `Share ${fullReferralLink} to earn commissions on every verified order.`
+                      : 'Select "All Categories" to view your other referred orders.'}
+                  </p>
+                  {salesCategoryFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSalesCategoryFilter('ALL');
+                        setSelectedCashCategory('ALL');
+                      }}
+                      className="mt-2 px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition"
+                    >
+                      Show All Categories
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {myPromoterSales.map((ord, idx) => {
-                    const isConfirmed = ord.status === 'confirmed';
+                  {filteredSalesList.map((ord, idx) => {
+                    const isConfirmed = ord.status === 'confirmed' || ord.status === 'completed';
                     const isCancelled = ord.status === 'cancelled' || ord.status === 'rejected';
-                    const itemComm = typeof ord.commission === 'number' ? ord.commission : commissionRate;
+                    const itemComm = resolveSaleCommission(ord);
+                    const saleCategory = resolveSaleCategory(ord);
                     const isShipped = ord.deliveryStatus === 'shipped';
                     const isDelivered = ord.deliveryStatus === 'delivered';
                     const isDispatchedOrDelivered = isShipped || isDelivered;
+
+                    const orderDateObj = ord.createdAt?.seconds
+                      ? new Date(ord.createdAt.seconds * 1000)
+                      : ord.createdAt
+                      ? new Date(ord.createdAt)
+                      : null;
+                    const formattedOrderDate =
+                      orderDateObj && !Number.isNaN(orderDateObj.getTime())
+                        ? orderDateObj.toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : 'Recent';
+                    const formattedOrderTime =
+                      orderDateObj && !Number.isNaN(orderDateObj.getTime())
+                        ? orderDateObj.toLocaleTimeString('en-IN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '';
+
+                    const deliveryLabel = isCancelled
+                      ? 'Cancelled'
+                      : isDelivered
+                      ? 'Delivered'
+                      : isShipped
+                      ? 'Dispatched'
+                      : 'Pending';
+
+                    const approvalLabel = isConfirmed
+                      ? 'Confirmed'
+                      : isCancelled
+                      ? 'Cancelled'
+                      : 'Pending Approval';
 
                     return (
                       <div
                         key={ord.orderId || ord.id || idx}
                         className="bg-slate-950 border border-slate-800 p-4 rounded-xl space-y-3 text-xs"
                       >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                              <span className="font-mono font-black text-white text-xs">{ord.orderId || ord.id}</span>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1.5">
+                            {/* Top Status & Category Badges */}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-black text-white text-xs bg-slate-900 border border-slate-700 px-2 py-0.5 rounded-md">
+                                #{ord.orderId || ord.id}
+                              </span>
+                              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                {saleCategory}
+                              </span>
                               <span
                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
                                   isConfirmed
@@ -889,7 +1436,8 @@ export default function PromoterPortal() {
                                     : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                                 }`}
                               >
-                                {isConfirmed ? '✓ Approved' : isCancelled ? 'Cancelled' : '⏳ Pending'}
+                                {isConfirmed ? '✓ ' : isCancelled ? '✕ ' : '⏳ '}
+                                {approvalLabel}
                               </span>
                               {!isCancelled && (
                                 <span
@@ -898,35 +1446,72 @@ export default function PromoterPortal() {
                                       ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40'
                                       : isShipped
                                       ? 'bg-sky-600/30 text-sky-300 border border-sky-500/40'
-                                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                                      : 'bg-slate-800 text-slate-300 border border-slate-700'
                                   }`}
                                 >
-                                  {isDelivered
-                                    ? '📦 Delivered'
-                                    : isShipped
-                                    ? '🚚 Courier Sent'
-                                    : '⏳ Packed / Pickup'}
+                                  {isDelivered ? '📦 ' : isShipped ? '🚚 ' : '⏳ '}
+                                  Delivery: {deliveryLabel}
                                 </span>
                               )}
                             </div>
-                            <p className="text-slate-200 font-bold truncate">{ord.productName || 'Amal Coolguard Product'}</p>
-                            <p className="text-[11px] text-slate-400">
-                              Order Value: ₹{ord.price || '-'} ·{' '}
-                              {ord.createdAt?.seconds
-                                ? new Date(ord.createdAt.seconds * 1000).toLocaleDateString()
-                                : ord.createdAt
-                                ? new Date(ord.createdAt).toLocaleDateString()
-                                : 'Recent'}
+
+                            {/* Exact Product Name */}
+                            <p className="text-sm text-white font-black leading-snug">
+                              {ord.productName || 'Amal Coolguard Product'}
                             </p>
+
+                            {/* Structured Meta Row: Category, Order Date & Order Value */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] text-slate-300 pt-0.5">
+                              <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg px-2.5 py-1.5">
+                                <span className="text-[9.5px] uppercase text-slate-400 block font-bold">
+                                  Category
+                                </span>
+                                <span className="font-bold text-indigo-300 truncate block">
+                                  {saleCategory}
+                                </span>
+                              </div>
+                              <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg px-2.5 py-1.5">
+                                <span className="text-[9.5px] uppercase text-slate-400 block font-bold">
+                                  Booking Date
+                                </span>
+                                <span className="font-bold text-slate-200">
+                                  {formattedOrderDate}
+                                  {formattedOrderTime ? ` · ${formattedOrderTime}` : ''}
+                                </span>
+                              </div>
+                              <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg px-2.5 py-1.5">
+                                <span className="text-[9.5px] uppercase text-slate-400 block font-bold">
+                                  Order Value
+                                </span>
+                                <span className="font-bold text-slate-200 tabular-nums">
+                                  ₹{ord.price || '-'}
+                                </span>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="text-right tabular-nums shrink-0">
-                            <span className="text-[10px] text-slate-400 block uppercase">Commission</span>
-                            <span className={`font-black text-sm ${isConfirmed ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {/* Exact Commission Earned Box */}
+                          <div className="text-right tabular-nums shrink-0 bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl">
+                            <span className="text-[9.5px] text-slate-400 block uppercase font-bold">
+                              Commission
+                            </span>
+                            <span
+                              className={`font-black text-base block ${
+                                isCancelled
+                                  ? 'text-slate-500 line-through'
+                                  : isConfirmed
+                                  ? 'text-emerald-400'
+                                  : 'text-amber-400'
+                              }`}
+                            >
                               +₹{itemComm}
                             </span>
                             <span className="text-[10px] text-slate-400 block">
-                              {isConfirmed ? 'Credited' : isCancelled ? 'Cancelled' : 'Pending Verification'}
+                              {isConfirmed
+                                ? 'Credited'
+                                : isCancelled
+                                ? 'Cancelled'
+                                : 'Pending'}
                             </span>
                           </div>
                         </div>
@@ -939,10 +1524,10 @@ export default function PromoterPortal() {
                                 className={`py-1.5 px-1 rounded-md border ${
                                   isConfirmed || isDispatchedOrDelivered
                                     ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                    : 'bg-slate-950 border-slate-800 text-slate-300'
                                 }`}
                               >
-                                {isConfirmed || isDispatchedOrDelivered ? '✓ Confirmed' : '1. Ordered'}
+                                {isConfirmed || isDispatchedOrDelivered ? '✓ Confirmed' : '⏳ Pending'}
                               </div>
                               <div
                                 className={`py-1.5 px-1 rounded-md border ${
@@ -951,7 +1536,7 @@ export default function PromoterPortal() {
                                     : 'bg-slate-950 border-slate-800 text-slate-500'
                                 }`}
                               >
-                                🚚 Courier Sent
+                                🚚 Dispatched
                               </div>
                               <div
                                 className={`py-1.5 px-1 rounded-md border ${

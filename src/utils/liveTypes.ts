@@ -43,6 +43,7 @@ export interface LiveSaleItem {
   images: string[];
   videos: string[];
   linkedProductId?: string;
+  isCatalogProduct?: boolean;
   visible: boolean;
   sortOrder: number;
   createdAt?: string;
@@ -136,24 +137,92 @@ export function computeLiveEndsAt(hours: number, minutes: number, fromMs = Date.
   return new Date(fromMs + totalMinutes * 60 * 1000).toISOString();
 }
 
+export function toLocalDateTimeInputValue(iso?: string | null): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(
+    dt.getHours()
+  )}:${pad(dt.getMinutes())}`;
+}
+
+export function fromLocalDateTimeInputValue(localVal: string): string {
+  if (!localVal || !localVal.trim()) return '';
+  const dt = new Date(localVal);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toISOString();
+}
+
+export function isLiveSessionExpired(
+  config: Pick<LiveSaleConfig, 'endsAt'>,
+  nowMs = Date.now()
+): boolean {
+  if (!config?.endsAt) return false;
+  const endMs = new Date(config.endsAt).getTime();
+  return !Number.isNaN(endMs) && nowMs >= endMs;
+}
+
+export function isLiveConfigCurrentlyActive(
+  config: Pick<LiveSaleConfig, 'active' | 'startedAt' | 'endsAt'>,
+  nowMs = Date.now()
+): boolean {
+  if (!config?.active) return false;
+  if (isLiveSessionExpired(config, nowMs)) return false;
+  return true;
+}
+
+function formatClockRangeSummary(startedAt?: string, endsAt?: string): string {
+  if (!startedAt || !endsAt) return '';
+  const s = new Date(startedAt);
+  const e = new Date(endsAt);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return '';
+  const fmt = (d: Date) =>
+    d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `${fmt(s)} – ${fmt(e)}`;
+}
+
 export function formatRemainingLiveTime(
-  config: Pick<LiveSaleConfig, 'endsAt' | 'durationHours' | 'durationMinutes' | 'durationText'>,
+  config: Pick<LiveSaleConfig, 'startedAt' | 'endsAt' | 'durationHours' | 'durationMinutes' | 'durationText'>,
   nowMs = Date.now()
 ): {
   expired: boolean;
+  scheduled: boolean;
   countdownText: string;
   durationSummary: string;
   remainingSeconds: number;
 } {
   const h = Math.max(0, Math.floor(Number(config.durationHours || 0)));
   const m = Math.max(0, Math.floor(Number(config.durationMinutes || 0)));
+  const rangeText = formatClockRangeSummary(config.startedAt, config.endsAt);
   const fallbackSummary =
     (config.durationText || '').trim() ||
+    rangeText ||
     (h > 0 || m > 0 ? `${h}h ${m}m Live Offer` : 'Limited Live Offer');
 
-  if (!config.endsAt) {
+  const startMs = config.startedAt ? new Date(config.startedAt).getTime() : NaN;
+  const endMs = config.endsAt ? new Date(config.endsAt).getTime() : NaN;
+
+  if (!Number.isNaN(startMs) && nowMs < startMs) {
+    const untilStartSec = Math.max(0, Math.floor((startMs - nowMs) / 1000));
+    const remH = Math.floor(untilStartSec / 3600);
+    const remM = Math.floor((untilStartSec % 3600) / 60);
+    const remS = untilStartSec % 60;
     return {
       expired: false,
+      scheduled: true,
+      countdownText: `${String(remH).padStart(2, '0')}:${String(remM).padStart(2, '0')}:${String(
+        remS
+      ).padStart(2, '0')}`,
+      durationSummary: rangeText || fallbackSummary,
+      remainingSeconds: untilStartSec,
+    };
+  }
+
+  if (!config.endsAt || Number.isNaN(endMs)) {
+    return {
+      expired: false,
+      scheduled: false,
       countdownText:
         h > 0 || m > 0
           ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`
@@ -163,20 +232,11 @@ export function formatRemainingLiveTime(
     };
   }
 
-  const endMs = new Date(config.endsAt).getTime();
-  if (Number.isNaN(endMs)) {
-    return {
-      expired: false,
-      countdownText: fallbackSummary,
-      durationSummary: fallbackSummary,
-      remainingSeconds: 0,
-    };
-  }
-
   const diffSec = Math.max(0, Math.floor((endMs - nowMs) / 1000));
   if (diffSec <= 0) {
     return {
       expired: true,
+      scheduled: false,
       countdownText: '00:00:00',
       durationSummary: fallbackSummary,
       remainingSeconds: 0,
@@ -188,6 +248,7 @@ export function formatRemainingLiveTime(
   const remS = diffSec % 60;
   return {
     expired: false,
+    scheduled: false,
     countdownText: `${String(remH).padStart(2, '0')}:${String(remM).padStart(2, '0')}:${String(
       remS
     ).padStart(2, '0')}`,

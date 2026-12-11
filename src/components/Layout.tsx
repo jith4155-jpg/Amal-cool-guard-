@@ -117,28 +117,43 @@ export default function Layout() {
         <Outlet />
       </div>
 
-      <footer className="fixed bottom-0 left-0 right-0 h-14 bg-white border-t border-gray-200 z-[100] shadow-sm">
+      <footer
+        className="fixed bottom-0 left-0 right-0 h-14 theme-header border-t z-[100] shadow-xs"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <nav aria-label="Bottom Navigation" className="max-w-3xl mx-auto h-full grid grid-cols-5">
           {tabs.map(tab => {
             const active = location.pathname === tab.path;
-            const activeColor = tab.isLive ? 'text-rose-600' : 'text-blue-600';
-            const barColor = tab.isLive ? 'bg-rose-600' : 'bg-blue-600';
             const inactiveColor =
               tab.isLive && isLiveActive
-                ? 'text-rose-600/85 hover:text-rose-700'
-                : 'text-gray-500 hover:text-gray-900';
+                ? 'text-rose-500 hover:text-rose-600'
+                : 'opacity-70 hover:opacity-100';
 
             return (
               <button
                 key={tab.path}
                 type="button"
                 onClick={() => navigate(tab.path)}
+                style={{
+                  color: active
+                    ? tab.isLive
+                      ? '#e11d48'
+                      : 'var(--accent-on-surface)'
+                    : tab.isLive && isLiveActive
+                      ? undefined
+                      : 'var(--text-muted)',
+                }}
                 className={`min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 font-bold transition whitespace-nowrap relative cursor-pointer ${
-                  active ? activeColor : inactiveColor
+                  active ? '' : inactiveColor
                 }`}
               >
                 {active && (
-                  <span className={`absolute top-0 left-1/4 right-1/4 h-0.5 ${barColor} rounded-b-full`} />
+                  <span
+                    className="absolute top-0 left-1/4 right-1/4 h-[2.5px] rounded-b-full"
+                    style={{
+                      backgroundColor: tab.isLive ? '#e11d48' : 'var(--accent-on-surface)',
+                    }}
+                  />
                 )}
                 {tab.icon}
                 <span className="text-[10px] sm:text-[11px] leading-none truncate max-w-full">

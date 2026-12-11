@@ -49,6 +49,11 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_CATEGORIES: string[] = [];
 
+export interface CommissionRule {
+  type: 'amount' | 'percent';
+  value: number;
+}
+
 export interface StorePaymentSettings {
   enableCOD: boolean;
   enableUPI: boolean;
@@ -81,6 +86,10 @@ export interface StorePaymentSettings {
   sectionTitleDeals?: string;
   sectionTitleSpotlight?: string;
   sectionTitleGrid?: string;
+  sectionTitlesCustomized?: boolean;
+  categoryCommissions?: Record<string, CommissionRule>;
+  productCommissions?: Record<string, CommissionRule>;
+  defaultTheme?: 'dark' | 'light' | 'midnight' | 'forest' | 'warm';
 }
 
 export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
@@ -111,11 +120,171 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   paymentGatewayName: 'Razorpay / Custom Gateway',
   paymentGatewayMode: 'test',
   paymentGatewayCode: '',
-  sectionTitleBanner: 'Top Promo Showcase',
-  sectionTitleDeals: 'Amal Value Deals',
-  sectionTitleSpotlight: 'In the Spotlight',
-  sectionTitleGrid: 'Suggested For You',
+  sectionTitleBanner: '',
+  sectionTitleDeals: '',
+  sectionTitleSpotlight: '',
+  sectionTitleGrid: '',
+  sectionTitlesCustomized: false,
+  categoryCommissions: {},
+  productCommissions: {},
+  defaultTheme: 'light',
 };
+
+const LEGACY_DEFAULT_SECTION_TITLES = new Set([
+  'Top Promo Showcase',
+  'Hero Promo Banner',
+  'Amal Value Deals',
+  'In the Spotlight',
+  'Suggested For You',
+]);
+
+export function sanitizeSectionTitleValue(
+  rawValue: unknown,
+  isCustomized?: boolean
+): string {
+  const cleaned = String(rawValue || '').trim().slice(0, 80);
+  if (!cleaned) return '';
+  if (!isCustomized && LEGACY_DEFAULT_SECTION_TITLES.has(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
+export function sanitizeSectionTitles(
+  raw?: Partial<StorePaymentSettings> | null
+): {
+  sectionTitleBanner: string;
+  sectionTitleDeals: string;
+  sectionTitleSpotlight: string;
+  sectionTitleGrid: string;
+  sectionTitlesCustomized: boolean;
+} {
+  const customized = Boolean(raw?.sectionTitlesCustomized);
+  return {
+    sectionTitleBanner: sanitizeSectionTitleValue(raw?.sectionTitleBanner, customized),
+    sectionTitleDeals: sanitizeSectionTitleValue(raw?.sectionTitleDeals, customized),
+    sectionTitleSpotlight: sanitizeSectionTitleValue(raw?.sectionTitleSpotlight, customized),
+    sectionTitleGrid: sanitizeSectionTitleValue(raw?.sectionTitleGrid, customized),
+    sectionTitlesCustomized: customized,
+  };
+}
+
+export function formatDeliveryTimeLabel(raw?: string | null): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (
+    /\b(day|days|hr|hrs|hour|hours|week|weeks|month|months)\b/i.test(trimmed) ||
+    trimmed.includes('ദിവസം')
+  ) {
+    return trimmed;
+  }
+  if (trimmed === '1') {
+    return '1 day';
+  }
+  if (/^\d+(?:\s*(?:-|–|to)\s*\d+)?$/i.test(trimmed) || /\d$/.test(trimmed)) {
+    return `${trimmed} days`;
+  }
+  return trimmed;
+}
+
+export function normalizeCommissionRule(raw: any): CommissionRule | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const val = Number(raw.value);
+  if (Number.isNaN(val) || val < 0) return null;
+  return {
+    type: raw.type === 'percent' ? 'percent' : 'amount',
+    value: Math.round(val * 100) / 100,
+  };
+}
+
+export function sanitizeCommissionMap(
+  rawMap: any,
+  maxEntries = 150
+): Record<string, CommissionRule> {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
+  const clean: Record<string, CommissionRule> = {};
+  Object.entries(rawMap)
+    .slice(0, maxEntries)
+    .forEach(([k, v]) => {
+      const cleanKey = String(k || '').trim().slice(0, 120);
+      const rule = normalizeCommissionRule(v);
+      if (cleanKey && rule) {
+        clean[cleanKey] = rule;
+      }
+    });
+  return clean;
+}
+
+export function findCategoryCommissionRule(
+  categoryName?: string | null,
+  categoryCommissions?: Record<string, CommissionRule> | null
+): CommissionRule | null {
+  const cleanCat = String(categoryName || '').trim().toLowerCase();
+  if (!cleanCat || !categoryCommissions) return null;
+  for (const [k, v] of Object.entries(categoryCommissions)) {
+    if (k.trim().toLowerCase() === cleanCat) {
+      return normalizeCommissionRule(v);
+    }
+  }
+  return null;
+}
+
+export function resolveCommissionForProduct(input: {
+  product?: Partial<Product> | null;
+  promoterCommissionPerSale?: number;
+  paymentSettings?: StorePaymentSettings | null;
+}): {
+  commissionAmount: number;
+  sourceLabel: string;
+  ruleType: 'amount' | 'percent';
+  ruleValue: number;
+  isCustom: boolean;
+} {
+  const defaultRate = Math.max(0, Math.round(Number(input.promoterCommissionPerSale ?? 100)));
+  const prod = input.product;
+  const settings = input.paymentSettings;
+
+  const prodRule =
+    prod?.id && settings?.productCommissions
+      ? normalizeCommissionRule(settings.productCommissions[prod.id])
+      : null;
+  const catRule = prod?.category
+    ? findCategoryCommissionRule(prod.category, settings?.categoryCommissions)
+    : null;
+
+  const activeRule = prodRule || catRule;
+  if (!activeRule) {
+    return {
+      commissionAmount: defaultRate,
+      sourceLabel: `₹${defaultRate}`,
+      ruleType: 'amount',
+      ruleValue: defaultRate,
+      isCustom: false,
+    };
+  }
+
+  if (activeRule.type === 'percent') {
+    const totals = prod ? calculateProductTotals(prod) : { finalTotal: 0 };
+    const orderTotal = totals.finalTotal || Math.max(0, Number(prod?.discountPrice || prod?.price || 0));
+    const computed = Math.round((orderTotal * activeRule.value) / 100);
+    return {
+      commissionAmount: computed,
+      sourceLabel: `${activeRule.value}% (₹${computed})`,
+      ruleType: 'percent',
+      ruleValue: activeRule.value,
+      isCustom: true,
+    };
+  }
+
+  const roundedAmt = Math.round(activeRule.value);
+  return {
+    commissionAmount: roundedAmt,
+    sourceLabel: `₹${roundedAmt}`,
+    ruleType: 'amount',
+    ruleValue: activeRule.value,
+    isCustom: true,
+  };
+}
 
 export function calculateProductTotals(input: {
   price?: number;
@@ -1543,22 +1712,43 @@ export function clearAllCategories(): string[] {
 
 // ---------------- LIVE PAYMENT & STORE SETTINGS ----------------
 
+export function normalizeAppTheme(
+  raw: unknown
+): 'dark' | 'light' | 'midnight' | 'forest' | 'warm' {
+  if (raw === 'dark' || raw === 'light' || raw === 'midnight' || raw === 'forest' || raw === 'warm') {
+    return raw;
+  }
+  return 'light';
+}
+
 export function getPaymentSettings(): StorePaymentSettings {
   const saved = safeJsonParse<Partial<StorePaymentSettings> | null>(
     localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS),
     null
   );
+  const sanitizedTitles = sanitizeSectionTitles(saved);
   return {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...(saved || {}),
+    ...sanitizedTitles,
+    defaultTheme: normalizeAppTheme(saved?.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
+    defaultDeliveryDays: formatDeliveryTimeLabel(saved?.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
+    categoryCommissions: sanitizeCommissionMap(saved?.categoryCommissions, 150),
+    productCommissions: sanitizeCommissionMap(saved?.productCommissions, 200),
     storeBaseUrl: sanitizeStoreBaseUrl(saved?.storeBaseUrl),
   };
 }
 
 export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymentSettings {
+  const sanitizedTitles = sanitizeSectionTitles(next);
   const clean: StorePaymentSettings = {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...next,
+    ...sanitizedTitles,
+    defaultTheme: normalizeAppTheme(next.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
+    defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
+    categoryCommissions: sanitizeCommissionMap(next.categoryCommissions, 150),
+    productCommissions: sanitizeCommissionMap(next.productCommissions, 200),
     storeBaseUrl: sanitizeStoreBaseUrl(next.storeBaseUrl),
   };
   safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
@@ -1717,6 +1907,41 @@ export function liveItemToProduct(item: LiveSaleItem): Product & { liveVideos?: 
     ],
     liveVideos: item.videos || [],
     isLiveDeal: true,
+  };
+}
+
+export function catalogProductToLiveItem(prod: Product): LiveSaleItem {
+  const totals = calculateProductTotals(prod);
+  const originalPrice = totals.originalTotal || Number(prod.price || 0);
+  const offerPrice = totals.finalTotal || Number(prod.discountPrice || prod.price || 0);
+  const savings = Math.max(0, originalPrice - offerPrice);
+  const discountPercent =
+    originalPrice > 0 && savings > 0 ? Math.round((savings / originalPrice) * 100) : 0;
+  const fallbackImg = getCategoryAutoImage(prod.category || 'Coats');
+  const images =
+    prod.galleryImages && prod.galleryImages.length > 0
+      ? prod.galleryImages.filter(Boolean)
+      : prod.imageUrl
+      ? [prod.imageUrl]
+      : [fallbackImg];
+
+  return {
+    id: `catalog_${prod.id}`,
+    title: prod.name,
+    modelName: prod.sectionLabel || prod.category || '',
+    category: prod.category || 'Coats',
+    originalPrice,
+    offerPrice,
+    discountPercent,
+    offerAmount: savings,
+    tag: prod.tag || 'LIVE',
+    description: prod.description || '',
+    images,
+    videos: [],
+    linkedProductId: prod.id,
+    isCatalogProduct: true,
+    visible: prod.visible !== false,
+    sortOrder: 0,
   };
 }
 

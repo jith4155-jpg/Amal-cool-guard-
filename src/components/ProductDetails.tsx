@@ -56,6 +56,8 @@ import {
   getProductReviews,
   saveProductReview,
   syncRemoteReviews,
+  formatDeliveryTimeLabel,
+  resolveCommissionForProduct,
 } from '../utils/storeSync';
 
 type DetailedProduct = Product & { liveVideos?: string[]; isLiveDeal?: boolean };
@@ -566,10 +568,11 @@ export default function ProductDetails() {
 
     const totals = calculateProductTotals(product);
     const amount = totals.finalTotal;
-    const estDelivery =
+    const estDelivery = formatDeliveryTimeLabel(
       (product.estimatedDeliveryDays || '').trim() ||
-      (paymentSettings.defaultDeliveryDays || '').trim() ||
-      '';
+        (paymentSettings.defaultDeliveryDays || '').trim() ||
+        ''
+    );
 
     // Attribute promoter cleanly whenever customer entered through any referral link
     const rawRefCode = getActiveReferralCode();
@@ -600,6 +603,14 @@ export default function ProductDetails() {
           commissionAmt = foundProm.commissionPerSale;
         }
       }
+
+      // Apply Category Cash / custom product or category commission override (₹ or %)
+      const resolvedCommission = resolveCommissionForProduct({
+        product,
+        promoterCommissionPerSale: commissionAmt,
+        paymentSettings,
+      });
+      commissionAmt = resolvedCommission.commissionAmount;
     }
 
     let resolvedScreenshot = screenshotPreview;
@@ -616,6 +627,9 @@ export default function ProductDetails() {
     const rawProductImg = product.imageUrl || (product.galleryImages && product.galleryImages[0]) || '';
     const safeProductImage = rawProductImg && rawProductImg.length <= 950000 ? rawProductImg : '';
 
+    const initialOrderStatus =
+      formData.paymentMethod === 'Gateway' ? 'confirmed' : 'pending_verification';
+
     let createdDocId: string | null = null;
     try {
       const bookingRef = await addDoc(collection(db, 'bookings'), {
@@ -626,6 +640,7 @@ export default function ProductDetails() {
         userPhoto: currentPhoto.slice(0, 1000),
         productId: String(product.id).slice(0, 128),
         productName: (product.name || '').slice(0, 200),
+        productCategory: String(product.category || '').trim().slice(0, 100),
         productImage: safeProductImage,
         productPrice: totals.basePrice,
         gstPercent: totals.gstPercent,
@@ -645,7 +660,7 @@ export default function ProductDetails() {
         promoterEmail: activeRefCode ? promoterEmail.slice(0, 200) : '',
         promoterCommission: activeRefCode ? commissionAmt : 0,
         deliveryStatus: 'pending',
-        status: formData.paymentMethod === 'Gateway' ? 'confirmed' : 'pending_verification',
+        status: initialOrderStatus,
         paymentScreenshot: safeScreenshot,
         createdAt: serverTimestamp(),
       });
@@ -673,10 +688,11 @@ export default function ProductDetails() {
           promoterEmail: promoterEmail.slice(0, 200),
           productId: String(product.id).slice(0, 128),
           productName: (product.name || '').slice(0, 200),
+          productCategory: String(product.category || '').trim().slice(0, 100),
           price: amount,
           commission: commissionAmt,
           deliveryStatus: 'pending',
-          status: 'pending_verification',
+          status: initialOrderStatus,
           createdAt: serverTimestamp(),
         });
       } catch (err) {
@@ -694,6 +710,7 @@ export default function ProductDetails() {
       userPhoto: currentPhoto,
       productId: product.id,
       productName: product.name,
+      productCategory: String(product.category || '').trim().slice(0, 100),
       productImage: rawProductImg,
       imageUrl: rawProductImg,
       productPrice: totals.basePrice,
@@ -714,7 +731,7 @@ export default function ProductDetails() {
       promoterEmail: activeRefCode ? promoterEmail : '',
       promoterCommission: activeRefCode ? commissionAmt : 0,
       deliveryStatus: 'pending',
-      status: 'pending_verification',
+      status: initialOrderStatus,
       screenshot: screenshotPreview || null,
       paymentScreenshot: screenshotPreview || null,
       createdAt: new Date().toISOString(),
@@ -785,9 +802,10 @@ export default function ProductDetails() {
   const deliveryFee = totals.deliveryFee;
   const finalTotalPayable = totals.finalTotal;
   const savingsAmount = Math.max(0, totals.originalTotal - totals.finalTotal);
-  const estDeliveryText =
+  const estDeliveryText = formatDeliveryTimeLabel(
     (product.estimatedDeliveryDays || '').trim() ||
-    (paymentSettings.defaultDeliveryDays || '').trim();
+      (paymentSettings.defaultDeliveryDays || '').trim()
+  );
 
   const allowedPaymentMethods = [
     ...(paymentSettings.enableUPI !== false ? [{ id: 'UPI', label: 'UPI' }] : []),
@@ -803,20 +821,20 @@ export default function ProductDetails() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-gray-100 pb-32 lg:pb-20">
+    <div className="theme-page min-h-screen pb-32 lg:pb-20">
       {/* Clean Responsive Top Bar */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-40 shadow-xs">
+      <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="h-9 inline-flex items-center gap-1.5 text-gray-700 hover:text-gray-900 font-bold text-xs sm:text-sm px-2.5 rounded-lg hover:bg-gray-100 transition shrink-0 whitespace-nowrap"
+            className="h-9 inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-bold text-xs sm:text-sm px-2.5 rounded-lg hover:bg-[var(--bg-alt)] transition shrink-0 whitespace-nowrap cursor-pointer"
           >
             <span>←</span>
             <span>Back</span>
           </button>
 
-          <h1 className="font-bold text-gray-900 text-sm sm:text-base truncate flex-1 text-center">
+          <h1 className="font-display font-bold text-[var(--text-primary)] text-sm sm:text-base truncate flex-1 text-center">
             {product.name}
           </h1>
 
@@ -827,16 +845,16 @@ export default function ProductDetails() {
               <Link
                 to="/account"
                 title={profile?.email || user.email || 'My Profile'}
-                className="h-9 inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-800 text-xs font-extrabold px-2 sm:px-2.5 rounded-lg hover:bg-blue-100 transition whitespace-nowrap shrink-0"
+                className="h-9 inline-flex items-center gap-1.5 theme-accent-soft border text-xs font-extrabold px-2 sm:px-2.5 rounded-lg hover:opacity-90 transition whitespace-nowrap shrink-0"
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={profile?.name || user.displayName || 'User'}
-                    className="w-5 h-5 rounded-full object-cover border border-blue-300 shrink-0"
+                    className="w-5 h-5 rounded-full object-cover border shrink-0"
                   />
                 ) : (
-                  <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                  <span className="w-5 h-5 rounded-full bg-[var(--accent)] text-white text-[10px] font-black flex items-center justify-center shrink-0">
                     {(profile?.name || user.displayName || user.email || 'U').charAt(0).toUpperCase()}
                   </span>
                 )}
@@ -846,17 +864,19 @@ export default function ProductDetails() {
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               </Link>
             ) : (
-              <Link
-                to={`/login?redirect=${encodeURIComponent(`/product/${product.id}?openOrder=1`)}`}
-                className="h-9 inline-flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 rounded-lg shadow-xs transition whitespace-nowrap shrink-0"
-              >
-                {t('login')}
-              </Link>
+              paymentSettings.enableLoginButton !== false && (
+                <Link
+                  to={`/login?redirect=${encodeURIComponent(`/product/${product.id}`)}`}
+                  className="h-9 inline-flex items-center justify-center theme-card border text-xs font-bold px-3 rounded-lg hover:bg-[var(--bg-alt)] transition whitespace-nowrap shrink-0"
+                >
+                  {t('login')}
+                </Link>
+              )
             )}
             <Link
               to="/"
               title="Storefront"
-              className="w-9 h-9 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition shrink-0"
+              className="w-9 h-9 theme-alt border rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition shrink-0"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
                 <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5Z" />
@@ -866,11 +886,11 @@ export default function ProductDetails() {
         </div>
       </header>
 
-      {/* Responsive Flipkart-Grade Product Detail Container */}
+      {/* Responsive Editorial Product Detail Container */}
       <div className="max-w-6xl mx-auto sm:px-6 lg:px-8 pt-0 sm:pt-5">
         <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
           {/* Left Column: Image + Video Gallery + Tap to Zoom */}
-          <div className="lg:col-span-5 lg:sticky lg:top-20 bg-white sm:rounded-xl border-b sm:border border-gray-200 p-4 space-y-3">
+          <div className="lg:col-span-5 lg:sticky lg:top-20 theme-card sm:rounded-2xl border-b sm:border p-4 space-y-3">
             <div
               onTouchStart={e => {
                 galleryTouchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -998,7 +1018,7 @@ export default function ProductDetails() {
               <button
                 type="button"
                 onClick={openCheckout}
-                className="flipkart-cta-btn w-full h-12 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums"
+                className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums"
               >
                 <span>
                   {t('orderNow')} — ₹{finalTotalPayable}
@@ -1009,7 +1029,7 @@ export default function ProductDetails() {
 
           {/* Right Column: Contiguous Product Information & Reviews */}
           <div className="lg:col-span-7 space-y-3 mt-2 sm:mt-4 lg:mt-0">
-            <div className="bg-white sm:rounded-xl border-y sm:border border-gray-200 p-4 sm:p-6 space-y-4">
+            <div className="theme-card sm:rounded-2xl border-y sm:border p-4 sm:p-6 space-y-4">
               {/* Unboxed Category + Rating Header */}
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 min-w-0 truncate">
@@ -1299,20 +1319,20 @@ export default function ProductDetails() {
       </div>
 
       {/* Mobile / Tablet Sticky Bottom Purchase CTA */}
-      <div className="lg:hidden fixed bottom-14 left-0 right-0 bg-white border-t border-gray-200 px-3 py-2.5 flex items-center justify-between gap-3 shadow-lg z-40">
+      <div className="lg:hidden fixed bottom-14 left-0 right-0 theme-header border-t px-3 py-2.5 flex items-center justify-between gap-3 shadow-lg z-40">
         <div className="min-w-0 tabular-nums">
           {totals.originalTotal > finalTotalPayable && (
-            <p className="text-[11px] text-gray-400 line-through leading-none">
+            <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
               ₹{totals.originalTotal}
             </p>
           )}
-          <p className="text-lg font-extrabold text-gray-900 leading-tight">₹{finalTotalPayable}</p>
+          <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">₹{finalTotalPayable}</p>
         </div>
 
         <button
           type="button"
           onClick={openCheckout}
-          className="flipkart-cta-btn h-11 px-6 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+          className="theme-cta-btn h-11 px-6 font-extrabold text-sm rounded-xl shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
         >
           <span>{t('orderNow')} — ₹{finalTotalPayable}</span>
         </button>
@@ -1391,12 +1411,12 @@ export default function ProductDetails() {
         </div>
       )}
 
-      {/* Full-Screen Flipkart-Style 3-Step Checkout Experience */}
+      {/* Full-Screen Editorial 3-Step Checkout Experience (No Login Required) */}
       {showOrderModal && (
-        <div className="fixed inset-0 z-[200] bg-gray-100 overflow-y-auto">
-          <div className="max-w-2xl mx-auto min-h-screen flex flex-col bg-gray-100">
+        <div className="theme-page fixed inset-0 z-[200] overflow-y-auto">
+          <div className="theme-page max-w-2xl mx-auto min-h-screen flex flex-col">
             {/* Sticky Top Checkout Navigation Bar */}
-            <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-4 h-14 flex items-center justify-between gap-3 shadow-xs">
+            <header className="theme-header sticky top-0 z-20 border-b px-4 h-14 flex items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -1411,7 +1431,7 @@ export default function ProductDetails() {
                     }
                   }}
                   aria-label="Go back"
-                  className="w-9 h-9 -ml-1.5 rounded-lg flex items-center justify-center text-gray-800 hover:bg-gray-100 transition shrink-0"
+                  className="w-9 h-9 -ml-1.5 rounded-lg flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-alt)] transition shrink-0 cursor-pointer"
                 >
                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                     <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -1419,11 +1439,11 @@ export default function ProductDetails() {
                 </button>
                 <div className="min-w-0">
                   {!submittedOrderId && checkoutStep === 3 && (
-                    <p className="text-[11px] font-semibold text-gray-500 leading-none mb-0.5">
+                    <p className="text-[11px] font-semibold text-[var(--text-muted)] leading-none mb-0.5">
                       Step 3 of 3
                     </p>
                   )}
-                  <h2 className="text-base font-extrabold text-gray-900 truncate leading-tight">
+                  <h2 className="font-display text-base font-extrabold text-[var(--text-primary)] truncate leading-tight">
                     {submittedOrderId
                       ? 'Order Confirmed'
                       : checkoutStep === 1
@@ -1436,8 +1456,8 @@ export default function ProductDetails() {
               </div>
 
               {!submittedOrderId && checkoutStep === 3 ? (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 shrink-0 whitespace-nowrap">
-                  <svg className="w-3.5 h-3.5 text-gray-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <div className="theme-alt inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-bold shrink-0 whitespace-nowrap">
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                     <rect x="4" y="11" width="16" height="10" rx="2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                   </svg>
@@ -1448,7 +1468,7 @@ export default function ProductDetails() {
                   type="button"
                   onClick={closeCheckout}
                   aria-label="Close checkout"
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 font-bold text-base shrink-0"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-alt)] font-bold text-base shrink-0 cursor-pointer"
                 >
                   ✕
                 </button>
@@ -1457,7 +1477,7 @@ export default function ProductDetails() {
 
             {/* 3-Step Progress Stepper */}
             {!submittedOrderId && (
-              <div className="bg-white border-b border-gray-200 px-4 py-3">
+              <div className="theme-card border-b px-4 py-3">
                 <div className="flex items-center justify-between max-w-md mx-auto">
                   {[
                     { step: 1, label: 'Address' },
@@ -1474,8 +1494,8 @@ export default function ProductDetails() {
                               isDone
                                 ? 'bg-emerald-600 text-white'
                                 : isActive
-                                  ? 'bg-[#2874F0] text-white'
-                                  : 'bg-gray-200 text-gray-600'
+                                  ? 'theme-cta-btn'
+                                  : 'theme-alt text-[var(--text-muted)]'
                             }`}
                           >
                             {isDone ? '✓' : item.step}
@@ -1483,10 +1503,10 @@ export default function ProductDetails() {
                           <span
                             className={`text-xs font-bold whitespace-nowrap ${
                               isActive
-                                ? 'text-[#2874F0]'
+                                ? 'theme-accent-text'
                                 : isDone
-                                  ? 'text-gray-900'
-                                  : 'text-gray-500'
+                                  ? 'text-[var(--text-primary)]'
+                                  : 'text-[var(--text-muted)]'
                             }`}
                           >
                             {item.label}
@@ -1495,7 +1515,7 @@ export default function ProductDetails() {
                         {idx < 2 && (
                           <div
                             className={`h-[2px] flex-1 mx-2 sm:mx-3 rounded ${
-                              isDone ? 'bg-emerald-600' : 'bg-gray-200'
+                              isDone ? 'bg-emerald-600' : 'bg-[var(--border-subtle)]'
                             }`}
                           />
                         )}
@@ -1557,12 +1577,14 @@ export default function ProductDetails() {
                     <div className="space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-gray-500 font-medium">Payment Method</span>
-                        <span className="font-bold text-gray-900">
+                        <span className="font-bold text-[var(--text-primary)]">
                           {formData.paymentMethod === 'COD'
                             ? 'Cash on Delivery'
                             : formData.paymentMethod === 'Card'
                               ? 'Credit / Debit Card'
-                              : 'UPI'}
+                              : formData.paymentMethod === 'Gateway'
+                                ? paymentSettings.paymentGatewayName || 'Online Payment Gateway'
+                                : 'UPI'}
                         </span>
                       </div>
                       <div className="flex items-start justify-between gap-4">
@@ -1596,35 +1618,41 @@ export default function ProductDetails() {
                 </div>
 
                 {/* Single Continue Button */}
-                <div className="sticky bottom-0 bg-white border-t border-gray-200 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3">
+                <div className="theme-header sticky bottom-0 border-t -mx-4 sm:-mx-6 px-4 sm:px-6 py-3">
                   <button
                     type="button"
                     onClick={() => {
                       closeCheckout();
                       navigate('/orders');
                     }}
-                    className="flipkart-cta-btn w-full h-12 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer"
+                    className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer"
                   >
-                    Continue
+                    Continue to Orders
                   </button>
                 </div>
               </div>
             ) : checkoutStep === 1 ? (
-              /* STEP 1: Delivery Address */
+              /* STEP 1: Delivery Address (No Login Required) */
               <div className="flex-1 flex flex-col justify-between">
                 <div className="p-4 space-y-3">
-                  <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-5 space-y-4">
+                  {!user && (
+                    <div className="theme-accent-soft rounded-xl border px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold">
+                      <span aria-hidden="true">⚡</span>
+                      <span>Quick Guest Checkout · No login or account needed</span>
+                    </div>
+                  )}
+                  <div className="theme-card rounded-2xl border p-4 sm:p-5 space-y-4">
                     <div className="flex items-start justify-between gap-2.5">
                       <div>
-                        <h3 className="text-sm font-extrabold text-gray-900">Contact & Delivery Details</h3>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          Enter or auto-fill via live GPS / Google Maps pin.
+                        <h3 className="text-sm font-extrabold text-[var(--text-primary)]">Contact & Delivery Details</h3>
+                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                          Enter details below or auto-fill via GPS / Google Maps pin.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowLocationModal(true)}
-                        className="h-8 px-2.5 rounded-xl bg-[#151F32] hover:bg-[#1E293B] border-[1px] border-sky-400/50 text-sky-300 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
+                        className="h-8 px-2.5 rounded-xl theme-accent-soft border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition hover:opacity-90"
                       >
                         <span aria-hidden="true">📍</span>
                         <span>Use GPS / Map</span>
@@ -1632,9 +1660,9 @@ export default function ProductDetails() {
                     </div>
 
                     {!isPlaceholderLocation(selectedLocation) && (
-                      <div className="rounded-xl bg-[#0F172A] border-[1px] border-slate-700/80 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-slate-200 truncate">
-                          Saved location: <strong className="text-sky-300">{selectedLocation}</strong>
+                      <div className="rounded-xl theme-alt border px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[var(--text-secondary)] truncate">
+                          Saved location: <strong className="theme-accent-text">{selectedLocation}</strong>
                         </span>
                         <button
                           type="button"
@@ -1650,7 +1678,7 @@ export default function ProductDetails() {
                               }));
                             }
                           }}
-                          className="text-sky-300 hover:text-white font-bold underline whitespace-nowrap shrink-0 cursor-pointer"
+                          className="theme-accent-text font-bold underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Re-apply
                         </button>
@@ -1724,14 +1752,14 @@ export default function ProductDetails() {
                 </div>
 
                 {/* Sticky Step 1 Footer */}
-                <div className="sticky bottom-0 bg-white border-t border-gray-200 px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
+                <div className="theme-header sticky bottom-0 border-t px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
                   <div className="tabular-nums">
                     {totals.originalTotal > finalTotalPayable && (
-                      <p className="text-[11px] text-gray-400 line-through leading-none">
+                      <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
                         ₹{totals.originalTotal}
                       </p>
                     )}
-                    <p className="text-lg font-extrabold text-gray-900 leading-tight">
+                    <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                       ₹{finalTotalPayable}
                     </p>
                   </div>
@@ -1750,7 +1778,7 @@ export default function ProductDetails() {
                       setOrderErrorMsg('');
                       setCheckoutStep(2);
                     }}
-                    className="flipkart-cta-btn h-11 px-8 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs transition cursor-pointer whitespace-nowrap"
+                    className="theme-cta-btn h-11 px-8 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
                   >
                     Continue
                   </button>
@@ -1886,14 +1914,14 @@ export default function ProductDetails() {
                 </div>
 
                 {/* Sticky Step 2 Footer */}
-                <div className="sticky bottom-0 bg-white border-t border-gray-200 px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
+                <div className="theme-header sticky bottom-0 border-t px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
                   <div className="tabular-nums">
                     {totals.originalTotal > finalTotalPayable && (
-                      <p className="text-[11px] text-gray-400 line-through leading-none">
+                      <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
                         ₹{totals.originalTotal}
                       </p>
                     )}
-                    <p className="text-lg font-extrabold text-gray-900 leading-tight">
+                    <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                       ₹{finalTotalPayable}
                     </p>
                   </div>
@@ -1903,7 +1931,7 @@ export default function ProductDetails() {
                       setOrderErrorMsg('');
                       setCheckoutStep(3);
                     }}
-                    className="flipkart-cta-btn h-11 px-8 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs transition cursor-pointer whitespace-nowrap"
+                    className="theme-cta-btn h-11 px-8 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
                   >
                     Continue
                   </button>
@@ -2074,7 +2102,7 @@ export default function ProductDetails() {
                               <button
                                 type="submit"
                                 disabled={submitting}
-                                className="flipkart-cta-btn w-full h-11 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
                               >
                                 {submitting ? 'Confirming Order...' : `Pay & Confirm Order • ₹${finalTotalPayable}`}
                               </button>
@@ -2159,7 +2187,7 @@ export default function ProductDetails() {
                               <button
                                 type="submit"
                                 disabled={submitting}
-                                className="flipkart-cta-btn w-full h-11 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
                               >
                                 {submitting ? 'Confirming Order...' : `Pay & Confirm Order • ₹${finalTotalPayable}`}
                               </button>
@@ -2217,7 +2245,7 @@ export default function ProductDetails() {
                               <button
                                 type="submit"
                                 disabled={submitting}
-                                className="flipkart-cta-btn w-full h-11 bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 font-extrabold text-sm rounded-lg shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
                               >
                                 {submitting ? 'Confirming Order...' : `Confirm Order • ₹${finalTotalPayable}`}
                               </button>

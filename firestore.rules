@@ -48,7 +48,7 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'price']) &&
         data.keys().hasOnly([
           'name', 'price', 'discountPrice', 'description', 'imageUrl', 'galleryImages',
-          'category', 'tag', 'placement', 'sectionLabel', 'visible', 'isDemo', 'rating', 'reviewsCount',
+          'category', 'tag', 'placement', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
           'features', 'stock', 'gstPercent', 'deliveryCharge', 'estimatedDeliveryDays',
           'createdAt', 'updatedAt'
         ]) &&
@@ -62,6 +62,7 @@ service cloud.firestore {
         (!('placement' in data) || data.placement == null || data.placement in ['grid', 'banner', 'deals', 'spotlight']) &&
         isOptString(data, 'sectionLabel', 80) &&
         isOptBool(data, 'visible') &&
+        isOptBool(data, 'isLive') &&
         isOptBool(data, 'isDemo') &&
         isOptNumber(data, 'rating') &&
         isOptNumber(data, 'reviewsCount') &&
@@ -92,7 +93,7 @@ service cloud.firestore {
       return data.keys().hasAll(['orderId', 'userId', 'customerName', 'phoneNumber', 'productId', 'status', 'createdAt']) &&
         data.keys().hasOnly([
           'orderId', 'userId', 'userEmail', 'userName', 'userPhoto', 'customerName',
-          'phoneNumber', 'address', 'pincode', 'productId', 'productName', 'productImage',
+          'phoneNumber', 'address', 'pincode', 'productId', 'productName', 'productCategory', 'productImage',
           'productPrice', 'gstPercent', 'gstAmount', 'gstNumber', 'deliveryCharge',
           'estimatedDeliveryDays', 'price', 'paymentMethod', 'paymentScreenshot',
           'referralCode', 'promoterId', 'promoterUserId', 'promoterEmail',
@@ -112,6 +113,7 @@ service cloud.firestore {
         isOptString(data, 'address', 500) &&
         isOptString(data, 'pincode', 20) &&
         isOptString(data, 'productName', 200) &&
+        isOptString(data, 'productCategory', 100) &&
         isOptString(data, 'productImage', 950000) &&
         isOptNumber(data, 'productPrice') &&
         isOptNumber(data, 'gstPercent') &&
@@ -170,7 +172,7 @@ service cloud.firestore {
       return data.keys().hasAll(['orderId', 'buyerUserId', 'promoterId', 'productId', 'status', 'createdAt']) &&
         data.keys().hasOnly([
           'orderId', 'bookingDocId', 'buyerUserId', 'promoterId', 'promoterUserId',
-          'promoterEmail', 'productId', 'productName', 'price', 'commission',
+          'promoterEmail', 'productId', 'productName', 'productCategory', 'price', 'commission',
           'deliveryStatus', 'courierName', 'trackingId', 'dispatchedAt', 'deliveredAt',
           'status', 'createdAt'
         ]) &&
@@ -184,6 +186,7 @@ service cloud.firestore {
         isOptString(data, 'promoterUserId', 128) &&
         isOptString(data, 'promoterEmail', 200) &&
         isOptString(data, 'productName', 200) &&
+        isOptString(data, 'productCategory', 100) &&
         isOptNumber(data, 'price') &&
         isOptNumber(data, 'commission') &&
         isOptString(data, 'courierName', 100) &&
@@ -226,6 +229,8 @@ service cloud.firestore {
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
+          'sectionTitlesCustomized',
+          'categoryCommissions', 'productCommissions', 'defaultTheme',
           'updatedAt'
         ]) &&
         isOptBool(data, 'enableCOD') &&
@@ -258,7 +263,11 @@ service cloud.firestore {
         isOptString(data, 'sectionTitleBanner', 80) &&
         isOptString(data, 'sectionTitleDeals', 80) &&
         isOptString(data, 'sectionTitleSpotlight', 80) &&
-        isOptString(data, 'sectionTitleGrid', 80);
+        isOptString(data, 'sectionTitleGrid', 80) &&
+        isOptBool(data, 'sectionTitlesCustomized') &&
+        (!('defaultTheme' in data) || data.defaultTheme == null || data.defaultTheme in ['dark', 'light', 'midnight', 'forest', 'warm']) &&
+        (!('categoryCommissions' in data) || data.categoryCommissions == null || (data.categoryCommissions is map && data.categoryCommissions.size() <= 150)) &&
+        (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200));
     }
 
     function isValidLiveSetting(data) {
@@ -364,7 +373,10 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if isValidId(bookingId) &&
         isValidBooking(incoming()) &&
-        incoming().status in ['pending', 'pending_verification'] &&
+        (
+          incoming().status in ['pending', 'pending_verification'] ||
+          (incoming().status == 'confirmed' && incoming().paymentMethod == 'Gateway')
+        ) &&
         incoming().createdAt == request.time;
       allow update: if isValidId(bookingId) && isValidBooking(incoming());
       allow delete: if isValidId(bookingId);
@@ -397,7 +409,7 @@ service cloud.firestore {
     match /promoter_sales/{saleId} {
       allow get, list: if true;
       allow create: if isValidId(saleId) && isValidPromoterSale(incoming()) &&
-        incoming().status in ['pending', 'pending_verification'] &&
+        incoming().status in ['pending', 'pending_verification', 'confirmed'] &&
         incoming().createdAt == request.time;
       allow update: if isValidId(saleId) && isValidPromoterSale(incoming());
       allow delete: if isValidId(saleId);

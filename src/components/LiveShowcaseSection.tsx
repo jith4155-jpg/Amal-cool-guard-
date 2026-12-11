@@ -6,6 +6,7 @@ import {
   type LiveSaleItem,
   formatRemainingLiveTime,
   getYoutubeEmbedUrl,
+  isLiveConfigCurrentlyActive,
 } from '../utils/storeSync';
 import { getCategoryAutoImage } from '../utils/categoryArt';
 import { CardPaginationDots, MultiSlideCardMedia } from './MultiSlideCardMedia';
@@ -49,7 +50,10 @@ function LiveCarouselCard({
   const hasVideos = (item.videos || []).length > 0;
   const firstVideo = item.videos?.[0] || '';
   const ytEmbed = hasVideos ? getYoutubeEmbedUrl(firstVideo) : null;
-  const destLink = `/product/live_${item.id}`;
+  const destLink =
+    item.isCatalogProduct && item.linkedProductId
+      ? `/product/${item.linkedProductId}`
+      : `/product/live_${item.id}`;
 
   const videoNode =
     isPlayingVideo && hasVideos ? (
@@ -74,14 +78,14 @@ function LiveCarouselCard({
 
   return (
     <div className="w-44 sm:w-52 shrink-0 snap-start flex flex-col">
-      <div className="bg-white text-gray-900 rounded-xl border border-gray-200 overflow-hidden shadow-xs hover:shadow-md transition flex-1 flex flex-col justify-between group">
+      <div className="theme-card rounded-2xl border overflow-hidden shadow-xs hover:shadow-md transition flex-1 flex flex-col justify-between group">
         <div>
           <MultiSlideCardMedia
             images={slides}
             alt={item.title}
             linkTo={destLink}
             fallbackImage={fallbackImg}
-            aspectClass="aspect-square"
+            aspectClass="aspect-[4/5] sm:aspect-square"
             autoScrollMs={4500}
             staggerDelayMs={(index % 5) * 700}
             activeIndex={slideIndex}
@@ -91,8 +95,8 @@ function LiveCarouselCard({
           >
             {/* Discount % Badge */}
             {item.discountPercent > 0 && (
-              <div className="absolute top-2 left-2 flex flex-col gap-1 items-start pointer-events-none z-10">
-                <span className="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded shadow-xs tabular-nums">
+              <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 items-start pointer-events-none z-10">
+                <span className="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs tabular-nums">
                   {item.discountPercent}% OFF
                 </span>
               </div>
@@ -107,47 +111,47 @@ function LiveCarouselCard({
                   e.stopPropagation();
                   onToggleVideo();
                 }}
-                className="absolute bottom-2 right-2 bg-slate-900/90 hover:bg-black text-white text-[10px] font-extrabold px-2 py-1 rounded-lg shadow flex items-center gap-1 z-10 cursor-pointer"
+                className="absolute bottom-2.5 right-2.5 bg-slate-900/90 hover:bg-black text-white text-[10px] font-extrabold px-2 py-1 rounded-lg shadow flex items-center gap-1 z-10 cursor-pointer"
               >
                 <span>{isPlayingVideo ? '✕ Photo' : '▶ Video'}</span>
               </button>
             )}
 
             {slides.length > 1 && !isPlayingVideo && (
-              <span className="absolute bottom-2 left-2 bg-white/95 text-gray-800 text-[10px] font-bold px-1.5 py-0.5 rounded border border-gray-200 tabular-nums pointer-events-none z-10">
+              <span className="absolute bottom-2.5 left-2.5 bg-black/75 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md border border-white/15 tabular-nums pointer-events-none z-10">
                 {slideIndex + 1}/{slides.length}
               </span>
             )}
           </MultiSlideCardMedia>
 
-          <Link to={destLink} className="block p-2.5 sm:p-3 space-y-1">
-            <div className="flex items-center gap-1 text-[10px] font-bold text-rose-700 truncate">
+          <Link to={destLink} className="block p-3 space-y-1">
+            <div className="flex items-center gap-1 text-[10px] font-bold text-rose-500 truncate">
               <span className="uppercase shrink-0">{headerLabel || 'LIVE'}</span>
               {(sectionBadge || item.modelName) && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-blue-700 truncate">
+                  <span className="theme-accent-text truncate">
                     {sectionBadge || item.modelName}
                   </span>
                 </>
               )}
             </div>
 
-            <h3 className="font-extrabold text-xs text-gray-900 leading-snug line-clamp-2 min-h-[2.1rem]">
+            <h3 className="font-bold text-xs text-[var(--text-primary)] leading-snug line-clamp-2 min-h-[2.1rem]">
               {item.title}
             </h3>
 
             <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap tabular-nums">
-              <span className="text-sm sm:text-base font-black text-gray-900">
+              <span className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
                 ₹{item.offerPrice}
               </span>
               {item.originalPrice > item.offerPrice && (
-                <span className="text-[11px] text-gray-400 line-through">
+                <span className="text-[11px] text-[var(--text-muted)] line-through">
                   ₹{item.originalPrice}
                 </span>
               )}
               {item.offerAmount > 0 && (
-                <span className="text-[10px] font-extrabold text-emerald-700">
+                <span className="text-[10px] font-extrabold text-emerald-600">
                   Save ₹{item.offerAmount}
                 </span>
               )}
@@ -155,10 +159,10 @@ function LiveCarouselCard({
           </Link>
         </div>
 
-        <div className="px-2.5 pb-2.5 sm:px-3 sm:pb-3">
+        <div className="px-3 pb-3">
           <Link
             to={destLink}
-            className="h-8 w-full bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 text-[11px] font-extrabold rounded-lg transition flex items-center justify-center whitespace-nowrap shadow-2xs"
+            className="theme-cta-btn h-8.5 w-full text-[11px] font-extrabold rounded-xl transition flex items-center justify-center whitespace-nowrap shadow-2xs"
           >
             Order Live Deal →
           </Link>
@@ -191,20 +195,21 @@ export default function LiveShowcaseSection({
     return () => clearInterval(interval);
   }, [config.active]);
 
-  const visibleItems = items.filter(i => i.visible !== false);
-  const liveBoxes = config.liveBoxes || [];
+  const sessionIsActive = isLiveConfigCurrentlyActive(config, nowMs);
+  const visibleItems = items.filter(
+    i => i.visible !== false && (Boolean(i.isCatalogProduct) || sessionIsActive)
+  );
+  const liveBoxes = sessionIsActive ? config.liveBoxes || [] : [];
   const hasBoxes = liveBoxes.length > 0;
+  const hasActiveSession =
+    sessionIsActive &&
+    (visibleItems.length > 0 ||
+      hasBoxes ||
+      config.defaultDiscountPercent > 0 ||
+      config.defaultOfferAmount > 0);
+  const hasCatalogLiveItems = visibleItems.some(i => i.isCatalogProduct);
 
-  if (!config.active) {
-    return null;
-  }
-
-  if (
-    visibleItems.length === 0 &&
-    !hasBoxes &&
-    !config.defaultDiscountPercent &&
-    !config.defaultOfferAmount
-  ) {
+  if (!hasActiveSession && !hasCatalogLiveItems) {
     return null;
   }
 
@@ -243,13 +248,13 @@ export default function LiveShowcaseSection({
               <span>{config.headerLabel || 'LIVE'}</span>
             </span>
 
-            {config.defaultDiscountPercent > 0 && (
+            {sessionIsActive && config.defaultDiscountPercent > 0 && (
               <span className="bg-amber-400 text-slate-950 text-[11px] font-black px-2 py-0.5 rounded-md whitespace-nowrap">
                 Up to {config.defaultDiscountPercent}% OFF
               </span>
             )}
 
-            {config.defaultOfferAmount > 0 && (
+            {sessionIsActive && config.defaultOfferAmount > 0 && (
               <span className="bg-emerald-500 text-white text-[11px] font-black px-2 py-0.5 rounded-md whitespace-nowrap">
                 Extra ₹{config.defaultOfferAmount} Deal
               </span>
@@ -262,21 +267,23 @@ export default function LiveShowcaseSection({
         </div>
 
         {/* Countdown Timer / Duration */}
-        <div className="flex items-center gap-2 shrink-0">
-          {timeInfo.durationSummary && (
-            <span className="text-[11px] font-bold text-rose-100 hidden sm:inline">
-              {timeInfo.durationSummary}
-            </span>
-          )}
-          <div className="bg-slate-950/80 border border-white/20 px-3 py-1.5 rounded-xl flex items-center gap-2 tabular-nums">
-            <span className="text-[10px] font-bold text-rose-300 uppercase">
-              {timeInfo.expired ? 'Ended' : 'Ends In'}
-            </span>
-            <span className="text-xs sm:text-sm font-black font-mono text-amber-300 tracking-wider">
-              {timeInfo.countdownText}
-            </span>
+        {sessionIsActive && (
+          <div className="flex items-center gap-2 shrink-0">
+            {timeInfo.durationSummary && (
+              <span className="text-[11px] font-bold text-rose-100 hidden sm:inline">
+                {timeInfo.durationSummary}
+              </span>
+            )}
+            <div className="bg-slate-950/80 border border-white/20 px-3 py-1.5 rounded-xl flex items-center gap-2 tabular-nums">
+              <span className="text-[10px] font-bold text-rose-300 uppercase">
+                {timeInfo.scheduled ? 'Starts In' : timeInfo.expired ? 'Ended' : 'Ends In'}
+              </span>
+              <span className="text-xs sm:text-sm font-black font-mono text-amber-300 tracking-wider">
+                {timeInfo.countdownText}
+              </span>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Horizontal Side-by-Side Named Live Offer Boxes */}
@@ -326,7 +333,11 @@ export default function LiveShowcaseSection({
               }
 
               const firstItem = visibleItems[0];
-              const dest = firstItem ? `/product/live_${firstItem.id}` : '/categories';
+              const dest = firstItem
+                ? firstItem.isCatalogProduct && firstItem.linkedProductId
+                  ? `/product/${firstItem.linkedProductId}`
+                  : `/product/live_${firstItem.id}`
+                : '/categories';
               return (
                 <Link
                   key={box.id}

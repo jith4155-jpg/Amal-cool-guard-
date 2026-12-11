@@ -19,11 +19,14 @@ import {
   computeLiveEndsAt,
   deleteLiveItemLocally,
   formatRemainingLiveTime,
+  fromLocalDateTimeInputValue,
   getDeletedLiveItemIds,
   getImageExtensionFromDataUrl,
   getYoutubeEmbedUrl,
+  isLiveSessionExpired,
   saveLiveConfig,
   saveLiveItems,
+  toLocalDateTimeInputValue,
 } from '../utils/storeSync';
 import { getCategoryAutoImage } from '../utils/categoryArt';
 
@@ -148,6 +151,8 @@ export default function AdminLiveTab({
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [videoUrlInput, setVideoUrlInput] = useState('');
 
+  const autoStoppedEndRef = useRef<string>('');
+
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -168,32 +173,58 @@ export default function AdminLiveTab({
     }
   };
 
+  // Automatically turn Live OFF when the scheduled end time expires
+  useEffect(() => {
+    if (!liveConfig.active || !liveConfig.endsAt) return;
+    if (!isLiveSessionExpired(liveConfig, nowMs)) return;
+    if (autoStoppedEndRef.current === liveConfig.endsAt) return;
+    autoStoppedEndRef.current = liveConfig.endsAt;
+
+    const stoppedCfg: LiveSaleConfig = {
+      ...liveConfig,
+      active: false,
+      updatedAt: new Date().toISOString(),
+    };
+    void persistConfigToCloud(stoppedCfg).then(() => {
+      showToast('⏱️ Live timer ended — LIVE Sale automatically turned OFF.');
+    });
+  }, [liveConfig, nowMs]);
+
   const handleSaveLiveConfig = async (startTimerNow = false) => {
     setSavingConfig(true);
     const nowIso = new Date().toISOString();
+    const baseStartMs =
+      !startTimerNow && liveConfig.startedAt && !Number.isNaN(new Date(liveConfig.startedAt).getTime())
+        ? new Date(liveConfig.startedAt).getTime()
+        : Date.now();
     const computedEndsAt = computeLiveEndsAt(
       liveConfig.durationHours,
       liveConfig.durationMinutes,
-      Date.now()
+      baseStartMs
     );
+
+    const resolvedStart = startTimerNow ? nowIso : liveConfig.startedAt || nowIso;
+    const resolvedEnd =
+      startTimerNow || !liveConfig.endsAt ? computedEndsAt : liveConfig.endsAt;
 
     const nextCfg: LiveSaleConfig = {
       ...liveConfig,
       active: startTimerNow ? true : liveConfig.active,
-      startedAt: startTimerNow ? nowIso : liveConfig.startedAt || nowIso,
-      endsAt:
-        startTimerNow || !liveConfig.endsAt
-          ? computedEndsAt
-          : computeLiveEndsAt(liveConfig.durationHours, liveConfig.durationMinutes, Date.now()),
+      startedAt: resolvedStart,
+      endsAt: resolvedEnd,
     };
+
+    if (startTimerNow || (resolvedEnd && new Date(resolvedEnd).getTime() > Date.now())) {
+      autoStoppedEndRef.current = '';
+    }
 
     const synced = await persistConfigToCloud(nextCfg);
     setSavingConfig(false);
     showToast(
       synced
         ? startTimerNow
-          ? `✓ LIVE Started! Timer & offers live on Home & Profile.`
-          : `✓ Live settings saved & synced!`
+          ? `✓ LIVE Started! Timer will auto-stop when time ends.`
+          : `✓ Live start/end schedule & settings saved!`
         : `✓ Saved locally (retrying cloud sync).`
     );
   };
@@ -201,20 +232,64 @@ export default function AdminLiveTab({
   const handleToggleLiveActive = async () => {
     const nextActive = !liveConfig.active;
     const nowIso = new Date().toISOString();
+    const existingEndExpired = isLiveSessionExpired(liveConfig, Date.now());
     const nextCfg: LiveSaleConfig = {
       ...liveConfig,
       active: nextActive,
-      startedAt: nextActive ? nowIso : liveConfig.startedAt,
+      startedAt: nextActive
+        ? !liveConfig.startedAt || existingEndExpired
+          ? nowIso
+          : liveConfig.startedAt
+        : liveConfig.startedAt,
       endsAt: nextActive
-        ? computeLiveEndsAt(liveConfig.durationHours, liveConfig.durationMinutes, Date.now())
+        ? !liveConfig.endsAt || existingEndExpired
+          ? computeLiveEndsAt(liveConfig.durationHours, liveConfig.durationMinutes, Date.now())
+          : liveConfig.endsAt
         : liveConfig.endsAt,
     };
+    if (nextActive) {
+      autoStoppedEndRef.current = '';
+    }
     await persistConfigToCloud(nextCfg);
     showToast(
       nextActive
-        ? '🔴 LIVE Mode is now ON across Home & Profile!'
+        ? '🔴 LIVE Mode is now ON (auto-stops when timer ends)!'
         : '⏸️ LIVE Mode turned OFF.'
     );
+  };
+
+  const applyStartEndSchedule = (nextStartIso: string, nextEndIso: string) => {
+    const startMs = nextStartIso ? new Date(nextStartIso).getTime() : NaN;
+    const endMs = nextEndIso ? new Date(nextEndIso).getTime() : NaN;
+    let nextHours = liveConfig.durationHours;
+    let nextMinutes = liveConfig.durationMinutes;
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs > startMs) {
+      const totalMins = Math.round((endMs - startMs) / 60000);
+      nextHours = Math.floor(totalMins / 60);
+      nextMinutes = totalMins % 60;
+    }
+    autoStoppedEndRef.current = '';
+    setLiveConfig(prev => ({
+      ...prev,
+      startedAt: nextStartIso,
+      endsAt: nextEndIso,
+      durationHours: nextHours,
+      durationMinutes: nextMinutes,
+    }));
+  };
+
+  const applyQuickDurationPreset = (hours: number, minutes: number) => {
+    const now = Date.now();
+    const startIso = new Date(now).toISOString();
+    const endIso = computeLiveEndsAt(hours, minutes, now);
+    autoStoppedEndRef.current = '';
+    setLiveConfig(prev => ({
+      ...prev,
+      durationHours: hours,
+      durationMinutes: minutes,
+      startedAt: startIso,
+      endsAt: endIso,
+    }));
   };
 
   const handleAddHorizontalBox = async () => {
@@ -726,9 +801,19 @@ export default function AdminLiveTab({
           </div>
 
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Live Timer Preview</label>
+            <label className="block font-bold text-gray-700 mb-1">
+              Live Timer Preview ({timeStatus.scheduled ? 'Starts In' : timeStatus.expired ? 'Stopped' : 'Ends In'})
+            </label>
             <div className="h-[42px] px-3 bg-slate-900 text-white rounded-xl flex items-center justify-between font-mono font-black tabular-nums">
-              <span className="text-[10px] text-rose-400 uppercase">{liveConfig.headerLabel || 'LIVE'}</span>
+              <span className="text-[10px] text-rose-400 uppercase">
+                {liveConfig.active
+                  ? timeStatus.scheduled
+                    ? 'SCHEDULED'
+                    : timeStatus.expired
+                    ? 'ENDED'
+                    : liveConfig.headerLabel || 'LIVE'
+                  : 'OFF'}
+              </span>
               <span className="text-sm">
                 {timeStatus.expired ? '00:00:00' : timeStatus.countdownText}
               </span>
@@ -736,10 +821,74 @@ export default function AdminLiveTab({
           </div>
         </div>
 
-        {/* Editable Duration / Timer + Offer Percentage & Price */}
+        {/* Editable Duration / Start-to-End Timer + Offer Percentage & Price */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-rose-50/70 p-4 rounded-2xl border border-rose-200 text-xs">
-          <div className="space-y-2.5">
-            <p className="font-extrabold text-rose-950">⏱️ Live Timer &amp; Duration Settings</p>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="font-extrabold text-rose-950">⏱️ Live Timer &amp; Start-to-End Auto-Stop</p>
+              <span className="text-[10px] font-bold bg-white text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full">
+                Auto-Turns OFF when time ends
+              </span>
+            </div>
+
+            {/* Quick Duration Presets */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: '30m', h: 0, m: 30 },
+                { label: '1h', h: 1, m: 0 },
+                { label: '2h', h: 2, m: 0 },
+                { label: '4h', h: 4, m: 0 },
+                { label: '12h', h: 12, m: 0 },
+                { label: '24h', h: 24, m: 0 },
+                { label: '48h', h: 48, m: 0 },
+              ].map(preset => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyQuickDurationPreset(preset.h, preset.m)}
+                  className={`px-2.5 py-1 rounded-lg font-extrabold border text-[11px] transition ${
+                    liveConfig.durationHours === preset.h && liveConfig.durationMinutes === preset.m
+                      ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
+                      : 'bg-white text-gray-800 border-rose-200 hover:bg-rose-100'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Start Time & End Time Date/Time Pickers */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Start Time (From)</label>
+                <input
+                  type="datetime-local"
+                  value={toLocalDateTimeInputValue(liveConfig.startedAt)}
+                  onChange={e =>
+                    applyStartEndSchedule(
+                      fromLocalDateTimeInputValue(e.target.value),
+                      liveConfig.endsAt
+                    )
+                  }
+                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-bold text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">End Time (Auto-Stop At)</label>
+                <input
+                  type="datetime-local"
+                  value={toLocalDateTimeInputValue(liveConfig.endsAt)}
+                  onChange={e =>
+                    applyStartEndSchedule(
+                      liveConfig.startedAt || new Date().toISOString(),
+                      fromLocalDateTimeInputValue(e.target.value)
+                    )
+                  }
+                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-bold text-[11px]"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-gray-700 mb-1">Hours</label>
@@ -748,9 +897,20 @@ export default function AdminLiveTab({
                   min="0"
                   max="999"
                   value={liveConfig.durationHours}
-                  onChange={e =>
-                    setLiveConfig({ ...liveConfig, durationHours: Math.max(0, Number(e.target.value || 0)) })
-                  }
+                  onChange={e => {
+                    const nextH = Math.max(0, Number(e.target.value || 0));
+                    const startMs =
+                      liveConfig.startedAt && !Number.isNaN(new Date(liveConfig.startedAt).getTime())
+                        ? new Date(liveConfig.startedAt).getTime()
+                        : Date.now();
+                    autoStoppedEndRef.current = '';
+                    setLiveConfig(prev => ({
+                      ...prev,
+                      durationHours: nextH,
+                      startedAt: prev.startedAt || new Date(startMs).toISOString(),
+                      endsAt: computeLiveEndsAt(nextH, prev.durationMinutes, startMs),
+                    }));
+                  }}
                   className="w-full p-2 border border-rose-300 rounded-xl bg-white font-extrabold text-center tabular-nums"
                 />
               </div>
@@ -761,12 +921,20 @@ export default function AdminLiveTab({
                   min="0"
                   max="59"
                   value={liveConfig.durationMinutes}
-                  onChange={e =>
-                    setLiveConfig({
-                      ...liveConfig,
-                      durationMinutes: Math.max(0, Math.min(59, Number(e.target.value || 0))),
-                    })
-                  }
+                  onChange={e => {
+                    const nextM = Math.max(0, Math.min(59, Number(e.target.value || 0)));
+                    const startMs =
+                      liveConfig.startedAt && !Number.isNaN(new Date(liveConfig.startedAt).getTime())
+                        ? new Date(liveConfig.startedAt).getTime()
+                        : Date.now();
+                    autoStoppedEndRef.current = '';
+                    setLiveConfig(prev => ({
+                      ...prev,
+                      durationMinutes: nextM,
+                      startedAt: prev.startedAt || new Date(startMs).toISOString(),
+                      endsAt: computeLiveEndsAt(prev.durationHours, nextM, startMs),
+                    }));
+                  }}
                   className="w-full p-2 border border-rose-300 rounded-xl bg-white font-extrabold text-center tabular-nums"
                 />
               </div>
@@ -796,7 +964,7 @@ export default function AdminLiveTab({
                 onClick={() => handleSaveLiveConfig(false)}
                 className="bg-slate-900 hover:bg-black text-white font-bold px-4 py-2 rounded-xl text-xs transition"
               >
-                {savingConfig ? 'Saving...' : '💾 Save Settings'}
+                {savingConfig ? 'Saving...' : '💾 Save Start-End Schedule'}
               </button>
             </div>
           </div>

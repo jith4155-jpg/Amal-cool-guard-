@@ -33,7 +33,7 @@ import {
 } from '../firebase';
 import AdminLiveTab from './AdminLiveTab';
 import { Product, ProductPlacement, ProductReview } from '../data/mockProducts';
-import { ThemeSwitcher } from '../context/ThemeContext';
+import { ThemeSwitcher, THEME_OPTIONS, useTheme, type AppTheme } from '../context/ThemeContext';
 import {
   type CategoryItem,
   getCategoryAutoImage,
@@ -96,6 +96,11 @@ import {
   deleteProductReview,
   syncRemoteReviews,
   saveQuickProductRating,
+  formatDeliveryTimeLabel,
+  sanitizeCommissionMap,
+  findCategoryCommissionRule,
+  normalizeAppTheme,
+  type CommissionRule,
   type LiveSaleConfig,
   type LiveSaleItem,
 } from '../utils/storeSync';
@@ -123,21 +128,39 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     pickupPhone: String(settings.pickupPhone || '').slice(0, 30),
     pickupAddress: String(settings.pickupAddress || '').slice(0, 500),
     pickupPincode: String(settings.pickupPincode || '').slice(0, 20),
-    defaultDeliveryDays: String(settings.defaultDeliveryDays || '3-5 Days').slice(0, 100),
+    defaultDeliveryDays: (
+      formatDeliveryTimeLabel(settings.defaultDeliveryDays) || '3-5 Days'
+    ).slice(0, 100),
     blockAccountOrders: Boolean(settings.blockAccountOrders),
     blockAccountWishlist: Boolean(settings.blockAccountWishlist),
     blockAccountCoupons: Boolean(settings.blockAccountCoupons),
     blockAccountHelp: Boolean(settings.blockAccountHelp),
+    enableLocationBar: settings.enableLocationBar !== false,
+    enableLoginButton: settings.enableLoginButton !== false,
+    enableWhatsAppWidget: settings.enableWhatsAppWidget !== false,
+    enableHeroBanner: settings.enableHeroBanner !== false,
+    enableValueDeals: settings.enableValueDeals !== false,
+    enableSpotlight: settings.enableSpotlight !== false,
+    enableSuggestedGrid: settings.enableSuggestedGrid !== false,
+    enablePaymentGateway: Boolean(settings.enablePaymentGateway),
+    paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
+    paymentGatewayMode: settings.paymentGatewayMode === 'live' ? 'live' : 'test',
+    paymentGatewayCode: String(settings.paymentGatewayCode || '').slice(0, 5000),
     sectionTitleBanner: String(settings.sectionTitleBanner || '').trim().slice(0, 80),
     sectionTitleDeals: String(settings.sectionTitleDeals || '').trim().slice(0, 80),
     sectionTitleSpotlight: String(settings.sectionTitleSpotlight || '').trim().slice(0, 80),
     sectionTitleGrid: String(settings.sectionTitleGrid || '').trim().slice(0, 80),
+    sectionTitlesCustomized: Boolean(settings.sectionTitlesCustomized),
+    categoryCommissions: sanitizeCommissionMap(settings.categoryCommissions, 150),
+    productCommissions: sanitizeCommissionMap(settings.productCommissions, 200),
+    defaultTheme: normalizeAppTheme(settings.defaultTheme || 'light'),
     updatedAt: new Date().toISOString(),
   };
 }
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { setTheme } = useTheme();
 
   useEffect(() => {
     if (localStorage.getItem('amal_admin_auth') !== 'true') {
@@ -185,8 +208,16 @@ export default function AdminDashboard() {
   const [savingProduct, setSavingProduct] = useState(false);
   const [syncingCloudCatalog, setSyncingCloudCatalog] = useState(false);
 
-  // Custom commission inputs, Tracking ID drafts, Delivery Days ETA & Inline Product Rating drafts
+  // Custom commission inputs, Category Cash drafts, Tracking ID drafts, Delivery Days ETA & Inline Product Rating drafts
   const [customCommissionInputs, setCustomCommissionInputs] = useState<Record<string, string>>({});
+  const [categoryCashDrafts, setCategoryCashDrafts] = useState<
+    Record<string, { type: 'amount' | 'percent'; value: string }>
+  >({});
+  const [itemCashDrafts, setItemCashDrafts] = useState<
+    Record<string, { type: 'amount' | 'percent'; value: string }>
+  >({});
+  const [showItemCommissions, setShowItemCommissions] = useState(false);
+  const [savingCategoryCashKey, setSavingCategoryCashKey] = useState<string | null>(null);
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { trackingId: string; trackingUrl: string; courierName: string }>
   >({});
@@ -200,8 +231,18 @@ export default function AdminDashboard() {
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() => getPaymentSettings());
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
   const [savingSectionTitles, setSavingSectionTitles] = useState(false);
+  const [sectionTitlesDirty, setSectionTitlesDirty] = useState(false);
   const [adminSectionFilter, setAdminSectionFilter] = useState<string>('all');
   const newProductFormRef = useRef<HTMLDivElement | null>(null);
+
+  const getSectionTitleField = (
+    placement?: ProductPlacement
+  ): 'sectionTitleBanner' | 'sectionTitleDeals' | 'sectionTitleSpotlight' | 'sectionTitleGrid' => {
+    if (placement === 'banner') return 'sectionTitleBanner';
+    if (placement === 'deals') return 'sectionTitleDeals';
+    if (placement === 'spotlight') return 'sectionTitleSpotlight';
+    return 'sectionTitleGrid';
+  };
 
   // Product Creation state
   const [newProduct, setNewProduct] = useState<{
@@ -693,15 +734,49 @@ export default function AdminDashboard() {
     }
   };
 
-  const savePaymentSettings = async () => {
-    const cleanSettings = savePaymentSettingsSync(paymentSettings);
+  const savePaymentSettingsDirect = async (
+    nextSettings: StorePaymentSettings,
+    successToast = '✓ Store, theme & payment settings saved to Firebase!'
+  ) => {
+    const cleanSettings = savePaymentSettingsSync(nextSettings);
     setPaymentSettings(cleanSettings);
+    setSectionTitlesDirty(false);
+    if (cleanSettings.defaultTheme) {
+      setTheme(cleanSettings.defaultTheme);
+    }
 
     try {
       await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
       setSettingsSavedMsg(true);
-      showToast('✓ Store & payment settings saved to Firebase!');
+      if (successToast) {
+        showToast(successToast);
+      }
       setTimeout(() => setSettingsSavedMsg(false), 3000);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
+    }
+  };
+
+  const savePaymentSettings = async () => {
+    await savePaymentSettingsDirect(paymentSettings);
+  };
+
+  const applyStoreDefaultTheme = async (chosenTheme: AppTheme) => {
+    setTheme(chosenTheme);
+    try {
+      localStorage.setItem('amal_last_synced_admin_theme', chosenTheme);
+    } catch {
+      // ignore
+    }
+    const updated = savePaymentSettingsSync({
+      ...paymentSettings,
+      defaultTheme: chosenTheme,
+    });
+    setPaymentSettings(updated);
+    const label = THEME_OPTIONS.find(t => t.id === chosenTheme)?.name || chosenTheme;
+    showToast(`✓ Storefront color theme updated to "${label}"!`);
+    try {
+      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(updated));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
     }
@@ -889,7 +964,7 @@ export default function AdminDashboard() {
       price: Number(newProduct.price),
       discountPrice: Number(newProduct.discountPrice || newProduct.price),
       deliveryCharge: Math.max(0, Number(newProduct.deliveryCharge || 0)),
-      estimatedDeliveryDays: newProduct.estimatedDeliveryDays.trim().slice(0, 100),
+      estimatedDeliveryDays: formatDeliveryTimeLabel(newProduct.estimatedDeliveryDays).slice(0, 100),
       description: (newProduct.description.trim() || 'Premium heat protection cooling gear by Amal Coolguard.').slice(0, 2000),
       imageUrl: finalMainImage,
       galleryImages: finalGallery,
@@ -938,6 +1013,12 @@ export default function AdminDashboard() {
       features: ['Heat Reflective Fabric', 'UV Sun Protection', 'Lightweight & Breathable'],
     });
     setNewGalleryInput('');
+    if (sectionTitlesDirty) {
+      await savePaymentSettingsDirect(
+        { ...paymentSettings, sectionTitlesCustomized: true },
+        ''
+      );
+    }
     showToast('✓ New Product & multi-photo gallery published live to Storefront!');
 
     const publishToCloud = async () => {
@@ -1010,7 +1091,7 @@ export default function AdminDashboard() {
       price: Number(editingProduct.price),
       discountPrice: Number(editingProduct.discountPrice || editingProduct.price),
       deliveryCharge: Math.max(0, Number(editingProduct.deliveryCharge || 0)),
-      estimatedDeliveryDays: (editingProduct.estimatedDeliveryDays || '').trim().slice(0, 100),
+      estimatedDeliveryDays: formatDeliveryTimeLabel(editingProduct.estimatedDeliveryDays).slice(0, 100),
       description: (editingProduct.description || 'Premium heat protection cooling coat by Amal Coolguard.').slice(0, 2000),
       stock: Number(editingProduct.stock || 0),
       sectionLabel: (editingProduct.sectionLabel || '').trim().slice(0, 80),
@@ -1024,6 +1105,12 @@ export default function AdminDashboard() {
     setProducts(nextList);
     setEditGalleryInput('');
     setEditingProduct(null);
+    if (sectionTitlesDirty) {
+      await savePaymentSettingsDirect(
+        { ...paymentSettings, sectionTitlesCustomized: true },
+        ''
+      );
+    }
     showToast('✓ Product photo & details saved live on Storefront!');
 
     // 2. Firestore Cloud sync & Firebase Storage upload
@@ -1125,6 +1212,24 @@ export default function AdminDashboard() {
       clearCatalogDirty();
     } catch (err) {
       console.warn('Toggle product visibility sync warning:', err);
+    }
+  };
+
+  const handleToggleProductLive = async (prod: Product) => {
+    const nextIsLive = !prod.isLive;
+    const updated: Product = { ...prod, isLive: nextIsLive };
+    const nextList = updateCatalogProduct(updated);
+    setProducts(nextList);
+    showToast(
+      nextIsLive
+        ? `🔴 "${prod.name}" is now LIVE on Storefront!`
+        : `✓ "${prod.name}" removed from Live section.`
+    );
+    try {
+      await setDoc(doc(db, 'products', prod.id), mapProductToDb(updated), { merge: true });
+      clearCatalogDirty();
+    } catch (err) {
+      console.warn('Toggle product live sync warning:', err);
     }
   };
 
@@ -1490,6 +1595,7 @@ export default function AdminDashboard() {
               promoterEmail: String(order.promoterEmail || promRecord?.email || '').slice(0, 200),
               productId: String(order.productId).slice(0, 128),
               productName: String(order.productName || 'Amal Coolguard Vest').slice(0, 200),
+              productCategory: String(order.productCategory || '').slice(0, 100),
               price: Number(order.price || 0),
               commission: Number(order.promoterCommission ?? promRecord?.commissionPerSale ?? 100),
               status: order.status || 'pending_verification',
@@ -1521,17 +1627,15 @@ export default function AdminDashboard() {
 
   const handleSaveOrderDeliveryDays = async (order: any) => {
     const orderKey = String(order.orderId || order.id);
-    const cleanDays = (
+    const cleanDays = formatDeliveryTimeLabel(
       deliveryDaysDrafts[orderKey] ??
-      order.estimatedDeliveryDays ??
-      paymentSettings.defaultDeliveryDays ??
-      ''
-    )
-      .trim()
-      .slice(0, 100);
+        order.estimatedDeliveryDays ??
+        paymentSettings.defaultDeliveryDays ??
+        ''
+    ).slice(0, 100);
 
     if (!cleanDays) {
-      showToast('Please enter estimated delivery days (e.g. 3-5 Days).', 'error');
+      showToast('Please enter estimated delivery days (e.g. 5 to 7).', 'error');
       return;
     }
 
@@ -1586,7 +1690,9 @@ PINCODE: ${order.pincode || 'N/A'}${pickupBlock}
 
 ITEM: ${order.productName || 'Amal Coolguard Vest'}
 AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
-      order.estimatedDeliveryDays ? `\nEST. DELIVERY: ${order.estimatedDeliveryDays}` : ''
+      order.estimatedDeliveryDays
+        ? `\nEST. DELIVERY: ${formatDeliveryTimeLabel(order.estimatedDeliveryDays)}`
+        : ''
     }${order.trackingId ? `\nTRACKING ID: ${order.trackingId}` : ''}`;
 
     navigator.clipboard.writeText(text);
@@ -1616,6 +1722,113 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         console.warn('Firestore promoter commission sync err:', err);
       }
     }
+  };
+
+  const persistCommissionMaps = async (
+    nextCategoryMap: Record<string, CommissionRule>,
+    nextProductMap: Record<string, CommissionRule>,
+    toastMessage: string
+  ) => {
+    const cleanSettings = savePaymentSettingsSync({
+      ...paymentSettings,
+      categoryCommissions: nextCategoryMap,
+      productCommissions: nextProductMap,
+    });
+    setPaymentSettings(cleanSettings);
+    try {
+      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
+      showToast(toastMessage);
+    } catch (err) {
+      showToast('Saved locally; cloud sync queued.', 'error');
+      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
+    }
+  };
+
+  const handleSaveCategoryCommission = async (
+    categoryName: string,
+    type: 'amount' | 'percent',
+    rawValue: string | number
+  ) => {
+    const num = Number(rawValue);
+    if (Number.isNaN(num) || num < 0 || String(rawValue).trim() === '') {
+      showToast('Enter a valid amount (₹) or percentage (%).', 'error');
+      return;
+    }
+    const cleanVal =
+      type === 'percent' ? Math.min(100, Math.round(num * 100) / 100) : Math.round(num * 100) / 100;
+    const nextMap = { ...(paymentSettings.categoryCommissions || {}) };
+    Object.keys(nextMap).forEach(k => {
+      if (k.trim().toLowerCase() === categoryName.trim().toLowerCase()) {
+        delete nextMap[k];
+      }
+    });
+    nextMap[categoryName.trim()] = { type, value: cleanVal };
+    setSavingCategoryCashKey(`cat_${categoryName}`);
+    await persistCommissionMaps(
+      nextMap,
+      paymentSettings.productCommissions || {},
+      `✓ ${categoryName} commission set to ${type === 'percent' ? `${cleanVal}%` : `₹${cleanVal}`}!`
+    );
+    setSavingCategoryCashKey(null);
+  };
+
+  const handleResetCategoryCommission = async (categoryName: string) => {
+    const nextMap = { ...(paymentSettings.categoryCommissions || {}) };
+    Object.keys(nextMap).forEach(k => {
+      if (k.trim().toLowerCase() === categoryName.trim().toLowerCase()) {
+        delete nextMap[k];
+      }
+    });
+    setCategoryCashDrafts(prev => {
+      const copy = { ...prev };
+      delete copy[categoryName];
+      return copy;
+    });
+    await persistCommissionMaps(
+      nextMap,
+      paymentSettings.productCommissions || {},
+      `✓ Reset "${categoryName}" back to promoter default rate.`
+    );
+  };
+
+  const handleSaveItemCommission = async (
+    product: Product,
+    type: 'amount' | 'percent',
+    rawValue: string | number
+  ) => {
+    const num = Number(rawValue);
+    if (Number.isNaN(num) || num < 0 || String(rawValue).trim() === '') {
+      showToast('Enter a valid amount (₹) or percentage (%).', 'error');
+      return;
+    }
+    const cleanVal =
+      type === 'percent' ? Math.min(100, Math.round(num * 100) / 100) : Math.round(num * 100) / 100;
+    const nextProdMap = {
+      ...(paymentSettings.productCommissions || {}),
+      [product.id]: { type, value: cleanVal },
+    };
+    setSavingCategoryCashKey(`prod_${product.id}`);
+    await persistCommissionMaps(
+      paymentSettings.categoryCommissions || {},
+      nextProdMap,
+      `✓ "${product.name}" commission set to ${type === 'percent' ? `${cleanVal}%` : `₹${cleanVal}`}!`
+    );
+    setSavingCategoryCashKey(null);
+  };
+
+  const handleResetItemCommission = async (product: Product) => {
+    const nextProdMap = { ...(paymentSettings.productCommissions || {}) };
+    delete nextProdMap[product.id];
+    setItemCashDrafts(prev => {
+      const copy = { ...prev };
+      delete copy[product.id];
+      return copy;
+    });
+    await persistCommissionMaps(
+      paymentSettings.categoryCommissions || {},
+      nextProdMap,
+      `✓ Cleared custom item rate for "${product.name}".`
+    );
   };
 
   const requestMarkPayout = (prom: any, amount: number) => {
@@ -1980,17 +2193,23 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             </span>
                             {order.estimatedDeliveryDays && (
                               <span className="text-[10px] bg-emerald-600 text-white font-bold px-2.5 py-0.5 rounded-full">
-                                Active: {order.estimatedDeliveryDays}
+                                Active: {formatDeliveryTimeLabel(order.estimatedDeliveryDays)}
                               </span>
                             )}
                           </div>
                           <div className="flex gap-2 text-xs">
                             <input
                               type="text"
-                              placeholder="e.g. 3-5 Days / 2 Days"
+                              placeholder="e.g. 5 to 7 (auto-adds days)"
                               value={daysDraft}
                               onChange={e =>
                                 setDeliveryDaysDrafts(prev => ({ ...prev, [orderKey]: e.target.value }))
+                              }
+                              onBlur={() =>
+                                setDeliveryDaysDrafts(prev => ({
+                                  ...prev,
+                                  [orderKey]: formatDeliveryTimeLabel(daysDraft),
+                                }))
                               }
                               className="flex-1 p-2.5 border border-emerald-300 rounded-xl bg-white outline-none font-bold text-gray-900"
                             />
@@ -2002,6 +2221,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               ✓ Apply ETA
                             </button>
                           </div>
+                          {daysDraft.trim() && (
+                            <p className="text-[10px] font-bold text-emerald-700">
+                              Customer sees: {formatDeliveryTimeLabel(daysDraft)}
+                            </p>
+                          )}
                         </div>
                       );
                     })()}
@@ -2599,15 +2823,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
           </div>
 
-          {/* Storefront Sections & Named Cards Manager */}
+          {/* Storefront Section Names (Top 1, Top 2, Top 3, Top 4) */}
           <div className="bg-white p-5 rounded-3xl shadow-sm border border-indigo-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
-                  <span>🏷️</span> Storefront Sections &amp; Named Cards Manager
+                  <span>🏷️</span> Storefront Section Names (Top 1, Top 2, Top 3, Top 4)
                 </h2>
                 <p className="text-xs text-gray-500">
-                  Give each Home section a clear custom name and click &ldquo;+ Upload Card&rdquo; to add products directly into that named section.
+                  Name each storefront section independently (for example: Top 1, Top 2, Top 3, Top 4). Leave any box blank to keep that section&apos;s heading hidden on the storefront.
                 </p>
               </div>
               <button
@@ -2615,7 +2839,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 disabled={savingSectionTitles}
                 onClick={async () => {
                   setSavingSectionTitles(true);
-                  await savePaymentSettings();
+                  await savePaymentSettingsDirect(
+                    { ...paymentSettings, sectionTitlesCustomized: true },
+                    '✓ Custom Storefront section names saved live!'
+                  );
                   setSavingSectionTitles(false);
                 }}
                 className="h-9 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-xs transition whitespace-nowrap self-start sm:self-auto cursor-pointer"
@@ -2629,29 +2856,29 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 {
                   placement: 'banner' as ProductPlacement,
                   field: 'sectionTitleBanner' as const,
-                  defaultTitle: 'Hero Promo Banner',
-                  placeholder: 'e.g. Featured Summer Gear',
+                  slotLabel: 'Section 1 · Top Banner',
+                  placeholder: 'e.g. Top 1 (blank = hidden)',
                   badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
                 },
                 {
                   placement: 'deals' as ProductPlacement,
                   field: 'sectionTitleDeals' as const,
-                  defaultTitle: 'Amal Value Deals',
-                  placeholder: 'e.g. Amal Value Deals',
+                  slotLabel: 'Section 2 · Showcase Strip',
+                  placeholder: 'e.g. Top 2 (blank = hidden)',
                   badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
                 },
                 {
                   placement: 'spotlight' as ProductPlacement,
                   field: 'sectionTitleSpotlight' as const,
-                  defaultTitle: 'In the Spotlight',
-                  placeholder: 'e.g. In the Spotlight',
+                  slotLabel: 'Section 3 · Featured Row',
+                  placeholder: 'e.g. Top 3 (blank = hidden)',
                   badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
                 },
                 {
                   placement: 'grid' as ProductPlacement,
                   field: 'sectionTitleGrid' as const,
-                  defaultTitle: 'Suggested For You',
-                  placeholder: 'e.g. Suggested For You',
+                  slotLabel: 'Section 4 · Catalog Grid',
+                  placeholder: 'e.g. Top 4 (blank = hidden)',
                   badgeColor: 'bg-slate-100 text-slate-700 border-slate-300',
                 },
               ]).map(sec => {
@@ -2667,39 +2894,59 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-1.5">
                         <span
-                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border uppercase ${sec.badgeColor}`}
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${sec.badgeColor}`}
                         >
-                          {sec.placement}
+                          {sec.slotLabel}
                         </span>
-                        <span className="text-[11px] font-bold text-gray-600 tabular-nums">
+                        <span className="text-[11px] font-bold text-gray-600 tabular-nums shrink-0">
                           {count} {count === 1 ? 'card' : 'cards'}
                         </span>
                       </div>
-                      <input
-                        type="text"
-                        maxLength={80}
-                        placeholder={sec.placeholder}
-                        value={currentTitle}
-                        onChange={e =>
-                          setPaymentSettings(prev => ({
-                            ...prev,
-                            [sec.field]: e.target.value,
-                          }))
-                        }
-                        className="w-full p-2 border border-gray-300 rounded-xl bg-white font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
+                      <div className="relative">
+                        <input
+                          type="text"
+                          maxLength={80}
+                          placeholder={sec.placeholder}
+                          value={currentTitle}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSectionTitlesDirty(true);
+                            setPaymentSettings(prev => ({
+                              ...prev,
+                              [sec.field]: val,
+                              sectionTitlesCustomized: true,
+                            }));
+                          }}
+                          className="w-full p-2 pr-7 border border-gray-300 rounded-xl bg-white font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        {currentTitle && (
+                          <button
+                            type="button"
+                            title="Clear section name"
+                            onClick={() => {
+                              setSectionTitlesDirty(true);
+                              setPaymentSettings(prev => ({
+                                ...prev,
+                                [sec.field]: '',
+                                sectionTitlesCustomized: true,
+                              }));
+                            }}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center text-[11px] font-bold cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        const chosenLabel = currentTitle.trim() || sec.defaultTitle;
                         setNewProduct(prev => ({
                           ...prev,
                           placement: sec.placement,
-                          sectionLabel: prev.sectionLabel.trim() ? prev.sectionLabel : chosenLabel,
                         }));
                         newProductFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        showToast(`Selected "${chosenLabel}" — upload or fill product details below!`);
+                        showToast(`Selected "${currentTitle.trim() || sec.slotLabel}" — add product below!`);
                       }}
                       className="w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-extrabold text-[11px] transition cursor-pointer"
                     >
@@ -2811,15 +3058,26 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
                     <div>
                       <label className="block font-bold text-emerald-950 mb-1">
-                        ⏱️ Estimated Delivery Time (എത്ര ദിവസം):
+                        ⏱️ Estimated Delivery Time (e.g. 5 to 7 → &ldquo;5 to 7 days&rdquo;):
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. 3-5 Days"
+                        placeholder="e.g. 5 to 7"
                         value={newProduct.estimatedDeliveryDays}
                         onChange={e => setNewProduct({ ...newProduct, estimatedDeliveryDays: e.target.value })}
+                        onBlur={() =>
+                          setNewProduct(prev => ({
+                            ...prev,
+                            estimatedDeliveryDays: formatDeliveryTimeLabel(prev.estimatedDeliveryDays),
+                          }))
+                        }
                         className="w-full p-2.5 border border-emerald-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-bold text-emerald-900"
                       />
+                      {newProduct.estimatedDeliveryDays.trim() && (
+                        <p className="text-[10.5px] font-bold text-emerald-700 mt-1">
+                          Storefront preview: Delivery in {formatDeliveryTimeLabel(newProduct.estimatedDeliveryDays)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2967,29 +3225,71 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       }
                       className="w-full p-2.5 border border-slate-300 rounded-xl bg-white outline-none font-bold"
                     >
-                      <option value="grid">
-                        {paymentSettings.sectionTitleGrid?.trim() || 'Standard Grid (Suggested For You)'}
-                      </option>
                       <option value="banner">
-                        {paymentSettings.sectionTitleBanner?.trim() || 'Top Hero Promo Banner'}
+                        {`Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ' (Top Banner · No Heading)'}`}
                       </option>
                       <option value="deals">
-                        {paymentSettings.sectionTitleDeals?.trim() || 'Amal Value Deals Strip'}
+                        {`Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ' (Showcase Strip · No Heading)'}`}
                       </option>
                       <option value="spotlight">
-                        {paymentSettings.sectionTitleSpotlight?.trim() || 'Spotlight Highlight Card'}
+                        {`Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ' (Featured Row · No Heading)'}`}
+                      </option>
+                      <option value="grid">
+                        {`Section 4${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ' (Catalog Grid · No Heading)'}`}
                       </option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block font-bold text-slate-800 mb-1">
-                      Card / Section Name (Label)
+                      Section Heading Name (for selected section)
+                    </label>
+                    {(() => {
+                      const activeField = getSectionTitleField(newProduct.placement);
+                      const activeSectionTitle = String(paymentSettings[activeField] || '');
+                      return (
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            placeholder="e.g. Top 1 (leave blank to hide)"
+                            value={activeSectionTitle}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setSectionTitlesDirty(true);
+                              setPaymentSettings(prev => ({
+                                ...prev,
+                                [activeField]: val,
+                                sectionTitlesCustomized: true,
+                              }));
+                            }}
+                            className="flex-1 p-2.5 border border-slate-300 rounded-xl bg-white outline-none font-bold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void savePaymentSettingsDirect(
+                                { ...paymentSettings, sectionTitlesCustomized: true },
+                                `✓ Section heading updated to "${activeSectionTitle.trim() || 'Hidden (blank)'}"!`
+                              )
+                            }
+                            className="px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] whitespace-nowrap cursor-pointer"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-800 mb-1">
+                      Optional Card Badge Label
                     </label>
                     <input
                       type="text"
                       maxLength={80}
-                      placeholder="e.g. Summer Coats Box"
+                      placeholder="Optional badge on this card only"
                       value={newProduct.sectionLabel}
                       onChange={e => setNewProduct({ ...newProduct, sectionLabel: e.target.value })}
                       className="w-full p-2.5 border border-slate-300 rounded-xl bg-white outline-none font-bold"
@@ -2997,13 +3297,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     {(() => {
                       const labelSuggestions = Array.from(
                         new Set(
-                          [
-                            paymentSettings.sectionTitleBanner,
-                            paymentSettings.sectionTitleDeals,
-                            paymentSettings.sectionTitleSpotlight,
-                            ...products.map(p => p.sectionLabel),
-                          ]
-                            .map(v => (v || '').trim())
+                          products
+                            .map(p => (p.sectionLabel || '').trim())
                             .filter(Boolean)
                         )
                       ).slice(0, 4);
@@ -3317,10 +3612,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 new Set(products.map(p => (p.sectionLabel || '').trim()).filter(Boolean))
               );
               const placementTitleMap: Record<string, string> = {
-                banner: paymentSettings.sectionTitleBanner?.trim() || 'Hero Banner',
-                deals: paymentSettings.sectionTitleDeals?.trim() || 'Amal Value Deals',
-                spotlight: paymentSettings.sectionTitleSpotlight?.trim() || 'In the Spotlight',
-                grid: paymentSettings.sectionTitleGrid?.trim() || 'Standard Grid',
+                banner: paymentSettings.sectionTitleBanner?.trim() || 'Section 1',
+                deals: paymentSettings.sectionTitleDeals?.trim() || 'Section 2',
+                spotlight: paymentSettings.sectionTitleSpotlight?.trim() || 'Section 3',
+                grid: paymentSettings.sectionTitleGrid?.trim() || 'Section 4',
               };
               const filteredAdminProducts = products.filter(p => {
                 if (adminSectionFilter === 'all') return true;
@@ -3412,7 +3707,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     {filteredAdminProducts.map(p => {
                       const totals = calculateProductTotals(p);
                       const isVisible = p.visible !== false;
-                      const sectionBadgeTitle = placementTitleMap[p.placement || 'grid'] || 'Standard Grid';
+                      const sectionBadgeTitle = placementTitleMap[p.placement || 'grid'] || 'Section 4';
                       return (
                         <div
                           key={p.id}
@@ -3442,6 +3737,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               <span className="text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md truncate">
                                 {sectionBadgeTitle}
                               </span>
+                              {p.isLive && (
+                                <span className="text-[10px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-md truncate">
+                                  🔴 LIVE
+                                </span>
+                              )}
                               {p.sectionLabel && (
                                 <span className="text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md truncate">
                                   🏷️ {p.sectionLabel}
@@ -3471,7 +3771,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             </div>
                             {p.estimatedDeliveryDays && (
                               <p className="text-[10px] font-bold text-amber-700 mt-1">
-                                ⏱️ Est. Delivery: {p.estimatedDeliveryDays}
+                                ⏱️ Est. Delivery: {formatDeliveryTimeLabel(p.estimatedDeliveryDays)}
                               </p>
                             )}
                             <p className="text-[11px] text-gray-500 line-clamp-2 mt-1">{p.description}</p>
@@ -3582,14 +3882,25 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 });
                                 setEditGalleryInput('');
                               }}
-                              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2 rounded-xl shadow transition"
+                              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2 rounded-xl shadow transition cursor-pointer"
                             >
                               ✏️ Edit
                             </button>
                             <button
                               type="button"
+                              onClick={() => handleToggleProductLive(p)}
+                              className={`flex-1 text-xs font-extrabold py-2 rounded-xl shadow transition cursor-pointer ${
+                                p.isLive
+                                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                                  : 'bg-slate-800 hover:bg-slate-900 text-white'
+                              }`}
+                            >
+                              {p.isLive ? '🔴 Live ON' : '⚪ Live'}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => requestDeleteProduct(p)}
-                              className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl shadow transition"
+                              className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl shadow transition cursor-pointer"
                             >
                               🗑️ Delete
                             </button>
@@ -3890,9 +4201,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     type="text"
                     value={paymentSettings.defaultDeliveryDays || '3-5 Days'}
                     onChange={e => setPaymentSettings({ ...paymentSettings, defaultDeliveryDays: e.target.value })}
+                    onBlur={() =>
+                      setPaymentSettings(prev => ({
+                        ...prev,
+                        defaultDeliveryDays: formatDeliveryTimeLabel(prev.defaultDeliveryDays),
+                      }))
+                    }
                     className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-bold"
-                    placeholder="e.g. 3-5 Days"
+                    placeholder="e.g. 5 to 7"
                   />
+                  {paymentSettings.defaultDeliveryDays?.trim() && (
+                    <p className="text-[10px] font-bold text-amber-800 mt-1">
+                      Displays as: {formatDeliveryTimeLabel(paymentSettings.defaultDeliveryDays)}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -3931,6 +4253,91 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
             </div>
 
+            {/* Storefront Color & Theme Synchronization Control */}
+            <div className="bg-blue-50 p-4 rounded-2xl border border-blue-200 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <p className="font-extrabold text-xs text-blue-950 flex items-center gap-1.5">
+                    <span>🎨</span> Storefront Color &amp; Theme (Applies Across Entire App):
+                  </p>
+                  <p className="text-[11px] text-blue-800 mt-0.5">
+                    Select any theme to immediately update top bar, header, deals banner, buttons, cards &amp; navigation tabs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {THEME_OPTIONS.map(opt => {
+                  const selected = (paymentSettings.defaultTheme || 'light') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => void applyStoreDefaultTheme(opt.id)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                        selected
+                          ? 'bg-white border-blue-600 ring-2 ring-blue-500/40 shadow-sm'
+                          : 'bg-white/80 border-blue-100 hover:border-blue-300'
+                      }`}
+                    >
+                      <span
+                        className="w-6 h-6 rounded-full border-2 shrink-0 shadow-2xs"
+                        style={{ backgroundColor: opt.swatch, borderColor: opt.ring }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-extrabold text-gray-900 truncate">{opt.name}</p>
+                        <p className="text-[10px] font-bold text-blue-700">
+                          {selected ? 'Active ✓' : 'Apply'}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Storefront Section Names (Top 1, Top 2, Top 3, Top 4) */}
+            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-200 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <p className="font-extrabold text-xs text-indigo-950 flex items-center gap-1">
+                    <span>🏷️</span> Storefront Section Names (Top 1, Top 2, Top 3, Top 4):
+                  </p>
+                  <p className="text-[11px] text-indigo-800/80">
+                    Type your own section titles (or leave blank to keep a section heading hidden).
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                {[
+                  { field: 'sectionTitleBanner' as const, label: 'Section 1 (Top Banner)', placeholder: 'e.g. Top 1' },
+                  { field: 'sectionTitleDeals' as const, label: 'Section 2 (Showcase Strip)', placeholder: 'e.g. Top 2' },
+                  { field: 'sectionTitleSpotlight' as const, label: 'Section 3 (Featured Row)', placeholder: 'e.g. Top 3' },
+                  { field: 'sectionTitleGrid' as const, label: 'Section 4 (Catalog Grid)', placeholder: 'e.g. Top 4' },
+                ].map(sec => (
+                  <div key={sec.field} className="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
+                    <label className="block text-[11px] font-bold text-gray-700">{sec.label}</label>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      placeholder={sec.placeholder}
+                      value={String(paymentSettings[sec.field] || '')}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setSectionTitlesDirty(true);
+                        setPaymentSettings(prev => ({
+                          ...prev,
+                          [sec.field]: val,
+                          sectionTitlesCustomized: true,
+                        }));
+                      }}
+                      className="w-full p-2 border border-gray-300 rounded-lg bg-gray-50 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Store Sections & Features Visibility Toggles */}
             <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 space-y-3">
               <p className="font-extrabold text-xs text-emerald-950 flex items-center gap-1">
@@ -3942,15 +4349,35 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   { key: 'enableLocationBar', label: '📍 Location / GPS Bar' },
                   { key: 'enableLoginButton', label: '👤 Customer Login Button' },
                   { key: 'enableWhatsAppWidget', label: '💬 WhatsApp Support Widget' },
-                  { key: 'enableHeroBanner', label: '🖼️ Hero Banner Section' },
-                  { key: 'enableValueDeals', label: '⚡ Value Deals Section' },
-                  { key: 'enableSpotlight', label: '✨ Spotlight Section' },
-                  { key: 'enableSuggestedGrid', label: '🛍️ Suggested Grid Section' },
+                  {
+                    key: 'enableHeroBanner',
+                    label: paymentSettings.sectionTitleBanner?.trim()
+                      ? `🖼️ Section 1: ${paymentSettings.sectionTitleBanner.trim()}`
+                      : '🖼️ Section 1 (Top Banner)',
+                  },
+                  {
+                    key: 'enableValueDeals',
+                    label: paymentSettings.sectionTitleDeals?.trim()
+                      ? `⚡ Section 2: ${paymentSettings.sectionTitleDeals.trim()}`
+                      : '⚡ Section 2 (Showcase Strip)',
+                  },
+                  {
+                    key: 'enableSpotlight',
+                    label: paymentSettings.sectionTitleSpotlight?.trim()
+                      ? `✨ Section 3: ${paymentSettings.sectionTitleSpotlight.trim()}`
+                      : '✨ Section 3 (Featured Row)',
+                  },
+                  {
+                    key: 'enableSuggestedGrid',
+                    label: paymentSettings.sectionTitleGrid?.trim()
+                      ? `🛍️ Section 4: ${paymentSettings.sectionTitleGrid.trim()}`
+                      : '🛍️ Section 4 (Catalog Grid)',
+                  },
                 ].map(item => {
                   const isActive = (paymentSettings as any)[item.key] !== false;
                   return (
                     <div key={item.key} className="flex items-center justify-between bg-white p-3 rounded-xl border border-emerald-100">
-                      <span className="font-bold text-gray-800">{item.label}</span>
+                      <span className="font-bold text-gray-800 truncate pr-2">{item.label}</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -3959,7 +4386,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             [item.key]: !(prev as any)[item.key],
                           }))
                         }
-                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition ${
+                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition shrink-0 ${
                           isActive ? 'bg-emerald-600 text-white shadow-xs' : 'bg-gray-400 text-white'
                         }`}
                       >
@@ -4047,7 +4474,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 (o: any) => !o.status || o.status === 'pending' || o.status === 'pending_verification'
               );
               const commissionPerSale = p.commissionPerSale || 100;
-              const totalEarned = confirmedOrders.length * commissionPerSale;
+              const totalEarned = confirmedOrders.reduce(
+                (sum: number, o: any) =>
+                  sum +
+                  (typeof o.promoterCommission === 'number' && !Number.isNaN(o.promoterCommission) && o.promoterCommission > 0
+                    ? o.promoterCommission
+                    : commissionPerSale),
+                0
+              );
               const paidAmount = p.paidAmount || 0;
               const balancePayable = Math.max(0, totalEarned - paidAmount);
 
@@ -4093,6 +4527,322 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     <span className="text-[10px] text-green-700 font-semibold">Paid via UPI / Bank</span>
                   </div>
                 </div>
+
+                {/* Category Cash & Custom Item Commission Section */}
+                {(() => {
+                  const catMap = new Map<string, string>();
+                  categoryItems.forEach(c => {
+                    const n = c.name?.trim();
+                    if (n && !catMap.has(n.toLowerCase())) catMap.set(n.toLowerCase(), n);
+                  });
+                  products.forEach(p => {
+                    const n = p.category?.trim();
+                    if (n && !catMap.has(n.toLowerCase())) catMap.set(n.toLowerCase(), n);
+                  });
+                  Object.keys(paymentSettings.categoryCommissions || {}).forEach(k => {
+                    const n = k.trim();
+                    if (n && !catMap.has(n.toLowerCase())) catMap.set(n.toLowerCase(), n);
+                  });
+                  const allAffiliateCategories = Array.from(catMap.values());
+
+                  return (
+                    <div className="bg-white p-5 rounded-3xl shadow-sm border border-emerald-200 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                        <div>
+                          <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+                            <span>💰</span> Category Cash (Category &amp; Item Commission Rates)
+                          </h3>
+                          <p className="text-xs text-gray-500">
+                            Automatically lists all existing and newly added categories. Enter a custom Rupee amount (₹) or Percentage (%) for each category or item so promoters see the exact rate.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowItemCommissions(prev => !prev)}
+                          className="text-xs font-extrabold px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition shrink-0 self-start sm:self-auto"
+                        >
+                          {showItemCommissions
+                            ? 'Hide Individual Items ▲'
+                            : `📦 Per-Item Commission (${products.length}) ▼`}
+                        </button>
+                      </div>
+
+                      {allAffiliateCategories.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                          Add categories in the Products tab and they will appear here automatically.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                          {allAffiliateCategories.map(catName => {
+                            const savedRule = findCategoryCommissionRule(
+                              catName,
+                              paymentSettings.categoryCommissions
+                            );
+                            const draft = categoryCashDrafts[catName] ?? {
+                              type: savedRule?.type || 'amount',
+                              value: savedRule ? String(savedRule.value) : '',
+                            };
+                            const isSaving = savingCategoryCashKey === `cat_${catName}`;
+                            return (
+                              <div
+                                key={catName}
+                                className="p-3.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 space-y-2.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-extrabold text-gray-900 truncate">
+                                    {catName}
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-black px-2.5 py-0.5 rounded-full shrink-0 ${
+                                      savedRule
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-white text-gray-600 border border-gray-200'
+                                    }`}
+                                  >
+                                    {savedRule
+                                      ? savedRule.type === 'percent'
+                                        ? `${savedRule.value}%`
+                                        : `₹${savedRule.value}`
+                                      : 'Default (₹100)'}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <div className="inline-flex rounded-lg border border-emerald-300 bg-white overflow-hidden shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCategoryCashDrafts(prev => ({
+                                          ...prev,
+                                          [catName]: { ...draft, type: 'amount' },
+                                        }))
+                                      }
+                                      className={`px-2.5 py-1.5 font-extrabold text-[11px] transition ${
+                                        draft.type === 'amount'
+                                          ? 'bg-emerald-600 text-white'
+                                          : 'text-gray-700 hover:bg-gray-100'
+                                      }`}
+                                    >
+                                      ₹ Cash
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCategoryCashDrafts(prev => ({
+                                          ...prev,
+                                          [catName]: { ...draft, type: 'percent' },
+                                        }))
+                                      }
+                                      className={`px-2.5 py-1.5 font-extrabold text-[11px] transition ${
+                                        draft.type === 'percent'
+                                          ? 'bg-blue-600 text-white'
+                                          : 'text-gray-700 hover:bg-gray-100'
+                                      }`}
+                                    >
+                                      % Rate
+                                    </button>
+                                  </div>
+
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    placeholder={
+                                      draft.type === 'percent' ? 'e.g. 10 (%)' : 'e.g. 150 (₹)'
+                                    }
+                                    value={draft.value}
+                                    onChange={e =>
+                                      setCategoryCashDrafts(prev => ({
+                                        ...prev,
+                                        [catName]: { ...draft, value: e.target.value },
+                                      }))
+                                    }
+                                    className="flex-1 min-w-[90px] p-1.5 border border-emerald-300 rounded-lg bg-white font-extrabold text-gray-900 outline-none"
+                                  />
+
+                                  <button
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={() =>
+                                      handleSaveCategoryCommission(catName, draft.type, draft.value)
+                                    }
+                                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-lg shrink-0 disabled:opacity-50"
+                                  >
+                                    {isSaving ? 'Saving...' : 'Save'}
+                                  </button>
+
+                                  {savedRule && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleResetCategoryCommission(catName)}
+                                      className="bg-white hover:bg-red-50 text-red-600 border border-red-200 font-bold px-2.5 py-1.5 rounded-lg shrink-0"
+                                    >
+                                      Reset
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  {(draft.type === 'percent' ? [5, 10, 15, 20] : [50, 100, 150, 200]).map(
+                                    presetVal => (
+                                      <button
+                                        key={presetVal}
+                                        type="button"
+                                        onClick={() =>
+                                          handleSaveCategoryCommission(catName, draft.type, presetVal)
+                                        }
+                                        className="px-2 py-0.5 rounded-md bg-white hover:bg-emerald-100 border border-emerald-200 text-[10px] font-bold text-emerald-900"
+                                      >
+                                        {draft.type === 'percent' ? `${presetVal}%` : `₹${presetVal}`}
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {showItemCommissions && (
+                        <div className="pt-3 border-t border-emerald-200 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <p className="font-extrabold text-xs text-indigo-950">
+                              📦 Custom Item / Product Commission Overrides
+                            </p>
+                            <span className="text-[11px] text-gray-500">
+                              Overrides category rate for specific items
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs max-h-96 overflow-y-auto pr-1">
+                            {products.map(prod => {
+                              const existingItemRule = paymentSettings.productCommissions?.[prod.id];
+                              const catRule = findCategoryCommissionRule(
+                                prod.category,
+                                paymentSettings.categoryCommissions
+                              );
+                              const itemDraft = itemCashDrafts[prod.id] ?? {
+                                type: existingItemRule?.type || catRule?.type || 'amount',
+                                value: existingItemRule ? String(existingItemRule.value) : '',
+                              };
+                              const isSaving = savingCategoryCashKey === `prod_${prod.id}`;
+                              return (
+                                <div
+                                  key={prod.id}
+                                  className="p-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-gray-900 truncate">{prod.name}</p>
+                                      <p className="text-[10px] text-gray-500">
+                                        {prod.category} · ₹{prod.discountPrice || prod.price}
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`text-[10.5px] font-black px-2 py-0.5 rounded-full shrink-0 ${
+                                        existingItemRule
+                                          ? 'bg-indigo-600 text-white'
+                                          : 'bg-white text-gray-600 border border-gray-200'
+                                      }`}
+                                    >
+                                      {existingItemRule
+                                        ? existingItemRule.type === 'percent'
+                                          ? `${existingItemRule.value}%`
+                                          : `₹${existingItemRule.value}`
+                                        : catRule
+                                        ? `Uses Cat (${
+                                            catRule.type === 'percent'
+                                              ? `${catRule.value}%`
+                                              : `₹${catRule.value}`
+                                          })`
+                                        : 'Default'}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="inline-flex rounded-lg border border-indigo-300 bg-white overflow-hidden shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setItemCashDrafts(prev => ({
+                                            ...prev,
+                                            [prod.id]: { ...itemDraft, type: 'amount' },
+                                          }))
+                                        }
+                                        className={`px-2 py-1 font-extrabold text-[10.5px] ${
+                                          itemDraft.type === 'amount'
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'text-gray-700'
+                                        }`}
+                                      >
+                                        ₹
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setItemCashDrafts(prev => ({
+                                            ...prev,
+                                            [prod.id]: { ...itemDraft, type: 'percent' },
+                                          }))
+                                        }
+                                        className={`px-2 py-1 font-extrabold text-[10.5px] ${
+                                          itemDraft.type === 'percent'
+                                            ? 'bg-blue-600 text-white'
+                                            : 'text-gray-700'
+                                        }`}
+                                      >
+                                        %
+                                      </button>
+                                    </div>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="any"
+                                      placeholder={
+                                        itemDraft.type === 'percent' ? 'e.g. 12%' : 'e.g. ₹200'
+                                      }
+                                      value={itemDraft.value}
+                                      onChange={e =>
+                                        setItemCashDrafts(prev => ({
+                                          ...prev,
+                                          [prod.id]: { ...itemDraft, value: e.target.value },
+                                        }))
+                                      }
+                                      className="flex-1 min-w-[75px] p-1.5 border border-indigo-300 rounded-lg bg-white font-bold outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() =>
+                                        handleSaveItemCommission(
+                                          prod,
+                                          itemDraft.type,
+                                          itemDraft.value
+                                        )
+                                      }
+                                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-2.5 py-1.5 rounded-lg shrink-0"
+                                    >
+                                      Save
+                                    </button>
+                                    {existingItemRule && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleResetItemCommission(prod)}
+                                        className="bg-white text-red-600 border border-red-200 font-bold px-2 py-1.5 rounded-lg shrink-0"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {promoterStatsList.length === 0 ? (
                   <div className="p-12 bg-white rounded-3xl text-center text-xs text-gray-500 border border-dashed border-gray-300 space-y-3">
@@ -4557,28 +5307,69 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     }
                     className="w-full p-2 border rounded-lg outline-none bg-white font-bold"
                   >
-                    <option value="grid">
-                      {paymentSettings.sectionTitleGrid?.trim() || 'Standard Grid'}
-                    </option>
                     <option value="banner">
-                      {paymentSettings.sectionTitleBanner?.trim() || 'Hero Banner'}
+                      {`Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ''}`}
                     </option>
                     <option value="deals">
-                      {paymentSettings.sectionTitleDeals?.trim() || 'Value Deals'}
+                      {`Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ''}`}
                     </option>
                     <option value="spotlight">
-                      {paymentSettings.sectionTitleSpotlight?.trim() || 'Spotlight'}
+                      {`Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ''}`}
+                    </option>
+                    <option value="grid">
+                      {`Section 4${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ''}`}
                     </option>
                   </select>
                 </div>
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">
-                    Custom Card / Section Name
+                    Section Heading Name
+                  </label>
+                  {(() => {
+                    const editField = getSectionTitleField(editingProduct.placement);
+                    const editSectionTitle = String(paymentSettings[editField] || '');
+                    return (
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          maxLength={80}
+                          placeholder="e.g. Top 1 (blank = hidden)"
+                          value={editSectionTitle}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSectionTitlesDirty(true);
+                            setPaymentSettings(prev => ({
+                              ...prev,
+                              [editField]: val,
+                              sectionTitlesCustomized: true,
+                            }));
+                          }}
+                          className="flex-1 p-2 border rounded-lg outline-none bg-white font-bold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void savePaymentSettingsDirect(
+                              { ...paymentSettings, sectionTitlesCustomized: true },
+                              `✓ Section heading updated to "${editSectionTitle.trim() || 'Hidden (blank)'}"!`
+                            )
+                          }
+                          className="px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] whitespace-nowrap cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">
+                    Optional Card Badge Label
                   </label>
                   <input
                     type="text"
                     maxLength={80}
-                    placeholder="e.g. Summer Coats Box"
+                    placeholder="Optional badge on this card only"
                     value={editingProduct.sectionLabel || ''}
                     onChange={e =>
                       setEditingProduct({ ...editingProduct, sectionLabel: e.target.value })
@@ -4658,16 +5449,33 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-emerald-950 mb-1">⏱️ Estimated Delivery Days</label>
+                  <label className="block font-bold text-emerald-950 mb-1">
+                    ⏱️ Estimated Delivery Days (e.g. 5 to 7)
+                  </label>
                   <input
                     type="text"
-                    placeholder="e.g. 3-5 Days"
+                    placeholder="e.g. 5 to 7"
                     value={editingProduct.estimatedDeliveryDays || ''}
                     onChange={e =>
                       setEditingProduct({ ...editingProduct, estimatedDeliveryDays: e.target.value })
                     }
+                    onBlur={() =>
+                      setEditingProduct(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              estimatedDeliveryDays: formatDeliveryTimeLabel(prev.estimatedDeliveryDays),
+                            }
+                          : null
+                      )
+                    }
                     className="w-full p-2.5 border border-emerald-300 rounded-xl outline-none bg-white font-bold text-emerald-900"
                   />
+                  {(editingProduct.estimatedDeliveryDays || '').trim() && (
+                    <p className="text-[10px] font-bold text-emerald-700 mt-1">
+                      Displays as: {formatDeliveryTimeLabel(editingProduct.estimatedDeliveryDays)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -5109,7 +5917,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   <span className="font-bold">TOTAL AMOUNT:</span> ₹{printLabelOrder.price || 2499}
                 </p>
                 {printLabelOrder.estimatedDeliveryDays && (
-                  <p><span className="font-bold">ESTIMATED DELIVERY:</span> {printLabelOrder.estimatedDeliveryDays}</p>
+                  <p>
+                    <span className="font-bold">ESTIMATED DELIVERY:</span>{' '}
+                    {formatDeliveryTimeLabel(printLabelOrder.estimatedDeliveryDays)}
+                  </p>
                 )}
                 {printLabelOrder.trackingId && (
                   <p>
@@ -5209,8 +6020,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     type="text"
                     value={paymentSettings.defaultDeliveryDays || '3-5 Days'}
                     onChange={e => setPaymentSettings({ ...paymentSettings, defaultDeliveryDays: e.target.value })}
+                    onBlur={() =>
+                      setPaymentSettings(prev => ({
+                        ...prev,
+                        defaultDeliveryDays: formatDeliveryTimeLabel(prev.defaultDeliveryDays),
+                      }))
+                    }
                     className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 outline-none font-bold"
-                    placeholder="3-5 Days"
+                    placeholder="e.g. 5 to 7"
                   />
                 </div>
               </div>

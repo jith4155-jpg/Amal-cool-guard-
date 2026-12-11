@@ -226,22 +226,25 @@ export default function CategoriesView() {
   }, [trimmedQuery, visibleCategories]);
 
   return (
-    <div className="h-[calc(100vh-56px)] flex flex-col bg-white overflow-hidden">
-      {/* Flipkart-Style Split Categories Top Header */}
-      <header className="bg-white border-b border-gray-200 px-3 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div className="h-[calc(100vh-56px)] flex flex-col theme-page overflow-hidden">
+      {/* Split Categories Top Header */}
+      <header
+        className="theme-header border-b px-3 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-30"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => navigate('/')}
             aria-label="Back to Home"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition shrink-0"
+            className="w-9 h-9 rounded-lg flex items-center justify-center hover:opacity-75 transition shrink-0 cursor-pointer"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
               <path d="M19 12H5" />
               <path d="m12 19-7-7 7-7" />
             </svg>
           </button>
-          <h1 className="text-base sm:text-lg font-extrabold text-gray-900 tracking-tight truncate">
+          <h1 className="font-display text-base sm:text-lg font-extrabold tracking-tight truncate">
             {t('categories') || 'All Categories'}
           </h1>
         </div>
@@ -254,8 +257,8 @@ export default function CategoriesView() {
               if (searchOpen) setSearchQuery('');
             }}
             aria-label="Search categories or products"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${
-              searchOpen ? 'bg-blue-50 text-blue-600' : 'text-gray-700 hover:bg-gray-100'
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${
+              searchOpen ? 'theme-accent-soft border' : 'hover:opacity-75'
             }`}
           >
             <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -267,7 +270,7 @@ export default function CategoriesView() {
           <Link
             to="/orders"
             aria-label="My Orders"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition"
+            className="w-9 h-9 rounded-lg flex items-center justify-center hover:opacity-75 transition"
           >
             <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -280,7 +283,10 @@ export default function CategoriesView() {
 
       {/* Optional Expandable Search Strip */}
       {searchOpen && (
-        <div className="bg-gray-50 border-b border-gray-200 px-3 sm:px-5 py-2 shrink-0">
+        <div
+          className="theme-header border-b px-3 sm:px-5 py-2 shrink-0"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div className="max-w-7xl mx-auto relative flex items-center">
             <input
               type="text"
@@ -288,13 +294,13 @@ export default function CategoriesView() {
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search categories or products..."
-              className="w-full h-9 bg-white border border-gray-300 rounded-lg pl-3 pr-8 text-xs sm:text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-9 theme-alt border rounded-lg pl-3 pr-8 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 text-xs font-bold text-gray-400 hover:text-gray-700 px-1"
+                className="absolute right-2 text-xs font-bold opacity-60 hover:opacity-100 px-1"
               >
                 ✕
               </button>
@@ -305,10 +311,10 @@ export default function CategoriesView() {
 
       {/* Split Left-Sidebar + Right-Panel Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden max-w-7xl w-full mx-auto">
-        {/* LEFT VERTICAL SCROLLABLE SIDEBAR — COMPACT ROUNDED SLATE/NAVY CATEGORY CARDS */}
+        {/* LEFT VERTICAL SCROLLABLE SIDEBAR — THEME-SYNCHRONIZED CATEGORY CARDS */}
         <aside
           aria-label="Category list"
-          className="w-[92px] sm:w-28 md:w-36 bg-[#0B1324] border-r-[1px] border-slate-800 overflow-y-auto no-scrollbar shrink-0 py-2.5 px-2 space-y-2"
+          className="w-[90px] sm:w-28 md:w-36 theme-rail border-r overflow-y-auto no-scrollbar shrink-0 py-2.5 px-2 space-y-2"
         >
           {/* "For You" Compact Small Card */}
           <button
@@ -317,17 +323,17 @@ export default function CategoriesView() {
               handleSelectCategory(FOR_YOU_ID);
               setSearchQuery('');
             }}
-            className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-2xl border-[1.5px] transition cursor-pointer ${
+            className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-xl border transition cursor-pointer ${
               selectedCategoryId === FOR_YOU_ID && !trimmedQuery
-                ? 'bg-[#1E293B] border-sky-400 text-white shadow-md ring-1 ring-sky-400/40 font-extrabold'
-                : 'bg-[#151F32] border-slate-700/80 text-slate-200 hover:border-sky-400/60 hover:bg-[#19253B] font-semibold'
+                ? 'theme-rail-card-active font-extrabold'
+                : 'theme-rail-card font-semibold'
             }`}
           >
             <div
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center border-[1px] shrink-0 transition ${
+              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center border shrink-0 transition ${
                 selectedCategoryId === FOR_YOU_ID && !trimmedQuery
-                  ? 'bg-sky-500 border-sky-300/70 text-white'
-                  : 'bg-[#0F172A] border-slate-700/70 text-sky-300'
+                  ? 'theme-cta-btn border-transparent'
+                  : 'theme-alt'
               }`}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -356,13 +362,11 @@ export default function CategoriesView() {
                   handleSelectCategory(cat.id);
                   setSearchQuery('');
                 }}
-                className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-2xl border-[1.5px] transition cursor-pointer ${
-                  active
-                    ? 'bg-[#1E293B] border-sky-400 text-white shadow-md ring-1 ring-sky-400/40 font-extrabold'
-                    : 'bg-[#151F32] border-slate-700/80 text-slate-200 hover:border-sky-400/60 hover:bg-[#19253B] font-semibold'
+                className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-xl border transition cursor-pointer ${
+                  active ? 'theme-rail-card-active font-extrabold' : 'theme-rail-card font-semibold'
                 }`}
               >
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden bg-[#0F172A] border-[1px] border-slate-700/70 shrink-0">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden theme-alt border shrink-0">
                   <img
                     src={imgSrc}
                     alt={cat.name}
@@ -380,25 +384,28 @@ export default function CategoriesView() {
         </aside>
 
         {/* RIGHT VERTICAL SCROLLABLE PANEL */}
-        <main className="flex-1 bg-white overflow-y-auto p-3 sm:p-5 space-y-6">
+        <main className="flex-1 theme-page overflow-y-auto p-3 sm:p-5 space-y-6">
           {/* Case 1: Active Search Results */}
           {trimmedQuery ? (
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                <h2 className="text-sm sm:text-base font-extrabold text-gray-900">
+              <div
+                className="flex items-center justify-between border-b pb-2"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <h2 className="font-display text-sm sm:text-base font-extrabold">
                   Search: &ldquo;{searchQuery.trim()}&rdquo;
                 </h2>
-                <span className="text-xs text-gray-500 font-semibold tabular-nums">
+                <span className="text-xs opacity-70 font-semibold tabular-nums">
                   {categoryProducts.length} {t('productsCount')}
                 </span>
               </div>
 
               {matchingCategoriesInSearch.length > 0 && (
                 <section className="space-y-2">
-                  <h3 className="text-xs font-extrabold text-gray-500 uppercase tracking-wider">
+                  <h3 className="text-[11px] font-bold opacity-65 uppercase tracking-wider">
                     Matching Categories
                   </h3>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
                     {matchingCategoriesInSearch.map(cat => {
                       const imgSrc = brokenImages[cat.id]
                         ? getCategoryAutoImage(cat.name)
@@ -411,9 +418,9 @@ export default function CategoriesView() {
                             handleSelectCategory(cat.id);
                             setSearchQuery('');
                           }}
-                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl bg-[#151F32] border-[1.5px] border-slate-700/80 hover:border-sky-400/70 hover:bg-[#1E293B] text-slate-100 shadow-xs transition text-center cursor-pointer"
+                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-xl theme-card border shadow-2xs transition text-center cursor-pointer hover:shadow-sm"
                         >
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden bg-[#0F172A] border-[1px] border-slate-700/70 shrink-0">
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden theme-alt border shrink-0">
                             <img
                               src={imgSrc}
                               alt={cat.name}
@@ -424,7 +431,7 @@ export default function CategoriesView() {
                               className="w-full h-full object-cover object-center"
                             />
                           </div>
-                          <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-100 leading-tight line-clamp-2">
+                          <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
                             {cat.name}
                           </span>
                         </button>
@@ -443,11 +450,11 @@ export default function CategoriesView() {
               />
             </div>
           ) : selectedCategory ? (
-            /* Case 2: Specific Category Selected — ONLY show this category's own image, subTags & matching products */
+            /* Case 2: Specific Category Selected */
             <div className="space-y-5">
               {/* Single Selected Category Showcase Header */}
-              <div className="bg-[#151F32] border-[1.5px] border-slate-700/80 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 shadow-sm">
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#0F172A] border-[1px] border-slate-700/70 overflow-hidden shrink-0">
+              <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 shadow-2xs">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl theme-alt border overflow-hidden shrink-0">
                   <img
                     src={
                       brokenImages[selectedCategory.id]
@@ -463,17 +470,17 @@ export default function CategoriesView() {
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-base sm:text-xl font-extrabold text-white truncate">
+                  <h2 className="font-display text-base sm:text-xl font-extrabold truncate">
                     {selectedCategory.name}
                   </h2>
-                  <p className="text-xs text-sky-300 font-semibold tabular-nums mt-0.5">
+                  <p className="text-xs theme-accent-text font-semibold tabular-nums mt-0.5">
                     {categoryProducts.length}{' '}
                     {categoryProducts.length === 1 ? 'Product' : 'Products'} available
                   </p>
                 </div>
               </div>
 
-              {/* Interactive Sub-Tag Filter Buttons for this Category Only */}
+              {/* Interactive Sub-Tag Filter Buttons */}
               {selectedCategory.subTags && selectedCategory.subTags.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                   {['All', ...selectedCategory.subTags].map(sub => {
@@ -483,10 +490,8 @@ export default function CategoriesView() {
                         key={sub}
                         type="button"
                         onClick={() => setSelectedSubTag(sub)}
-                        className={`h-8 px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border-[1px] transition cursor-pointer ${
-                          active
-                            ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
-                            : 'bg-[#151F32] text-slate-200 border-slate-700/80 hover:border-sky-400/60 hover:bg-[#1E293B]'
+                        className={`h-8 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 border transition cursor-pointer ${
+                          active ? 'theme-cta-btn border-transparent shadow-xs' : 'theme-card'
                         }`}
                       >
                         {sub}
@@ -496,7 +501,6 @@ export default function CategoriesView() {
                 </div>
               )}
 
-              {/* Matching Products for Selected Category */}
               <ProductResultGrid
                 products={categoryProducts}
                 brokenImages={brokenImages}
@@ -507,15 +511,15 @@ export default function CategoriesView() {
               />
             </div>
           ) : (
-            /* Case 3: "For You" Selected — Popular Categories Grid + Trending Products */
+            /* Case 3: "For You" Selected */
             <div className="space-y-6">
               {visibleCategories.length > 0 && (
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm sm:text-base font-extrabold text-gray-900 tracking-tight">
+                    <h2 className="font-display text-sm sm:text-base font-extrabold tracking-tight">
                       Popular Categories
                     </h2>
-                    <span className="text-xs text-gray-500 font-semibold tabular-nums">
+                    <span className="text-xs opacity-65 font-semibold tabular-nums">
                       {visibleCategories.length} Categories
                     </span>
                   </div>
@@ -530,9 +534,9 @@ export default function CategoriesView() {
                           key={cat.id}
                           type="button"
                           onClick={() => handleSelectCategory(cat.id)}
-                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl bg-[#151F32] border-[1.5px] border-slate-700/80 hover:border-sky-400/70 hover:bg-[#1E293B] text-slate-100 shadow-xs transition group cursor-pointer"
+                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-xl theme-card border shadow-2xs transition group cursor-pointer hover:shadow-sm"
                         >
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#0F172A] border-[1px] border-slate-700/70 overflow-hidden shrink-0">
+                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl theme-alt border overflow-hidden shrink-0">
                             <img
                               src={imgSrc}
                               alt={cat.name}
@@ -543,7 +547,7 @@ export default function CategoriesView() {
                               className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-200"
                             />
                           </div>
-                          <span className="text-[10.5px] sm:text-[11px] font-bold text-slate-100 text-center leading-tight line-clamp-2">
+                          <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
                             {cat.name}
                           </span>
                         </button>
@@ -555,10 +559,10 @@ export default function CategoriesView() {
 
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm sm:text-base font-extrabold text-gray-900 tracking-tight">
+                  <h2 className="font-display text-sm sm:text-base font-extrabold tracking-tight">
                     Featured &amp; Trending
                   </h2>
-                  <span className="text-xs text-gray-500 font-semibold tabular-nums">
+                  <span className="text-xs opacity-65 font-semibold tabular-nums">
                     {visibleProducts.length} {t('productsCount')}
                   </span>
                 </div>
@@ -606,29 +610,29 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
   const destLink = `/product/${product.id}`;
 
   return (
-    <div className="flex flex-col">
-      <div className="bg-white rounded-xl border border-gray-200 hover:shadow-md transition flex-1 flex flex-col justify-between overflow-hidden group">
+    <div className="flex flex-col h-full">
+      <div className="theme-card rounded-xl border hover:shadow-md transition flex-1 flex flex-col justify-between overflow-hidden group">
         <div>
           <MultiSlideCardMedia
             images={slides}
             alt={product.name}
             linkTo={destLink}
             fallbackImage={fallbackImg}
-            aspectClass="aspect-square"
+            aspectClass="aspect-[4/5] sm:aspect-square"
             autoScrollMs={4600}
             staggerDelayMs={(index % 5) * 650}
             activeIndex={slideIndex}
             onIndexChange={setSlideIndex}
           >
             {product.tag && (
-              <div className="absolute bottom-0 inset-x-0 bg-emerald-600 text-white text-[10px] font-extrabold text-center py-0.5 px-1.5 truncate pointer-events-none z-10">
+              <span className="absolute top-2 left-2 theme-cta-btn text-[9.5px] font-bold px-2 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none z-10">
                 {product.tag}
-              </div>
+              </span>
             )}
           </MultiSlideCardMedia>
 
-          <Link to={destLink} className="block p-2.5 space-y-1">
-            <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-gray-500">
+          <Link to={destLink} className="block p-3 space-y-1">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-bold opacity-65">
               <span className="uppercase tracking-wider truncate">
                 {product.sectionLabel ? `${product.category} · ${product.sectionLabel}` : product.category}
               </span>
@@ -637,19 +641,19 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
               )}
             </div>
 
-            <h3 className="font-bold text-xs text-gray-900 line-clamp-2 min-h-[2rem]">
+            <h3 className="font-bold text-xs sm:text-sm leading-snug line-clamp-2 min-h-[2.1rem]">
               {product.name}
             </h3>
 
             <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap tabular-nums">
-              <span className="text-sm font-extrabold text-gray-900">₹{totalWithExtras}</span>
+              <span className="font-display text-sm sm:text-base font-extrabold">₹{totalWithExtras}</span>
               {totals.originalTotal > totalWithExtras && (
-                <span className="text-[11px] text-gray-400 line-through">
+                <span className="text-[11px] opacity-50 line-through">
                   ₹{totals.originalTotal}
                 </span>
               )}
               {discountPercent > 0 && (
-                <span className="text-[10px] font-bold text-emerald-700">
+                <span className="text-[10.5px] font-bold text-emerald-500">
                   {discountPercent}% off
                 </span>
               )}
@@ -658,7 +662,6 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
         </div>
       </div>
 
-      {/* Pagination Dots Directly Underneath Single Multi-Slide Card */}
       <CardPaginationDots
         total={slides.length}
         activeIndex={slideIndex}
@@ -676,14 +679,14 @@ function ProductResultGrid({
 }: ProductResultGridProps) {
   if (products.length === 0) {
     return (
-      <div className="py-12 px-4 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200 space-y-3">
-        <h3 className="font-extrabold text-sm text-gray-900">{emptyTitle}</h3>
-        <p className="text-xs text-gray-500 max-w-xs mx-auto">{emptyBody}</p>
+      <div className="py-12 px-4 text-center theme-alt rounded-2xl border border-dashed space-y-3">
+        <h3 className="font-extrabold text-sm">{emptyTitle}</h3>
+        <p className="text-xs opacity-65 max-w-xs mx-auto">{emptyBody}</p>
         {onBrowseAll && (
           <button
             type="button"
             onClick={onBrowseAll}
-            className="h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition whitespace-nowrap"
+            className="h-9 px-4 theme-cta-btn text-xs font-bold rounded-lg transition whitespace-nowrap cursor-pointer"
           >
             View All Products
           </button>

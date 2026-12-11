@@ -362,20 +362,26 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[250] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg max-h-[92vh] bg-[#0B1324] text-slate-100 border-[1px] border-slate-700/80 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[250] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div
+        className="w-full sm:max-w-lg max-h-[92vh] theme-card border rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        style={{ borderColor: 'var(--border-strong)' }}
+      >
         {/* Modal Header */}
-        <div className="px-4 sm:px-5 py-3.5 bg-[#0F172A] border-b-[1px] border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className="px-4 sm:px-5 py-3.5 theme-header border-b flex items-center justify-between gap-3 shrink-0"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-sky-500/20 border-[1px] border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl theme-accent-soft border flex items-center justify-center shrink-0">
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
                 <circle cx="12" cy="11" r="2.2" />
               </svg>
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-white truncate">{title}</h3>
-              <p className="text-[11px] text-slate-400 truncate">
+              <h3 className="text-sm sm:text-base font-extrabold truncate">{title}</h3>
+              <p className="text-[11px] opacity-70 truncate">
                 Detect GPS or drop a Google Maps pin for instant checkout auto-fill
               </p>
             </div>
@@ -384,7 +390,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
             type="button"
             onClick={onClose}
             aria-label="Close location modal"
-            className="w-8 h-8 rounded-xl bg-[#151F32] border-[1px] border-slate-700 text-slate-300 hover:text-white hover:border-slate-500 flex items-center justify-center text-xs font-bold shrink-0 transition"
+            className="w-8 h-8 rounded-xl theme-alt border flex items-center justify-center text-xs font-bold shrink-0 transition cursor-pointer hover:opacity-80"
           >
             ✕
           </button>
@@ -397,7 +403,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
             type="button"
             onClick={handleUseCurrentGps}
             disabled={locatingGps}
-            className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+            className="w-full h-11 rounded-xl theme-cta-btn disabled:opacity-60 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
               <circle cx="12" cy="12" r="3" />
@@ -418,7 +424,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
             <div className="relative">
               <div className="relative flex items-center">
                 <svg
-                  className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
+                  className="w-4 h-4 opacity-60 absolute left-3 pointer-events-none"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -432,7 +438,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
                   value={searchText}
                   onChange={e => setSearchText(e.target.value)}
                   placeholder="Search town, landmark, road or pincode..."
-                  className="w-full h-10 bg-[#151F32] border-[1px] border-slate-700/80 rounded-xl pl-9 pr-8 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full h-10 theme-alt border rounded-xl pl-9 pr-8 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 {searchText && (
                   <button
@@ -441,7 +447,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
                       setSearchText('');
                       resetSearchSession();
                     }}
-                    className="absolute right-2.5 text-xs font-bold text-slate-400 hover:text-white"
+                    className="absolute right-2.5 text-xs font-bold opacity-70 hover:opacity-100"
                   >
                     ✕
                   </button>
@@ -449,18 +455,19 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
               </div>
 
               {(suggestions.length > 0 || searchingPlaces) && (
-                <div className="mt-1.5 bg-[#151F32] border-[1px] border-slate-700 rounded-xl overflow-hidden shadow-lg max-h-44 overflow-y-auto">
+                <div className="mt-1.5 theme-alt border rounded-xl overflow-hidden shadow-lg max-h-44 overflow-y-auto">
                   {searchingPlaces && suggestions.length === 0 ? (
-                    <div className="px-3.5 py-2.5 text-xs text-slate-400">Searching places...</div>
+                    <div className="px-3.5 py-2.5 text-xs opacity-70">Searching places...</div>
                   ) : (
                     suggestions.map((item, idx) => (
                       <button
                         key={item.placePrediction?.placeId || idx}
                         type="button"
                         onClick={() => handleSelectSuggestion(item)}
-                        className="w-full px-3.5 py-2.5 text-left text-xs text-slate-100 hover:bg-[#1E293B] border-b-[1px] border-slate-800 last:border-b-0 flex items-start gap-2 transition"
+                        className="w-full px-3.5 py-2.5 text-left text-xs border-b last:border-b-0 flex items-start gap-2 transition hover:opacity-80 cursor-pointer"
+                        style={{ borderColor: 'var(--border-subtle)' }}
                       >
-                        <span className="text-sky-400 mt-0.5 shrink-0">📍</span>
+                        <span className="theme-accent-text mt-0.5 shrink-0">📍</span>
                         <span className="leading-snug">{item.placePrediction?.text?.text}</span>
                       </button>
                     ))
@@ -473,7 +480,10 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
           {/* Interactive Google Map Canvas with Draggable AdvancedMarker Pin */}
           {hasMapsKey && (
             <div className="space-y-1.5">
-              <div className="w-full h-52 sm:h-60 rounded-2xl overflow-hidden border-[1px] border-slate-700/80 bg-[#0F172A] relative">
+              <div
+                className="w-full h-52 sm:h-60 rounded-2xl overflow-hidden border theme-alt relative"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 <GoogleMapView
                   mapId="DEMO_MAP_ID"
                   defaultCenter={pinPos}
@@ -511,20 +521,20 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
                   </AdvancedMarker>
                 </GoogleMapView>
               </div>
-              <p className="text-[11px] text-slate-400">
-                Tap anywhere on the map or drag the blue pin to pinpoint your exact delivery spot.
+              <p className="text-[11px] opacity-70">
+                Tap anywhere on the map or drag the pin to pinpoint your exact delivery spot.
               </p>
             </div>
           )}
 
           {statusMessage && (
-            <div className="px-3 py-2 rounded-xl bg-sky-500/15 border-[1px] border-sky-400/40 text-xs font-semibold text-sky-200">
+            <div className="px-3 py-2 rounded-xl theme-accent-soft border text-xs font-semibold">
               {statusMessage}
             </div>
           )}
 
           {errorMessage && (
-            <div className="px-3 py-2 rounded-xl bg-rose-500/15 border-[1px] border-rose-400/40 text-xs font-semibold text-rose-200">
+            <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs font-semibold text-rose-500">
               {errorMessage}
             </div>
           )}
@@ -532,7 +542,7 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
           {/* Editable Address & Pincode Fields */}
           <div className="space-y-3 pt-0.5">
             <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">
+              <label className="block text-[11px] font-bold opacity-85 mb-1">
                 Full Delivery Address (auto-filled in Checkout)
               </label>
               <textarea
@@ -540,12 +550,12 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
                 value={addressInput}
                 onChange={e => setAddressInput(e.target.value)}
                 placeholder="House name, street, landmark, town, district"
-                className="w-full bg-[#151F32] border-[1px] border-slate-700/80 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-full theme-alt border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">
+              <label className="block text-[11px] font-bold opacity-85 mb-1">
                 Pincode
               </label>
               <input
@@ -554,26 +564,29 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
                 maxLength={10}
                 value={pincodeInput}
                 onChange={e => setPincodeInput(e.target.value)}
-                placeholder="e.g. 673001"
-                className="w-full h-10 bg-[#151F32] border-[1px] border-slate-700/80 rounded-xl px-3.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 tabular-nums"
+                placeholder="e.g. 683104"
+                className="w-full h-10 theme-alt border rounded-xl px-3.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 tabular-nums"
               />
             </div>
           </div>
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 sm:px-5 py-3.5 bg-[#0F172A] border-t-[1px] border-slate-800 flex items-center gap-3 shrink-0">
+        <div
+          className="px-4 sm:px-5 py-3.5 theme-header border-t flex items-center gap-3 shrink-0"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 h-10 rounded-xl bg-[#151F32] hover:bg-[#1E293B] border-[1px] border-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer"
+            className="flex-1 h-10 rounded-xl theme-alt border text-xs font-bold transition cursor-pointer hover:opacity-85"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="flex-[1.6] h-10 rounded-xl bg-[#FFC200] hover:bg-[#f5b800] text-slate-950 text-xs sm:text-sm font-extrabold shadow-xs transition cursor-pointer"
+            className="flex-[1.6] h-10 rounded-xl theme-cta-btn text-xs sm:text-sm font-extrabold shadow-xs transition cursor-pointer"
           >
             Save &amp; Use Location
           </button>

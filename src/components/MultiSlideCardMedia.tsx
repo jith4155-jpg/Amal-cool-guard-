@@ -45,12 +45,20 @@ export function CardPaginationDots({
               className={`block h-1.5 rounded-full transition-all duration-200 ${
                 variant === 'onDark'
                   ? isActive
-                    ? 'w-5 bg-sky-400 shadow-xs'
+                    ? 'w-5 shadow-xs'
                     : 'w-1.5 bg-white/45 hover:bg-white/75'
                   : isActive
-                  ? 'w-5 bg-blue-600 shadow-2xs'
-                  : 'w-1.5 bg-slate-400/60 hover:bg-slate-500'
+                    ? 'w-5 shadow-2xs'
+                    : 'w-1.5 bg-slate-400/55 hover:bg-slate-500'
               }`}
+              style={
+                isActive
+                  ? {
+                      backgroundColor:
+                        variant === 'onDark' ? 'var(--deals-accent)' : 'var(--accent-on-surface)',
+                    }
+                  : undefined
+              }
             />
           </button>
         );

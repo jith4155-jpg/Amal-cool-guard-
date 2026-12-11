@@ -1,26 +1,29 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { collection, getDocs, onSnapshot } from 'firebase/firestore';
+import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import {
   db,
+  mapBookingFromDb,
   mapProductFromDb,
   OperationType,
   handleFirestoreError,
 } from '../firebase';
 import { Product } from '../data/mockProducts';
 import {
+  formatDeliveryTimeLabel,
   getCatalogProducts,
+  getDeletedOrderIds,
   getLocalOrders,
   mergeRemoteCatalogProducts,
   resolveOrderProductImage,
+  saveAllOrders,
   safeJsonParse,
 } from '../utils/storeSync';
 
 export default function OrdersView() {
-  const navigate = useNavigate();
   const { t } = useLanguage();
   const {
     user,
@@ -42,11 +45,19 @@ export default function OrdersView() {
   const [loginError, setLoginError] = useState('');
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
   const [brokenOrderThumbs, setBrokenOrderThumbs] = useState<Record<string, boolean>>({});
+  const [localOrdersState, setLocalOrdersState] = useState<any[]>(() => getLocalOrders());
+  const [trackInput, setTrackInput] = useState('');
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackFeedback, setTrackFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [refreshingGuest, setRefreshingGuest] = useState(false);
 
   useEffect(() => {
-    const syncCatalog = () => setCatalogProducts(getCatalogProducts());
-    window.addEventListener('amal_store_updated', syncCatalog);
-    window.addEventListener('storage', syncCatalog);
+    const syncLocal = () => {
+      setCatalogProducts(getCatalogProducts());
+      setLocalOrdersState(getLocalOrders());
+    };
+    window.addEventListener('amal_store_updated', syncLocal);
+    window.addEventListener('storage', syncLocal);
 
     const loadProducts = async () => {
       try {
@@ -81,21 +92,151 @@ export default function OrdersView() {
 
     return () => {
       unsubProducts();
-      window.removeEventListener('amal_store_updated', syncCatalog);
-      window.removeEventListener('storage', syncCatalog);
+      window.removeEventListener('amal_store_updated', syncLocal);
+      window.removeEventListener('storage', syncLocal);
     };
   }, []);
 
-  useEffect(() => {
-    if (authReady && user) {
-      refreshMyOrders();
+  const refreshGuestLocalOrders = useCallback(async () => {
+    const current = getLocalOrders();
+    if (current.length === 0) return;
+    setRefreshingGuest(true);
+    try {
+      const deletedSet = new Set(getDeletedOrderIds());
+      const updatedList = [...current];
+      await Promise.all(
+        current.slice(0, 15).map(async ord => {
+          const docKey = String(ord.docId || ord.id || '');
+          let mapped: any = null;
+          if (docKey && docKey !== ord.orderId) {
+            try {
+              const snap = await getDoc(doc(db, 'bookings', docKey));
+              if (snap.exists()) mapped = mapBookingFromDb(snap.data(), snap.id);
+            } catch {
+              // ignore
+            }
+          }
+          if (!mapped && ord.orderId) {
+            try {
+              const q = query(collection(db, 'bookings'), where('orderId', '==', String(ord.orderId)));
+              const snaps = await getDocs(q);
+              if (!snaps.empty) {
+                mapped = mapBookingFromDb(snaps.docs[0].data(), snaps.docs[0].id);
+              }
+            } catch {
+              // ignore
+            }
+          }
+          if (mapped && !deletedSet.has(String(mapped.orderId || '')) && !deletedSet.has(String(mapped.id || ''))) {
+            const idx = updatedList.findIndex(
+              o => (o.orderId && o.orderId === mapped.orderId) || (o.id && o.id === mapped.id)
+            );
+            if (idx >= 0) {
+              updatedList[idx] = { ...updatedList[idx], ...mapped };
+            }
+          }
+        })
+      );
+      saveAllOrders(updatedList);
+      setLocalOrdersState(updatedList);
+    } finally {
+      setRefreshingGuest(false);
     }
-  }, [authReady, user, refreshMyOrders]);
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    if (user) {
+      refreshMyOrders();
+    } else {
+      refreshGuestLocalOrders();
+    }
+  }, [authReady, user, refreshMyOrders, refreshGuestLocalOrders]);
+
+  const handleGuestTrackOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = trackInput.trim();
+    if (!raw) {
+      setTrackFeedback({ type: 'err', msg: 'Enter your 10-digit mobile number or Order ID (e.g. A000012).' });
+      return;
+    }
+    setTrackingLoading(true);
+    setTrackFeedback(null);
+
+    try {
+      const deletedSet = new Set(getDeletedOrderIds());
+      const foundMap = new Map<string, any>();
+
+      const cleanOrderCandidate = raw.replace(/^#/, '').trim().toUpperCase();
+      if (cleanOrderCandidate) {
+        const orderSnap = await getDocs(
+          query(collection(db, 'bookings'), where('orderId', '==', cleanOrderCandidate))
+        );
+        orderSnap.docs.forEach(d => {
+          const mapped = mapBookingFromDb(d.data(), d.id);
+          if (!deletedSet.has(mapped.orderId) && !deletedSet.has(mapped.id)) {
+            foundMap.set(mapped.orderId || mapped.id, mapped);
+          }
+        });
+      }
+
+      const digits = raw.replace(/\D/g, '');
+      const phoneCandidates = Array.from(
+        new Set([raw, digits, digits.length > 10 ? digits.slice(-10) : digits].filter(Boolean))
+      );
+      await Promise.all(
+        phoneCandidates.map(async ph => {
+          const phoneSnap = await getDocs(
+            query(collection(db, 'bookings'), where('phoneNumber', '==', ph))
+          );
+          phoneSnap.docs.forEach(d => {
+            const mapped = mapBookingFromDb(d.data(), d.id);
+            if (!deletedSet.has(mapped.orderId) && !deletedSet.has(mapped.id)) {
+              foundMap.set(mapped.orderId || mapped.id, mapped);
+            }
+          });
+        })
+      );
+
+      const matched = Array.from(foundMap.values());
+      if (matched.length === 0) {
+        setTrackFeedback({
+          type: 'err',
+          msg: 'No active order found matching that Order ID or phone number.',
+        });
+      } else {
+        const existing = getLocalOrders();
+        const merged = [...existing];
+        for (const item of matched) {
+          const idx = merged.findIndex(
+            o => (o.orderId && o.orderId === item.orderId) || (o.id && o.id === item.id)
+          );
+          if (idx >= 0) merged[idx] = { ...merged[idx], ...item };
+          else merged.unshift(item);
+        }
+        saveAllOrders(merged);
+        setLocalOrdersState(merged);
+        setTrackInput('');
+        setTrackFeedback({
+          type: 'ok',
+          msg: `Found ${matched.length} ${matched.length === 1 ? 'order' : 'orders'} and synced live status.`,
+        });
+      }
+    } catch {
+      setTrackFeedback({
+        type: 'err',
+        msg: 'Could not look up orders right now. Please check your connection and try again.',
+      });
+    } finally {
+      setTrackingLoading(false);
+    }
+  };
 
   const handleConfirmCancel = async (order: any) => {
     const targetOrderId = String(order.orderId || order.id);
     setCancellingId(targetOrderId);
     await cancelMyOrder(order);
+    setLocalOrdersState(getLocalOrders());
     setCancellingId(null);
     setConfirmCancelModal(null);
   };
@@ -104,50 +245,102 @@ export default function OrdersView() {
     const targetOrderId = String(order.orderId || order.id);
     setDeletingId(targetOrderId);
     await deleteMyOrder(order);
+    setLocalOrdersState(getLocalOrders());
     setDeletingId(null);
     setConfirmDeleteModal(null);
   };
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-          <p className="text-xs font-bold text-gray-600">Checking account session...</p>
+          <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+          <p className="text-xs font-bold text-[var(--text-muted)]">Loading orders...</p>
         </div>
       </div>
     );
   }
 
-  const localOrders = getLocalOrders();
-  const displayOrders = user ? myOrders : localOrders;
+  const displayOrders = user ? myOrders : localOrdersState;
 
-  // If no user AND no local orders placed on this device
+  // Welcoming Guest Order Tracker & Storefront CTA when no orders exist locally yet (NO login gate)
   if (!user && displayOrders.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-100 pb-24">
-        <div className="bg-white border-b border-gray-200 sticky top-0 z-40">
+      <div className="theme-page min-h-screen pb-24">
+        <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
-            <h1 className="text-lg font-extrabold text-gray-900">{t('myOrders')}</h1>
+            <h1 className="font-display text-lg font-extrabold text-[var(--text-primary)]">{t('myOrders')}</h1>
             <div className="flex items-center gap-1.5 shrink-0">
               <ThemeSwitcher compact />
               <LanguageSelector />
             </div>
           </div>
-        </div>
+        </header>
 
-        <div className="p-4 max-w-xl mx-auto mt-4">
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center space-y-4">
-            <div className="w-14 h-14 bg-blue-100 text-blue-600 text-2xl rounded-full flex items-center justify-center mx-auto">
-              🔐
+        <div className="p-4 max-w-xl mx-auto mt-3 space-y-4">
+          {/* Guest Order Lookup Card */}
+          <div className="theme-card p-5 sm:p-6 rounded-2xl shadow-sm border space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 theme-accent-soft border text-xl rounded-xl flex items-center justify-center shrink-0">
+                📦
+              </div>
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-[var(--text-primary)]">
+                  Track Your Order (No Login Needed)
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                  Orders placed on this device appear here automatically. Ordered from another phone? Enter your Mobile Number or Order ID below.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-gray-900">{t('profileLocked')}</h2>
-              <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
-                {t('ordersLockedDesc')}
+
+            <form onSubmit={handleGuestTrackOrder} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={trackInput}
+                onChange={e => setTrackInput(e.target.value)}
+                placeholder="Mobile Number or Order ID (e.g. A000012)"
+                className="flex-1 h-11 px-3.5 rounded-xl border text-xs sm:text-sm outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              />
+              <button
+                type="submit"
+                disabled={trackingLoading}
+                className="theme-cta-btn h-11 px-5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {trackingLoading ? 'Searching...' : 'Track Order'}
+              </button>
+            </form>
+
+            {trackFeedback && (
+              <p
+                className={`text-xs font-bold p-3 rounded-xl border ${
+                  trackFeedback.type === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {trackFeedback.msg}
               </p>
-            </div>
+            )}
 
+            <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3 flex-wrap">
+              <p className="text-xs text-[var(--text-muted)]">
+                Ready to place a new order without logging in?
+              </p>
+              <Link
+                to="/"
+                className="theme-cta-btn h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center whitespace-nowrap"
+              >
+                Browse Products →
+              </Link>
+            </div>
+          </div>
+
+          {/* Strictly Optional Cross-Device Sign-In */}
+          <div className="theme-card p-5 rounded-2xl border space-y-3 text-center">
+            <p className="text-xs font-bold text-[var(--text-primary)]">
+              Optional: Sign in to sync orders across devices
+            </p>
             <button
               type="button"
               onClick={async () => {
@@ -156,9 +349,9 @@ export default function OrdersView() {
                 if (res.error) setLoginError(res.error);
               }}
               disabled={signingIn}
-              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 rounded-xl shadow-sm transition text-xs sm:text-sm disabled:opacity-60 cursor-pointer"
+              className="w-full h-10 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition text-xs disabled:opacity-60 cursor-pointer"
             >
-              {signingIn ? 'Signing in...' : 'Continue with Google / Gmail'}
+              {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
             </button>
 
             {loginError && (
@@ -166,14 +359,6 @@ export default function OrdersView() {
                 {loginError}
               </p>
             )}
-
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="w-full h-10 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs transition cursor-pointer"
-            >
-              Open Login Page
-            </button>
           </div>
         </div>
       </div>
@@ -205,36 +390,70 @@ export default function OrdersView() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-gray-100 pb-24">
+    <div className="theme-page min-h-screen pb-24">
       {/* Header */}
-      <div className="bg-white border-b border-gray-200 sticky top-0 z-40">
+      <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-gray-900 leading-tight">{t('myOrders')}</h1>
-            <p className="text-[11px] font-semibold text-blue-700 truncate">
-              {user ? user.email : 'Device Orders (ഗസ്റ്റ് ഓർഡറുകൾ)'}
+            <h1 className="font-display text-lg font-extrabold text-[var(--text-primary)] leading-tight">{t('myOrders')}</h1>
+            <p className="text-[11px] font-semibold theme-accent-text truncate">
+              {user ? user.email : 'Guest & Device Orders (No login required)'}
             </p>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {user && (
-              <button
-                type="button"
-                onClick={() => refreshMyOrders()}
-                className="h-9 px-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
-                title="Refresh Order Status"
-              >
-                🔄 Refresh
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => (user ? refreshMyOrders() : refreshGuestLocalOrders())}
+              disabled={refreshingGuest}
+              className="h-9 px-2.5 theme-accent-soft border rounded-lg text-[11px] font-extrabold transition cursor-pointer disabled:opacity-60"
+              title="Refresh Order Status"
+            >
+              {refreshingGuest ? '...' : '🔄 Refresh'}
+            </button>
             <ThemeSwitcher compact />
             <LanguageSelector />
           </div>
         </div>
-      </div>
+      </header>
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
+        {/* Inline Track Order by Phone / Order ID bar for Guests */}
+        {!user && (
+          <form
+            onSubmit={handleGuestTrackOrder}
+            className="theme-card p-3 rounded-2xl border flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
+          >
+            <input
+              type="text"
+              value={trackInput}
+              onChange={e => setTrackInput(e.target.value)}
+              placeholder="Track another order by Phone or Order ID..."
+              className="flex-1 h-9.5 px-3 rounded-xl border text-xs outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            <button
+              type="submit"
+              disabled={trackingLoading}
+              className="theme-cta-btn h-9.5 px-4 rounded-xl text-xs font-extrabold whitespace-nowrap cursor-pointer disabled:opacity-60"
+            >
+              {trackingLoading ? 'Tracking...' : 'Track Order'}
+            </button>
+          </form>
+        )}
+
+        {trackFeedback && !user && (
+          <p
+            className={`text-xs font-bold p-2.5 rounded-xl border ${
+              trackFeedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {trackFeedback.msg}
+          </p>
+        )}
+
         {/* Exact Order Count Summary Banner */}
-        <div className="bg-white p-3.5 rounded-2xl shadow-xs border border-gray-200 grid grid-cols-3 gap-2 text-center">
+        <div className="theme-card p-3.5 rounded-2xl shadow-xs border grid grid-cols-3 gap-2 text-center">
           <div className="bg-blue-50 p-2 rounded-xl">
             <p className="text-[10px] font-bold text-blue-700 uppercase">Total Orders</p>
             <p className="text-base font-black text-blue-900">{displayOrders.length}</p>
@@ -432,7 +651,7 @@ export default function OrdersView() {
                       <span>⏱️</span> Estimated Delivery Time:
                     </span>
                     <span className="text-xs font-black text-emerald-900 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200">
-                      {order.estimatedDeliveryDays}
+                      {formatDeliveryTimeLabel(order.estimatedDeliveryDays)}
                     </span>
                   </div>
                 )}

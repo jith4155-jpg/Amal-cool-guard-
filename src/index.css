@@ -10,7 +10,14 @@
 
   body {
     overflow-x: hidden;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
   }
+}
+
+.font-display {
+  font-family: 'Outfit', 'Plus Jakarta Sans', 'Noto Sans Malayalam', sans-serif;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -22,20 +29,85 @@
 }
 
 /* ==========================================================================
-   AMAL COOLGUARD 5-THEME ENGINE (Dark Night default, White, Midnight, Forest, Warm Night)
+   AMAL COOLGUARD 5-THEME DESIGN SYSTEM
+   (Clean Ivory, Obsidian Dark, Midnight Azure, Emerald Forest, Warm Bronze)
    ========================================================================== */
 
 :root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg-page: #f7f8fa;
+  --bg-header: #ffffff;
+  --bg-card: #ffffff;
+  --bg-alt: #f1f5f9;
+  --bg-pill: #e2e8f0;
+  --bg-topbar: #111827;
+  --bg-topbar-chip: rgba(255, 255, 255, 0.12);
+  --text-topbar: #f9fafb;
+  --text-topbar-muted: #9ca3af;
+  --border-topbar: rgba(255, 255, 255, 0.14);
+  --bg-rail: #ffffff;
+  --bg-rail-card: #f8fafc;
+  --bg-rail-active: #eff6ff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-on-surface: #1d4ed8;
+  --accent-soft: rgba(29, 78, 216, 0.09);
+  --accent-border: rgba(29, 78, 216, 0.28);
+  --cta-bg: #111827;
+  --cta-hover: #1f2937;
+  --cta-text: #ffffff;
+  --deals-bg: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  --deals-text: #ffffff;
+  --deals-subtext: #cbd5e1;
+  --deals-accent: #fbbf24;
+  --deals-badge-text: #0f172a;
+  --bg-tint-blue: #eff6ff;
+  --bg-tint-amber: #fffbeb;
+  --bg-tint-green: #ecfdf5;
+  --bg-tint-purple: #f5f3ff;
+  --bg-tint-indigo: #eef2ff;
+  --bg-tint-red: #fef2f2;
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg-page: #090d16;
-  --bg-card: #121826;
-  --bg-alt: #1b2334;
-  --bg-pill: #232d42;
+  --bg-header: #0f1623;
+  --bg-card: #131b2b;
+  --bg-alt: #1b2436;
+  --bg-pill: #253149;
+  --bg-topbar: #050810;
+  --bg-topbar-chip: #161f33;
+  --text-topbar: #f1f5f9;
+  --text-topbar-muted: #94a3b8;
+  --border-topbar: rgba(148, 163, 184, 0.18);
+  --bg-rail: #0d1320;
+  --bg-rail-card: #151e30;
+  --bg-rail-active: #1c2c4a;
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
-  --border-subtle: rgba(148, 163, 184, 0.22);
+  --border-subtle: rgba(148, 163, 184, 0.18);
+  --border-strong: rgba(148, 163, 184, 0.3);
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-on-surface: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-border: rgba(96, 165, 250, 0.4);
+  --cta-bg: #2563eb;
+  --cta-hover: #1d4ed8;
+  --cta-text: #ffffff;
+  --deals-bg: linear-gradient(135deg, #132038 0%, #1c3054 100%);
+  --deals-text: #f8fafc;
+  --deals-subtext: #bfdbfe;
+  --deals-accent: #60a5fa;
+  --deals-badge-text: #061021;
   --bg-tint-blue: rgba(37, 99, 235, 0.16);
   --bg-tint-amber: rgba(217, 119, 6, 0.16);
   --bg-tint-green: rgba(16, 185, 129, 0.16);
@@ -44,20 +116,39 @@
   --bg-tint-red: rgba(239, 68, 68, 0.16);
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-
 :root[data-theme='midnight'] {
   color-scheme: dark;
   --bg-page: #050e1d;
+  --bg-header: #09172e;
   --bg-card: #0c1b33;
   --bg-alt: #13284a;
   --bg-pill: #1a355e;
+  --bg-topbar: #030814;
+  --bg-topbar-chip: #0f2444;
+  --text-topbar: #eff6ff;
+  --text-topbar-muted: #93c5fd;
+  --border-topbar: rgba(56, 189, 248, 0.24);
+  --bg-rail: #071326;
+  --bg-rail-card: #0f223f;
+  --bg-rail-active: #163460;
   --text-primary: #eff6ff;
   --text-secondary: #bfdbfe;
   --text-muted: #93c5fd;
   --border-subtle: rgba(96, 165, 250, 0.24);
+  --border-strong: rgba(56, 189, 248, 0.42);
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --accent-on-surface: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --accent-border: rgba(56, 189, 248, 0.45);
+  --cta-bg: #38bdf8;
+  --cta-hover: #0ea5e9;
+  --cta-text: #041021;
+  --deals-bg: linear-gradient(135deg, #09203f 0%, #103563 100%);
+  --deals-text: #f0f9ff;
+  --deals-subtext: #bae6fd;
+  --deals-accent: #38bdf8;
+  --deals-badge-text: #041021;
   --bg-tint-blue: rgba(56, 189, 248, 0.16);
   --bg-tint-amber: rgba(245, 158, 11, 0.16);
   --bg-tint-green: rgba(20, 184, 166, 0.16);
@@ -69,13 +160,36 @@
 :root[data-theme='forest'] {
   color-scheme: dark;
   --bg-page: #061411;
+  --bg-header: #0a1e19;
   --bg-card: #0d221d;
   --bg-alt: #14322b;
   --bg-pill: #1b4239;
+  --bg-topbar: #030d0a;
+  --bg-topbar-chip: #102d25;
+  --text-topbar: #ecfdf5;
+  --text-topbar-muted: #6ee7b7;
+  --border-topbar: rgba(52, 211, 153, 0.24);
+  --bg-rail: #081a15;
+  --bg-rail-card: #0f2922;
+  --bg-rail-active: #143d32;
   --text-primary: #ecfdf5;
   --text-secondary: #a7f3d0;
   --text-muted: #6ee7b7;
   --border-subtle: rgba(52, 211, 153, 0.22);
+  --border-strong: rgba(52, 211, 153, 0.42);
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --accent-on-surface: #34d399;
+  --accent-soft: rgba(16, 185, 129, 0.18);
+  --accent-border: rgba(52, 211, 153, 0.45);
+  --cta-bg: #10b981;
+  --cta-hover: #059669;
+  --cta-text: #031a13;
+  --deals-bg: linear-gradient(135deg, #07271f 0%, #0d3a2f 100%);
+  --deals-text: #ecfdf5;
+  --deals-subtext: #a7f3d0;
+  --deals-accent: #34d399;
+  --deals-badge-text: #031a13;
   --bg-tint-blue: rgba(45, 212, 191, 0.15);
   --bg-tint-amber: rgba(245, 158, 11, 0.16);
   --bg-tint-green: rgba(16, 185, 129, 0.2);
@@ -87,13 +201,36 @@
 :root[data-theme='warm'] {
   color-scheme: dark;
   --bg-page: #140f0b;
+  --bg-header: #1c140e;
   --bg-card: #201812;
   --bg-alt: #2b2018;
   --bg-pill: #382a20;
+  --bg-topbar: #0e0a07;
+  --bg-topbar-chip: #291e16;
+  --text-topbar: #fef3c7;
+  --text-topbar-muted: #d6b89c;
+  --border-topbar: rgba(245, 158, 11, 0.24);
+  --bg-rail: #18110c;
+  --bg-rail-card: #241a13;
+  --bg-rail-active: #362516;
   --text-primary: #f7ede2;
   --text-secondary: #e2cbb5;
   --text-muted: #b89b82;
   --border-subtle: rgba(245, 158, 11, 0.22);
+  --border-strong: rgba(245, 158, 11, 0.42);
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-on-surface: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.18);
+  --accent-border: rgba(251, 191, 36, 0.45);
+  --cta-bg: #f59e0b;
+  --cta-hover: #d97706;
+  --cta-text: #160e07;
+  --deals-bg: linear-gradient(135deg, #2b1a0e 0%, #422714 100%);
+  --deals-text: #fef3c7;
+  --deals-subtext: #fde68a;
+  --deals-accent: #fbbf24;
+  --deals-badge-text: #160e07;
   --bg-tint-blue: rgba(217, 119, 6, 0.15);
   --bg-tint-amber: rgba(245, 158, 11, 0.2);
   --bg-tint-green: rgba(16, 185, 129, 0.16);
@@ -102,12 +239,129 @@
   --bg-tint-red: rgba(248, 113, 113, 0.18);
 }
 
+/* ==========================================================================
+   SEMANTIC THEME UTILITIES (Adapt across ALL 5 themes automatically)
+   ========================================================================== */
+
+.theme-page {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.theme-header {
+  background-color: var(--bg-header);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.theme-card {
+  background-color: var(--bg-card);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.theme-alt {
+  background-color: var(--bg-alt);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.theme-topbar {
+  background-color: var(--bg-topbar);
+  color: var(--text-topbar);
+  border-bottom: 1px solid var(--border-topbar);
+}
+
+.theme-topbar-muted {
+  color: var(--text-topbar-muted);
+}
+
+.theme-topbar-btn {
+  background-color: var(--bg-topbar-chip);
+  color: var(--text-topbar);
+  border: 1px solid var(--border-topbar);
+}
+.theme-topbar-btn:hover {
+  border-color: var(--accent-on-surface);
+}
+
+.theme-rail {
+  background-color: var(--bg-rail);
+  border-color: var(--border-subtle);
+}
+
+.theme-rail-card {
+  background-color: var(--bg-rail-card);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+.theme-rail-card:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.theme-rail-card-active {
+  background-color: var(--bg-rail-active);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  box-shadow: 0 2px 10px -2px var(--accent-soft);
+}
+
+.theme-accent-text {
+  color: var(--accent-on-surface);
+}
+
+.theme-accent-soft {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-on-surface);
+}
+
+.theme-cta-btn,
+.flipkart-cta-btn {
+  background-color: var(--cta-bg);
+  color: var(--cta-text);
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+.theme-cta-btn:hover,
+.flipkart-cta-btn:hover {
+  background-color: var(--cta-hover);
+}
+.theme-cta-btn *,
+.flipkart-cta-btn * {
+  color: var(--cta-text);
+}
+
+.theme-deals-banner {
+  background: var(--deals-bg);
+  color: var(--deals-text);
+  border: 1px solid var(--border-subtle);
+}
+
+.theme-deals-subtext {
+  color: var(--deals-subtext);
+}
+
+.theme-deals-badge {
+  background-color: var(--deals-accent);
+  color: var(--deals-badge-text);
+}
+
+.theme-popover {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   LEGACY UTILITY MAPPING FOR ADMIN / INNER PAGES ON DARK THEMES
+   ========================================================================== */
+
 :root:not([data-theme='light']) body {
   background-color: var(--bg-page);
   color: var(--text-primary);
 }
 
-/* Surfaces & Backgrounds */
 :root:not([data-theme='light']) .bg-gray-100,
 :root:not([data-theme='light']) .bg-slate-100 {
   background-color: var(--bg-page);
@@ -130,8 +384,7 @@
   background-color: var(--bg-pill);
 }
 
-/* Tinted pastel boxes adapted for night eyes */
-:root:not([data-theme='light']) :is(.bg-blue-50, .bg-blue-50\/60, .bg-blue-50\/70, .bg-blue-50\/80, .bg-blue-100) {
+:root:not([data-theme='light']) :is(.bg-blue-50, .bg-blue-50\/50, .bg-blue-50\/60, .bg-blue-50\/70, .bg-blue-50\/80, .bg-blue-100) {
   background-color: var(--bg-tint-blue);
 }
 
@@ -155,7 +408,6 @@
   background-color: var(--bg-tint-red);
 }
 
-/* Text colors adapted for night legibility */
 :root:not([data-theme='light']) :is(.text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800) {
   color: var(--text-primary);
 }
@@ -168,9 +420,8 @@
   color: var(--text-muted);
 }
 
-/* Brighten dark colored text utilities on dark surfaces (preserving text-white buttons) */
 :root:not([data-theme='light']) :is(.text-blue-950, .text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600) {
-  color: #7dd3fc;
+  color: var(--accent-on-surface);
 }
 
 :root:not([data-theme='light']) :is(.text-indigo-950, .text-indigo-900, .text-indigo-800, .text-indigo-700) {
@@ -193,14 +444,10 @@
   color: #fca5a5;
 }
 
-/* Preserve white text on solid buttons/badges */
 :root:not([data-theme='light']) .text-white {
   color: #ffffff;
 }
 
-/* Preserve high-contrast dark text on yellow/amber Flipkart CTA buttons */
-:root:not([data-theme='light']) .flipkart-cta-btn,
-:root:not([data-theme='light']) .flipkart-cta-btn *,
 :root:not([data-theme='light']) .bg-amber-400,
 :root:not([data-theme='light']) .bg-amber-400 *,
 :root:not([data-theme='light']) .bg-\[\#FFC200\],
@@ -208,12 +455,10 @@
   color: #0f172a;
 }
 
-/* Borders */
 :root:not([data-theme='light']) :is(.border-gray-100, .border-gray-200, .border-gray-300, .border-slate-200, .border-blue-100, .border-blue-200, .border-blue-300, .border-amber-200, .border-amber-300, .border-emerald-200, .border-emerald-300, .border-green-200, .border-purple-100, .border-purple-200, .border-purple-300, .border-indigo-200, .border-indigo-300, .border-red-200, .border-t, .border-b, .border) {
   border-color: var(--border-subtle);
 }
 
-/* Inputs, Selects & Textareas */
 :root:not([data-theme='light']) :is(input, textarea, select) {
   color: var(--text-primary);
   background-color: var(--bg-alt);
@@ -229,12 +474,10 @@
   color: var(--text-primary);
 }
 
-/* Hover states on dark */
 :root:not([data-theme='light']) :is(.hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-gray-200):hover {
   background-color: var(--bg-pill);
 }
 
-/* Keep courier shipping label crisp white-paper style */
 :root:not([data-theme='light']) .print-label-sheet,
 :root:not([data-theme='light']) .print-label-sheet * {
   background-color: #ffffff;

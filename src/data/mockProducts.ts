@@ -12,6 +12,7 @@ export interface Product {
   placement?: ProductPlacement;
   sectionLabel?: string;
   visible?: boolean;
+  isLive?: boolean;
   isDemo?: boolean;
   rating?: number;
   reviewsCount?: number;

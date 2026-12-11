@@ -1,16 +1,19 @@
 import { useNavigate, Link } from 'react-router-dom';
 import { useState, useEffect, useCallback } from 'react';
 import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
-import { db, mapLiveConfigFromDb, mapLiveItemFromDb } from '../firebase';
+import { db, mapLiveConfigFromDb, mapLiveItemFromDb, mapProductFromDb } from '../firebase';
 import { Product } from '../data/mockProducts';
 import LiveShowcaseSection from './LiveShowcaseSection';
 import {
   getCatalogProducts,
+  mergeRemoteCatalogProducts,
+  catalogProductToLiveItem,
   getPromoterShareLink,
   safeJsonParse,
   getLiveConfig,
   saveLiveConfig,
   getLiveItems,
+  isLiveConfigCurrentlyActive,
   mergeRemoteLiveItems,
   syncDeletedLiveItemIds,
   type LiveSaleConfig,
@@ -45,7 +48,9 @@ export default function AccountDashboard() {
   const [copiedPromLink, setCopiedPromLink] = useState(false);
   const [liveConfig, setLiveConfig] = useState<LiveSaleConfig>(() => getLiveConfig());
   const [liveItems, setLiveItems] = useState<LiveSaleItem[]>(() => getLiveItems());
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
   const [showProfileLiveTab, setShowProfileLiveTab] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const wishlistKey = user ? `amal_wishlist_${user.uid}` : '';
   const cleanStoreBase = 'https://amalcoolguard.in';
@@ -81,15 +86,17 @@ export default function AccountDashboard() {
       if (!isMounted) return;
       setLiveConfig(getLiveConfig());
       setLiveItems(getLiveItems());
+      setCatalogProducts(getCatalogProducts());
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
     const loadInitialLive = async () => {
       try {
-        const [cfgSnap, itemsSnap] = await Promise.all([
+        const [cfgSnap, itemsSnap, prodsSnap] = await Promise.all([
           getDoc(doc(db, 'settings', 'live')),
           getDocs(collection(db, 'live_items')),
+          getDocs(collection(db, 'products')),
         ]);
         if (!isMounted) return;
         if (cfgSnap.exists()) {
@@ -100,6 +107,7 @@ export default function AccountDashboard() {
         if (!itemsSnap.empty) {
           setLiveItems(mergeRemoteLiveItems(itemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id))));
         }
+        setCatalogProducts(mergeRemoteCatalogProducts(prodsSnap.docs.map(d => mapProductFromDb(d.data(), d.id))));
       } catch {
         // ignore
       }
@@ -117,15 +125,36 @@ export default function AccountDashboard() {
       if (!isMounted) return;
       setLiveItems(mergeRemoteLiveItems(snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id))));
     });
+    const unsubProducts = onSnapshot(collection(db, 'products'), snap => {
+      if (!isMounted) return;
+      setCatalogProducts(mergeRemoteCatalogProducts(snap.docs.map(d => mapProductFromDb(d.data(), d.id))));
+    });
 
     return () => {
       isMounted = false;
       unsubCfg();
       unsubItems();
+      unsubProducts();
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
   }, []);
+
+  useEffect(() => {
+    if (!liveConfig.active) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [liveConfig.active]);
+
+  const sessionLiveActive = isLiveConfigCurrentlyActive(liveConfig, nowMs);
+  const catalogLiveItems = catalogProducts
+    .filter(p => p.visible !== false && p.isLive)
+    .map(catalogProductToLiveItem);
+  const combinedLiveItems = [
+    ...catalogLiveItems,
+    ...(sessionLiveActive ? liveItems.filter(i => i.visible !== false) : []),
+  ];
+  const hasAnyLive = sessionLiveActive || catalogLiveItems.length > 0;
 
   const removeFromWishlist = (productId: string) => {
     if (!wishlistKey) return;
@@ -156,24 +185,26 @@ export default function AccountDashboard() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
         <div className="text-center">
-          <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-          <p className="text-xs font-bold text-gray-600">Checking account session...</p>
+          <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+          <p className="text-xs font-bold text-[var(--text-muted)]">Checking account session...</p>
         </div>
       </div>
     );
   }
 
-  // STRICT ISOLATION: Profile is hidden until user signs in with their own Gmail ID
+  // Optional Profile Sign-In: shopping & checkout never require login
   if (!user) {
     return (
-      <div className="min-h-screen bg-gray-100 pb-24 pt-5 px-4">
+      <div className="theme-page min-h-screen pb-24 pt-5 px-4">
         <div className="max-w-xl mx-auto">
           <div className="mb-5 flex items-center justify-between gap-2">
             <div>
-              <h1 className="text-xl font-extrabold text-gray-900">{t('myAccount')}</h1>
-              <p className="text-xs text-gray-500">Sign in to view your personal profile & orders</p>
+              <h1 className="font-display text-xl font-extrabold text-[var(--text-primary)]">{t('myAccount')}</h1>
+              <p className="text-xs text-[var(--text-muted)]">
+                Optional account — shopping &amp; ordering work without login
+              </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <ThemeSwitcher compact />
@@ -181,41 +212,63 @@ export default function AccountDashboard() {
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 text-center space-y-4">
-            <div className="w-14 h-14 bg-blue-100 text-blue-600 text-2xl rounded-full flex items-center justify-center mx-auto">
-              🔒
+          <div className="theme-card p-6 rounded-2xl shadow-sm border text-center space-y-4">
+            <div className="w-14 h-14 theme-accent-soft border text-2xl rounded-2xl flex items-center justify-center mx-auto">
+              🛍️
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-gray-900">{t('profileLocked')}</h2>
-              <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
-                {t('profileLockedDesc')}
+              <h2 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
+                Shop &amp; Order Without Login
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                No login is required to browse products, place orders, or track your deliveries. Sign in only if you want to save your address and sync orders across devices.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleQuickLogin}
-              disabled={signingIn}
-              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-xs sm:text-sm disabled:opacity-60"
-            >
-              <span>
-                {signingIn ? 'Signing in...' : 'Continue with Google / Gmail'}
-              </span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Link
+                to="/"
+                className="theme-cta-btn h-11 font-bold px-4 rounded-xl shadow-xs transition flex items-center justify-center text-xs sm:text-sm"
+              >
+                Browse &amp; Order Now →
+              </Link>
+              <Link
+                to="/orders"
+                className="theme-alt h-11 border font-bold px-4 rounded-xl transition flex items-center justify-center text-xs sm:text-sm hover:opacity-90"
+              >
+                📦 Track Guest Orders
+              </Link>
+            </div>
 
-            {loginError && (
-              <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
-                {loginError}
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Optional Account Sync
               </p>
-            )}
+              <button
+                type="button"
+                onClick={handleQuickLogin}
+                disabled={signingIn}
+                className="w-full h-11 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm disabled:opacity-60 cursor-pointer"
+              >
+                <span>
+                  {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="w-full h-10 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl text-xs transition"
-            >
-              Open Login Page
-            </button>
+              {loginError && (
+                <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
+                  {loginError}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="w-full h-10 theme-alt border font-bold rounded-xl text-xs transition cursor-pointer hover:opacity-90"
+              >
+                Open Sign-In Options
+              </button>
+            </div>
           </div>
 
           {/* Clean Promoter Page Link ONLY */}
@@ -236,39 +289,38 @@ export default function AccountDashboard() {
           </div>
 
           {/* Lower Profile Section: Live Option & Active Live Offers */}
-          <div className="mt-5 space-y-3">
-            <button
-              type="button"
-              onClick={() => setShowProfileLiveTab(prev => !prev)}
-              className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-rose-200 shadow-xs hover:bg-rose-50/50 transition"
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2 py-0.5 rounded ${
-                    liveConfig.active ? 'bg-rose-600 text-white' : 'bg-gray-200 text-gray-700'
-                  }`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${liveConfig.active ? 'bg-white animate-ping' : 'bg-gray-500'}`} />
-                  {liveConfig.headerLabel || 'LIVE'}
-                </span>
-                <div className="text-left">
-                  <p className="font-extrabold text-xs text-gray-900">Live Offers &amp; Sale Deals</p>
-                  <p className="text-[11px] text-gray-500">
-                    {liveConfig.active
-                      ? `${liveItems.filter(i => i.visible !== false).length} Live items • ${liveConfig.defaultDiscountPercent || 0}% Offer`
-                      : 'No live sale active right now'}
-                  </p>
+          {hasAnyLive && (
+            <div className="mt-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowProfileLiveTab(prev => !prev)}
+                className="theme-card w-full flex items-center justify-between p-4 rounded-2xl border border-rose-500/30 shadow-xs hover:opacity-95 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-600 text-white">
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                    {liveConfig.headerLabel || 'LIVE'}
+                  </span>
+                  <div className="text-left">
+                    <p className="font-extrabold text-xs text-[var(--text-primary)]">Live Offers &amp; Sale Deals</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {combinedLiveItems.length} Live items
+                      {sessionLiveActive && liveConfig.defaultDiscountPercent
+                        ? ` • ${liveConfig.defaultDiscountPercent}% Offer`
+                        : ''}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <span className="text-xs font-extrabold text-rose-700">
-                {showProfileLiveTab ? 'Hide ▴' : 'View Live ▾'}
-              </span>
-            </button>
+                <span className="text-xs font-extrabold text-rose-500">
+                  {showProfileLiveTab ? 'Hide ▴' : 'View Live ▾'}
+                </span>
+              </button>
 
-            {showProfileLiveTab && liveConfig.active && (
-              <LiveShowcaseSection config={liveConfig} items={liveItems} variant="profile" />
-            )}
-          </div>
+              {showProfileLiveTab && (
+                <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="profile" />
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -291,11 +343,15 @@ export default function AccountDashboard() {
   );
 
   const myPromoterShareUrl = myPromoter ? getPromoterShareLink(myPromoter.id, cleanStoreBase) : '';
-  const promConfirmedSales = myPromoterSales.filter(o => o.status === 'confirmed').length;
+  const promConfirmedOrders = myPromoterSales.filter(o => o.status === 'confirmed');
+  const promConfirmedSales = promConfirmedOrders.length;
   const promShippedSales = myPromoterSales.filter(o => o.deliveryStatus === 'shipped').length;
   const promDeliveredSales = myPromoterSales.filter(o => o.deliveryStatus === 'delivered').length;
   const promRate = myPromoter?.commissionPerSale || 100;
-  const promEarned = promConfirmedSales * promRate;
+  const promEarned = promConfirmedOrders.reduce(
+    (sum, s) => sum + (typeof s.commission === 'number' && !Number.isNaN(s.commission) ? s.commission : promRate),
+    0
+  );
 
   const allShortcuts = [
     {
@@ -620,54 +676,40 @@ export default function AccountDashboard() {
       </div>
 
       {/* Lower Profile Section: "Live" Tab / Option + Active Live Items & Offers */}
-      <div className="mx-4 mt-4 space-y-3">
-        <button
-          type="button"
-          onClick={() => setShowProfileLiveTab(prev => !prev)}
-          className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-rose-200 shadow-sm hover:bg-rose-50/40 transition"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-md shrink-0 ${
-                liveConfig.active ? 'bg-rose-600 text-white' : 'bg-gray-200 text-gray-700'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  liveConfig.active ? 'bg-white animate-ping' : 'bg-gray-500'
-                }`}
-              />
-              <span>{liveConfig.headerLabel || 'LIVE'}</span>
+      {hasAnyLive && (
+        <div className="mx-4 mt-4 space-y-3">
+          <button
+            type="button"
+            onClick={() => setShowProfileLiveTab(prev => !prev)}
+            className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-rose-200 shadow-sm hover:bg-rose-50/40 transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-md shrink-0 bg-rose-600 text-white">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+                <span>{liveConfig.headerLabel || 'LIVE'}</span>
+              </span>
+              <div className="text-left min-w-0">
+                <p className="font-extrabold text-sm text-gray-900 truncate">
+                  Live Offers &amp; Percentage Deals
+                </p>
+                <p className="text-[11px] text-gray-500 truncate">
+                  {combinedLiveItems.length} active live deals
+                  {sessionLiveActive && liveConfig.defaultDiscountPercent
+                    ? ` • ${liveConfig.defaultDiscountPercent}% Off`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-extrabold text-rose-700 shrink-0 whitespace-nowrap">
+              {showProfileLiveTab ? 'Hide ▴' : 'Open Live ▾'}
             </span>
-            <div className="text-left min-w-0">
-              <p className="font-extrabold text-sm text-gray-900 truncate">
-                Live Offers &amp; Percentage Deals
-              </p>
-              <p className="text-[11px] text-gray-500 truncate">
-                {liveConfig.active
-                  ? `${liveItems.filter(i => i.visible !== false).length} active live deals • ${liveConfig.defaultDiscountPercent || 0}% Off`
-                  : 'Check back soon for Live flash deals'}
-              </p>
-            </div>
-          </div>
-          <span className="text-xs font-extrabold text-rose-700 shrink-0 whitespace-nowrap">
-            {showProfileLiveTab ? 'Hide ▴' : 'Open Live ▾'}
-          </span>
-        </button>
+          </button>
 
-        {showProfileLiveTab && (
-          liveConfig.active ? (
-            <LiveShowcaseSection config={liveConfig} items={liveItems} variant="profile" />
-          ) : (
-            <div className="bg-white border border-gray-200 rounded-2xl p-5 text-center space-y-1.5">
-              <p className="text-xs font-extrabold text-gray-800">No Live Sale Active Right Now</p>
-              <p className="text-[11px] text-gray-500">
-                When Admin activates a Live offer session (10%, 20% off &amp; flash models), it will appear right here automatically.
-              </p>
-            </div>
-          )
-        )}
-      </div>
+          {showProfileLiveTab && (
+            <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="profile" />
+          )}
+        </div>
+      )}
 
       {/* Info & Wishlist Modals */}
       {activeModal && (

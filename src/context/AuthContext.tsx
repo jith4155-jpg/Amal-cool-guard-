@@ -395,6 +395,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             promoterId: prom.id,
             productId: ord.productId,
             productName: ord.productName || 'Amal Coolguard Vest',
+            productCategory: ord.productCategory || '',
             price: ord.price,
             commission: ord.promoterCommission ?? prom.commissionPerSale ?? 100,
             deliveryStatus: ord.deliveryStatus || 'pending',
@@ -408,6 +409,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           salesMap.set(key, {
             ...existingRemote,
+            productCategory: existingRemote.productCategory || ord.productCategory || '',
             deliveryStatus:
               existingRemote.deliveryStatus && existingRemote.deliveryStatus !== 'pending'
                 ? existingRemote.deliveryStatus
