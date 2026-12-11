@@ -1242,11 +1242,11 @@ export default function AdminLiveTab({
       <div ref={itemFormRef} className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-blue-200 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900">
-              {editingItemId ? '✏️ Edit Live Model / Card' : '➕ Add Live Model / Card (Supports 10–15+ Cards)'}
+            <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+              <span>➕</span> {editingItemId ? '✏️ Edit Live Model / Card' : 'Add Live Product or Image (Dedicated Live Uploader)'}
             </h3>
             <p className="text-xs text-gray-500">
-              Add multiple photos (~10 KB auto-compressed) &amp; multiple videos per Live model, assign to a named Live Box/Section, and set 10% / 20% / custom offers.
+              Upload clean images with no extra box colors, attach pricing &amp; offers, and publish strictly selected items live.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -1254,19 +1254,24 @@ export default function AdminLiveTab({
               <button
                 type="button"
                 onClick={resetItemForm}
-                className="text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg"
+                className="text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg cursor-pointer"
               >
                 ✕ Cancel Edit
               </button>
             )}
-            <button
-              type="button"
-              disabled={savingItem}
-              onClick={handlePopulate12LiveModels}
-              className="text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-3 py-1.5 rounded-xl transition whitespace-nowrap"
-            >
-              ✨ Quick Add 12 Live Models
-            </button>
+            {!editingItemId && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetItemForm();
+                  itemFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  showToast('Fill in title, image, and price below, then click Save & Publish Live Product!');
+                }}
+                className="text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl transition shadow-xs cursor-pointer"
+              >
+                + Add New Live Product / Image
+              </button>
+            )}
           </div>
         </div>
 
