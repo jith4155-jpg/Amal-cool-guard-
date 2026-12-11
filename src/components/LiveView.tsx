@@ -551,7 +551,17 @@ export default function LiveView() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div
+                  className={
+                    displayedItems.length === 1
+                      ? 'flex justify-center'
+                      : displayedItems.length === 2
+                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 w-full'
+                      : displayedItems.length === 3
+                      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 w-full'
+                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 w-full'
+                  }
+                >
                   {displayedItems.map((item, idx) => {
                     const matchedBox = item.boxId
                       ? liveBoxes.find(b => b.id === item.boxId)
@@ -562,17 +572,25 @@ export default function LiveView() {
                       matchedBox?.title ||
                       undefined;
                     return (
-                      <LiveGridCard
+                      <div
                         key={item.id}
-                        item={item}
-                        index={idx}
-                        headerLabel={liveConfig.headerLabel || 'LIVE'}
-                        sectionBadge={badge}
-                        isPlayingVideo={playingVideoId === item.id}
-                        onToggleVideo={() =>
-                          setPlayingVideoId(prev => (prev === item.id ? null : item.id))
+                        className={
+                          displayedItems.length === 1
+                            ? 'w-full max-w-xs sm:max-w-sm'
+                            : 'w-full h-full flex flex-col'
                         }
-                      />
+                      >
+                        <LiveGridCard
+                          item={item}
+                          index={idx}
+                          headerLabel={liveConfig.headerLabel || 'LIVE'}
+                          sectionBadge={badge}
+                          isPlayingVideo={playingVideoId === item.id}
+                          onToggleVideo={() =>
+                            setPlayingVideoId(prev => (prev === item.id ? null : item.id))
+                          }
+                        />
+                      </div>
                     );
                   })}
                 </div>

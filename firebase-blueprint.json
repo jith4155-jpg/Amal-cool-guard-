@@ -41,6 +41,9 @@
         },
         "dispatchedAt": { "type": "string", "maxLength": 100 },
         "deliveredAt": { "type": "string", "maxLength": 100 },
+        "shipmentStatus": { "type": "string", "maxLength": 100 },
+        "currentLocation": { "type": "string", "maxLength": 200 },
+        "lastTrackedAt": { "type": "string", "maxLength": 100 },
         "status": {
           "type": "string",
           "enum": ["pending", "pending_verification", "confirmed", "rejected", "cancelled", "completed"]
@@ -223,6 +226,11 @@
         "categoryCommissions": { "type": "object" },
         "productCommissions": { "type": "object" },
         "defaultTheme": { "type": "string", "enum": ["dark", "light", "midnight", "forest", "warm"] },
+        "courierProvider": { "type": "string", "maxLength": 50 },
+        "courierDefaultProvider": { "type": "string", "maxLength": 50 },
+        "courierApiKey": { "type": "string", "maxLength": 500 },
+        "courierApiMode": { "type": "string", "enum": ["test", "live"] },
+        "courierWebhookSecret": { "type": "string", "maxLength": 200 },
         "active": { "type": "boolean" },
         "headerLabel": { "type": "string", "maxLength": 80 },
         "subtitle": { "type": "string", "maxLength": 200 },

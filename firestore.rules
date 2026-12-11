@@ -98,7 +98,8 @@ service cloud.firestore {
           'estimatedDeliveryDays', 'price', 'paymentMethod', 'paymentScreenshot',
           'referralCode', 'promoterId', 'promoterUserId', 'promoterEmail',
           'promoterCommission', 'trackingId', 'trackingUrl', 'courierName',
-          'deliveryStatus', 'dispatchedAt', 'deliveredAt', 'status', 'createdAt'
+          'deliveryStatus', 'dispatchedAt', 'deliveredAt', 'status', 'createdAt',
+          'shipmentStatus', 'currentLocation', 'lastTrackedAt'
         ]) &&
         data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 64 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -133,7 +134,10 @@ service cloud.firestore {
         isOptString(data, 'trackingUrl', 500) &&
         isOptString(data, 'courierName', 100) &&
         isOptString(data, 'dispatchedAt', 100) &&
-        isOptString(data, 'deliveredAt', 100);
+        isOptString(data, 'deliveredAt', 100) &&
+        isOptString(data, 'shipmentStatus', 100) &&
+        isOptString(data, 'currentLocation', 200) &&
+        isOptString(data, 'lastTrackedAt', 100);
     }
 
     function isValidPromoter(data) {
@@ -231,6 +235,7 @@ service cloud.firestore {
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
           'sectionTitlesCustomized',
           'categoryCommissions', 'productCommissions', 'defaultTheme',
+          'courierProvider', 'courierDefaultProvider', 'courierApiKey', 'courierApiMode', 'courierWebhookSecret',
           'updatedAt'
         ]) &&
         isOptBool(data, 'enableCOD') &&
@@ -267,7 +272,12 @@ service cloud.firestore {
         isOptBool(data, 'sectionTitlesCustomized') &&
         (!('defaultTheme' in data) || data.defaultTheme == null || data.defaultTheme in ['dark', 'light', 'midnight', 'forest', 'warm']) &&
         (!('categoryCommissions' in data) || data.categoryCommissions == null || (data.categoryCommissions is map && data.categoryCommissions.size() <= 150)) &&
-        (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200));
+        (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200)) &&
+        isOptString(data, 'courierProvider', 50) &&
+        isOptString(data, 'courierDefaultProvider', 50) &&
+        isOptString(data, 'courierApiKey', 500) &&
+        (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']) &&
+        isOptString(data, 'courierWebhookSecret', 200);
     }
 
     function isValidLiveSetting(data) {

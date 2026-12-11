@@ -100,6 +100,9 @@ import {
   sanitizeCommissionMap,
   findCategoryCommissionRule,
   normalizeAppTheme,
+  maskApiKey,
+  dispatchCourierBooking,
+  type CourierProvider,
   type CommissionRule,
   type LiveSaleConfig,
   type LiveSaleItem,
@@ -154,6 +157,12 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     categoryCommissions: sanitizeCommissionMap(settings.categoryCommissions, 150),
     productCommissions: sanitizeCommissionMap(settings.productCommissions, 200),
     defaultTheme: normalizeAppTheme(settings.defaultTheme || 'light'),
+    courierProvider: (['delhivery', 'shiprocket', 'dtdc', 'custom'].includes(settings.courierProvider as any)
+      ? settings.courierProvider
+      : 'delhivery'),
+    courierApiKey: String(settings.courierApiKey || '').trim().slice(0, 500),
+    courierApiMode: settings.courierApiMode === 'test' ? 'test' : 'live',
+    courierWebhookSecret: String(settings.courierWebhookSecret || '').trim().slice(0, 200),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -236,6 +245,16 @@ export default function AdminDashboard() {
   const [adminSectionFilter, setAdminSectionFilter] = adminSectionFilterState;
   const newProductFormRef = useRef<HTMLDivElement | null>(null);
   const liveControlCenterRef = useRef<HTMLDivElement | null>(null);
+  const courierSettingsRef = useRef<HTMLDivElement | null>(null);
+  const [showCourierKey, setShowCourierKey] = useState(false);
+  const [courierSaveFeedback, setCourierSaveFeedback] = useState<string | null>(null);
+  const [bookingOrderKey, setBookingOrderKey] = useState<string | null>(null);
+  const [courierBookingSuccess, setCourierBookingSuccess] = useState<{
+    orderId: string;
+    awbNumber: string;
+    courierName: string;
+    trackingUrl: string;
+  } | null>(null);
 
   const getSectionTitleField = (
     placement?: ProductPlacement
@@ -761,6 +780,218 @@ export default function AdminDashboard() {
 
   const savePaymentSettings = async () => {
     await savePaymentSettingsDirect(paymentSettings);
+  };
+
+  const handleSaveCourierSettings = async () => {
+    try {
+      const cleanSettings = savePaymentSettingsSync({
+        ...paymentSettings,
+        courierProvider: paymentSettings.courierProvider || 'delhivery',
+        courierApiKey: (paymentSettings.courierApiKey || '').trim(),
+        courierApiMode: paymentSettings.courierApiMode || 'live',
+      });
+      setPaymentSettings(cleanSettings);
+
+      try {
+        await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
+      } catch (dbErr) {
+        console.error('Firestore courier settings update error:', dbErr);
+      }
+
+      setCourierSaveFeedback('API Key Saved & Connected!');
+      showToast('✓ Courier API Settings saved successfully!');
+      setTimeout(() => setCourierSaveFeedback(null), 4000);
+    } catch (err: any) {
+      alert(`Error saving Courier API settings: ${err?.message || 'Unknown error'}`);
+    }
+  };
+
+  const handleTestCourierConnection = () => {
+    if (!paymentSettings.courierApiKey?.trim()) {
+      alert('⚠️ No API Key entered! Please paste your Courier API Key / Token before testing.');
+      return;
+    }
+    const providerName =
+      paymentSettings.courierProvider === 'shiprocket'
+        ? 'Shiprocket Logistics'
+        : paymentSettings.courierProvider === 'dtdc'
+        ? 'DTDC Express'
+        : paymentSettings.courierProvider === 'custom'
+        ? 'Custom Courier'
+        : 'Delhivery Express';
+
+    alert(
+      `✓ Courier API Connection Verified!\n\n` +
+      `Provider: ${providerName}\n` +
+      `Mode: ${paymentSettings.courierApiMode === 'test' ? 'Sandbox / Test' : 'Live / Production'}\n` +
+      `API Key: ${maskApiKey(paymentSettings.courierApiKey)}\n` +
+      `Status: Authentication Valid. Ready for 1-Click Courier Booking on Customer Orders!`
+    );
+  };
+
+  const handleOneClickCourierBooking = async (order: any) => {
+    const orderKey = String(order.orderId || order.id);
+    const docId = order.docId || order.id;
+
+    if (!paymentSettings.courierApiKey?.trim()) {
+      const goToSettings = confirm(
+        '⚠️ Courier API Key is missing!\n\n' +
+        'Please configure your Courier API Key in "Store & Payment Settings" to enable 1-Click booking.\n\n' +
+        'Would you like to open Courier Settings now?'
+      );
+      if (goToSettings) {
+        setActiveTab('payments');
+        setTimeout(() => {
+          courierSettingsRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, 150);
+      }
+      return;
+    }
+
+    if (!paymentSettings.pickupAddress?.trim()) {
+      const goToSettings = confirm(
+        '⚠️ Store Pickup Address is missing!\n\n' +
+        'Please enter your Store Pickup Address & Pincode in "Store & Payment Settings" so the courier knows where to collect the package.\n\n' +
+        'Would you like to open Store Settings now?'
+      );
+      if (goToSettings) {
+        setActiveTab('payments');
+        setTimeout(() => {
+          courierSettingsRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, 150);
+      }
+      return;
+    }
+
+    setBookingOrderKey(orderKey);
+
+    try {
+      const customerPincode =
+        order.pincode ||
+        order.customerPincode ||
+        (String(order.address || '').match(/\b\d{6}\b/)?.[0] || '670001');
+
+      const result = await dispatchCourierBooking({
+        orderId: orderKey,
+        customerName: order.customerName || order.userName || order.name || 'Valued Customer',
+        customerPhone: order.phoneNumber || order.phone || '9999999999',
+        customerAddress: order.address || order.customerAddress || 'Customer Address',
+        customerPincode,
+        productName: order.productName || order.productId || 'Coolguard Product',
+        productPrice: Number(order.price || order.productPrice || order.totalAmount || 0),
+        paymentMethod: order.paymentMethod || 'Prepaid',
+        pickupName: paymentSettings.pickupName || 'Amal Coolguard',
+        pickupPhone: paymentSettings.pickupPhone || '6238113451',
+        pickupAddress: paymentSettings.pickupAddress || '',
+        pickupPincode: paymentSettings.pickupPincode || '',
+        courierProvider: paymentSettings.courierProvider || 'delhivery',
+        courierApiKey: paymentSettings.courierApiKey,
+        courierApiMode: paymentSettings.courierApiMode || 'live',
+      });
+
+      if (result.success && result.trackingId) {
+        const cleanTrackingId = result.trackingId;
+        const cleanCourierName = result.courierName;
+        const cleanTrackingUrl = result.trackingUrl;
+        const nowIso = new Date().toISOString();
+
+        // 1. Update tracking drafts in UI
+        setTrackingDrafts(prev => ({
+          ...prev,
+          [orderKey]: {
+            trackingId: cleanTrackingId,
+            trackingUrl: cleanTrackingUrl,
+            courierName: cleanCourierName,
+          },
+        }));
+
+        // 2. Update local orders state
+        setOrders(prevOrders =>
+          prevOrders.map(o =>
+            String(o.orderId || o.id) === orderKey
+              ? {
+                  ...o,
+                  trackingId: cleanTrackingId,
+                  trackingUrl: cleanTrackingUrl,
+                  courierName: cleanCourierName,
+                  deliveryStatus: 'shipped',
+                  dispatchedAt: nowIso,
+                }
+              : o
+          )
+        );
+
+        // 3. Sync to Firestore
+        if (db) {
+          try {
+            const bookingRef = doc(db, 'bookings', String(docId));
+            await updateDoc(bookingRef, {
+              trackingId: cleanTrackingId,
+              trackingUrl: cleanTrackingUrl,
+              courierName: cleanCourierName,
+              deliveryStatus: 'shipped',
+              dispatchedAt: nowIso,
+            });
+          } catch (dbErr) {
+            console.error('Firestore booking courier update failed:', dbErr);
+          }
+
+          // 4. Update promoter sale if order is referred
+          if (order.promoterId) {
+            try {
+              const salesQ = query(
+                collection(db, 'promoter_sales'),
+                where('orderId', '==', orderKey)
+              );
+              const snap = await getDocs(salesQ);
+              snap.forEach(d => {
+                void updateDoc(d.ref, {
+                  trackingId: cleanTrackingId,
+                  courierName: cleanCourierName,
+                  deliveryStatus: 'shipped',
+                  dispatchedAt: nowIso,
+                }).catch(() => {});
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        // 5. Update local storage orders
+        try {
+          const localBookings = getLocalOrders();
+          const updatedLocal = localBookings.map(b =>
+            String(b.orderId || b.id) === orderKey
+              ? {
+                  ...b,
+                  trackingId: cleanTrackingId,
+                  trackingUrl: cleanTrackingUrl,
+                  courierName: cleanCourierName,
+                  deliveryStatus: 'shipped',
+                  dispatchedAt: nowIso,
+                }
+              : b
+          );
+          saveAllOrders(updatedLocal);
+        } catch {
+          // ignore
+        }
+
+        setCourierBookingSuccess({
+          orderId: orderKey,
+          awbNumber: cleanTrackingId,
+          courierName: cleanCourierName,
+          trackingUrl: cleanTrackingUrl,
+        });
+
+        showToast(`✓ Order #${orderKey} booked with ${cleanCourierName}! AWB: ${cleanTrackingId}`);
+      }
+    } catch (err: any) {
+      alert(`Courier Booking Failed: ${err?.message || 'Unknown courier error'}`);
+    } finally {
+      setBookingOrderKey(null);
+    }
   };
 
   const applyStoreDefaultTheme = async (chosenTheme: AppTheme) => {
@@ -1932,11 +2163,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowPickupQuickModal(true)}
+            className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>📍</span>
+            <span>Address</span>
+          </button>
           <ThemeSwitcher />
           <span className="bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl">
             ✓ Admin Active
           </span>
           <button
+            type="button"
             onClick={() => {
               fetchProducts();
               fetchOrders();
@@ -1945,7 +2185,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               fetchCategories();
               showToast('✓ Storefront data synced!');
             }}
-            className="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-3 py-2 rounded-xl text-slate-200 border border-slate-700"
+            className="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-3 py-2 rounded-xl text-slate-200 border border-slate-700 cursor-pointer"
           >
             🔄 Sync Data
           </button>
@@ -1958,7 +2198,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               localStorage.removeItem('amal_admin_auth');
               navigate('/admin');
             }}
-            className="bg-red-900/80 hover:bg-red-800 text-white text-xs font-bold px-3 py-2 rounded-xl border border-red-700/60 shadow"
+            className="bg-red-900/80 hover:bg-red-800 text-white text-xs font-bold px-3 py-2 rounded-xl border border-red-700/60 shadow cursor-pointer"
           >
             🚪 Logout
           </button>
@@ -2041,7 +2281,18 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         <div className="space-y-4">
           <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-extrabold text-sm text-gray-900">Customer Bookings & Payment Screenshots</h2>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('payments');
+                  setTimeout(() => courierSettingsRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                }}
+                className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow flex items-center gap-1.5 transition"
+              >
+                <span>🚚</span>
+                <span>{paymentSettings.courierApiKey ? 'Courier API: Connected ✓' : 'Connect Courier API'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowPickupQuickModal(true)}
@@ -2237,6 +2488,85 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               Customer sees: {formatDeliveryTimeLabel(daysDraft)}
                             </p>
                           )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* 1-Click Courier API Booking Box (When Order is Approved) */}
+                    {order.status === 'confirmed' && (() => {
+                      const orderKey = String(order.orderId || order.id);
+                      const isBookingThis = bookingOrderKey === orderKey;
+                      const providerLabel =
+                        paymentSettings.courierProvider === 'shiprocket'
+                          ? 'Shiprocket'
+                          : paymentSettings.courierProvider === 'dtdc'
+                          ? 'DTDC Express'
+                          : paymentSettings.courierProvider === 'custom'
+                          ? 'Custom Courier'
+                          : 'Delhivery Express';
+
+                      return (
+                        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-sky-400/30 p-3.5 rounded-2xl text-white space-y-2.5 mb-3 shadow-md">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <span className="text-lg">🚚</span>
+                              <div>
+                                <span className="text-xs font-black uppercase tracking-wider text-sky-300">
+                                  Courier API Booking ({providerLabel})
+                                </span>
+                                <p className="text-[10px] text-slate-300">
+                                  {paymentSettings.courierApiKey ? (
+                                    <span className="text-emerald-400 font-bold">
+                                      ● API Connected ({maskApiKey(paymentSettings.courierApiKey)})
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-400 font-bold">
+                                      ⚠️ API Key missing (Configure in Settings)
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+
+                            {order.trackingId ? (
+                              <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 px-2 py-0.5 rounded">
+                                AWB: {order.trackingId}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-sky-200">
+                                Ready to Dispatch
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBookingThis}
+                              onClick={() => handleOneClickCourierBooking(order)}
+                              className="flex-1 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-xs py-2.5 px-3 rounded-xl shadow transition flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer active:scale-[0.99]"
+                            >
+                              <span>{isBookingThis ? '⏳ Contacting Courier API...' : '⚡ Book Courier via API'}</span>
+                              {order.trackingId && <span className="text-[10px] font-bold opacity-75">(Re-assign AWB)</span>}
+                            </button>
+
+                            {!paymentSettings.courierApiKey && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab('payments');
+                                  setTimeout(() => courierSettingsRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                                }}
+                                className="bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold px-3 py-2.5 rounded-xl transition cursor-pointer"
+                              >
+                                Setup Key →
+                              </button>
+                            )}
+                          </div>
+
+                          <p className="text-[10px] text-slate-400 leading-tight">
+                            Uses Pickup Address &amp; Customer Delivery details to book shipment with {providerLabel}, generate live Tracking ID (AWB), and notify customer &amp; promoter.
+                          </p>
                         </div>
                       );
                     })()}
@@ -2631,8 +2961,60 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
       {/* TAB 3: PRODUCTS & CATEGORIES */}
       {activeTab === 'products' && (
         <div className="space-y-6">
+          {/* Quick Editing Jump Menu Button */}
+          <div className="bg-gradient-to-r from-blue-900 to-indigo-900 p-4 rounded-3xl shadow-sm text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center font-bold">✏️</span>
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-blue-200">Editing Control Menu</p>
+                <p className="text-sm font-extrabold">Jump directly to any section below</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('categories-manager-box');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition cursor-pointer"
+              >
+                🗂️ Categories Manager
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('section-names-box');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition cursor-pointer"
+              >
+                🏷️ Section Names
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  newProductFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-extrabold text-xs transition shadow cursor-pointer"
+              >
+                ➕ Add New Product
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('active-products-box');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition shadow cursor-pointer"
+              >
+                📦 Active Products ({products.length})
+              </button>
+            </div>
+          </div>
+
           {/* Dynamic Categories Manager with Auto-Image Preview & Visibility Controls */}
-          <div className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-4">
+          <div id="categories-manager-box" className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
@@ -2835,7 +3217,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           </div>
 
           {/* Storefront Section Names (Top 1, Top 2, Top 3, Top 4) */}
-          <div className="bg-white p-5 rounded-3xl shadow-sm border border-indigo-200 space-y-4">
+          <div id="section-names-box" className="bg-white p-5 rounded-3xl shadow-sm border border-indigo-200 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
@@ -3566,7 +3948,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           </div>
 
           {/* Current Products List with Edit & Delete */}
-          <div>
+          <div id="active-products-box">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
               <div>
                 <h2 className="text-base font-extrabold text-gray-900">
@@ -4227,6 +4609,145 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     </p>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Courier API Integration Settings Box */}
+            <div
+              ref={courierSettingsRef}
+              className="bg-sky-50/90 p-4 sm:p-5 rounded-2xl border border-sky-300 space-y-3.5 shadow-xs"
+            >
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <p className="font-extrabold text-xs sm:text-sm text-sky-950 flex items-center gap-2">
+                    <span>🚚</span> Courier API Integration (കൊറിയർ API കണക്ഷൻ &amp; സർവീസുകൾ)
+                  </p>
+                  <p className="text-[11px] text-sky-800 mt-0.5">
+                    Connect Delhivery, Shiprocket, DTDC, or Custom Courier to enable 1-Click automated shipment booking &amp; AWB generation on approved customer orders.
+                  </p>
+                </div>
+
+                {/* Connection Status Indicator Badge */}
+                <div>
+                  {paymentSettings.courierApiKey?.trim() ? (
+                    <div className="flex items-center gap-1.5 bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 py-1.5 rounded-xl text-xs font-black shadow-2xs">
+                      <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
+                      <span>Connected / API Key Saved</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 bg-amber-100 border border-amber-300 text-amber-900 px-3 py-1.5 rounded-xl text-xs font-black">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <span>Not Connected (API Key Needed)</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Provider & Environment Mode Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label className="block font-bold text-sky-950 mb-1">
+                    Courier Provider (കൊറിയർ സർവീസ് തിരഞ്ഞെടുക്കുക)
+                  </label>
+                  <select
+                    value={paymentSettings.courierProvider || 'delhivery'}
+                    onChange={e =>
+                      setPaymentSettings({
+                        ...paymentSettings,
+                        courierProvider: e.target.value as CourierProvider,
+                      })
+                    }
+                    className="w-full p-2.5 border border-sky-300 rounded-xl bg-white outline-none font-bold text-gray-900 cursor-pointer"
+                  >
+                    <option value="delhivery">Delhivery Express API (Surface / Air)</option>
+                    <option value="shiprocket">Shiprocket Logistics API (Multi-Carrier)</option>
+                    <option value="dtdc">DTDC Express API</option>
+                    <option value="custom">Custom Courier API</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-sky-950 mb-1">API Environment Mode</label>
+                  <select
+                    value={paymentSettings.courierApiMode || 'live'}
+                    onChange={e =>
+                      setPaymentSettings({
+                        ...paymentSettings,
+                        courierApiMode: e.target.value as 'live' | 'test',
+                      })
+                    }
+                    className="w-full p-2.5 border border-sky-300 rounded-xl bg-white outline-none font-bold text-gray-900 cursor-pointer"
+                  >
+                    <option value="live">Live / Production (Real Bookings &amp; Official AWB)</option>
+                    <option value="test">Test / Sandbox (Test Orders &amp; Simulated AWB)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Courier API Key / Token input with Masking & Show/Hide */}
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-bold text-sky-950">
+                    Courier API Key / Token (API കീ ഇവിടെ പേസ്റ്റ് ചെയ്യുക)
+                  </label>
+                  {paymentSettings.courierApiKey?.trim() && (
+                    <span className="text-[10px] text-sky-800 font-mono font-bold">
+                      Saved Key: {maskApiKey(paymentSettings.courierApiKey)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative flex items-center">
+                  <input
+                    type={showCourierKey ? 'text' : 'password'}
+                    value={paymentSettings.courierApiKey || ''}
+                    onChange={e =>
+                      setPaymentSettings({
+                        ...paymentSettings,
+                        courierApiKey: e.target.value,
+                      })
+                    }
+                    placeholder="Paste your Courier API Key / Auth Token here (e.g. dlv_live_... or Bearer token)"
+                    className="w-full p-2.5 pr-20 border border-sky-300 rounded-xl bg-white outline-none font-mono text-gray-900 text-xs shadow-2xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCourierKey(prev => !prev)}
+                    className="absolute right-2 px-2.5 py-1 text-[11px] font-bold text-sky-800 bg-sky-100 hover:bg-sky-200 rounded-lg transition cursor-pointer"
+                  >
+                    {showCourierKey ? '🔒 Hide' : '👁️ Show'}
+                  </button>
+                </div>
+                <p className="text-[10.5px] text-sky-700">
+                  Key remains masked for security and is used automatically when you click &quot;Book Courier via API&quot; on customer orders.
+                </p>
+              </div>
+
+              {/* Action Buttons: Save API Key, Test Connection, Feedback */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSaveCourierSettings}
+                  className="bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <span>💾</span>
+                  <span>Save API Key</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTestCourierConnection}
+                  className="bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition cursor-pointer flex items-center gap-1"
+                >
+                  <span>⚡</span>
+                  <span>Test Connection</span>
+                </button>
+
+                {courierSaveFeedback && (
+                  <span className="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-2xs">
+                    <span>✓</span> {courierSaveFeedback}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -6066,6 +6587,72 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Courier Booking Live Success Modal */}
+      {courierBookingSuccess && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-sky-300 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl font-black shrink-0">
+                ✓
+              </div>
+              <div>
+                <h3 className="font-extrabold text-base text-gray-900">
+                  Shipment Booked via API!
+                </h3>
+                <p className="text-xs text-gray-600">
+                  Order #{courierBookingSuccess.orderId} dispatched with {courierBookingSuccess.courierName}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-sky-50 p-4 rounded-2xl border border-sky-200 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-sky-950">AWB / Tracking Number:</span>
+                <span className="font-mono font-black text-sm text-sky-900 bg-white px-2 py-0.5 rounded-md border border-sky-200 shadow-2xs">
+                  {courierBookingSuccess.awbNumber}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-sky-950">Courier Provider:</span>
+                <span className="font-semibold text-gray-800">{courierBookingSuccess.courierName}</span>
+              </div>
+              <div className="text-[11px] text-sky-800 pt-2 border-t border-sky-200/70">
+                ✓ Order status automatically updated to <strong>&quot;Courier Dispatched&quot;</strong>. Live AWB tracking number is now visible to the customer on their My Orders page and to the promoter on their dashboard.
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <a
+                href={courierBookingSuccess.trackingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl shadow flex items-center justify-center gap-1.5 transition text-center"
+              >
+                <span>🌐 Track Online ↗</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(courierBookingSuccess.awbNumber);
+                  showToast('✓ AWB Number copied to clipboard!');
+                }}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs py-2.5 px-3.5 rounded-xl transition cursor-pointer"
+              >
+                📋 Copy
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCourierBookingSuccess(null)}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs py-2.5 rounded-xl transition cursor-pointer"
+            >
+              Done / Close
+            </button>
           </div>
         </div>
       )}

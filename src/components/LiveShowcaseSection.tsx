@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   type LiveBoxTheme,
@@ -77,7 +77,7 @@ function LiveCarouselCard({
     ) : undefined;
 
   return (
-    <div className="w-44 sm:w-52 shrink-0 snap-start flex flex-col">
+    <div className="w-full h-full flex flex-col">
       <div className="theme-card rounded-2xl border overflow-hidden shadow-xs hover:shadow-md transition flex-1 flex flex-col justify-between group">
         <div>
           <MultiSlideCardMedia
@@ -137,7 +137,7 @@ function LiveCarouselCard({
               )}
             </div>
 
-            <h3 className="font-bold text-xs text-[var(--text-primary)] leading-snug line-clamp-2 min-h-[2.1rem]">
+            <h3 className="font-bold text-xs text-[var(--text-primary)] leading-snug line-clamp-2 min-h-[2.4rem]">
               {item.title}
             </h3>
 
@@ -180,6 +180,171 @@ function LiveCarouselCard({
   );
 }
 
+function LiveSingleFeaturedCard({
+  item,
+  headerLabel,
+  sectionBadge,
+  isProfile,
+  isPlayingVideo,
+  onToggleVideo,
+}: {
+  item: LiveSaleItem;
+  headerLabel: string;
+  sectionBadge?: string;
+  isProfile: boolean;
+  isPlayingVideo: boolean;
+  onToggleVideo: () => void;
+}) {
+  const [slideIndex, setSlideIndex] = useState(0);
+  const fallbackImg = getCategoryAutoImage(item.category || 'Coats');
+  const slides =
+    item.images && item.images.length > 0 ? item.images.filter(Boolean) : [fallbackImg];
+  const hasVideos = (item.videos || []).length > 0;
+  const firstVideo = item.videos?.[0] || '';
+  const ytEmbed = hasVideos ? getYoutubeEmbedUrl(firstVideo) : null;
+  const destLink =
+    item.isCatalogProduct && item.linkedProductId
+      ? `/product/${item.linkedProductId}`
+      : `/product/live_${item.id}`;
+
+  const videoNode =
+    isPlayingVideo && hasVideos ? (
+      ytEmbed ? (
+        <iframe
+          src={`${ytEmbed}?autoplay=1`}
+          title={item.title}
+          allow="autoplay; encrypted-media"
+          allowFullScreen
+          className="w-full h-full border-0"
+        />
+      ) : (
+        <video
+          src={firstVideo}
+          controls
+          autoPlay
+          playsInline
+          className="w-full h-full object-cover object-center bg-black"
+        />
+      )
+    ) : undefined;
+
+  return (
+    <div className="w-full max-w-sm sm:max-w-2xl lg:max-w-3xl mx-auto">
+      <div
+        className={`theme-card rounded-2xl border overflow-hidden shadow-md flex flex-col sm:flex-row items-stretch ${
+          isProfile ? 'border-rose-200' : 'border-white/20'
+        }`}
+      >
+        {/* Media Frame (Clean Aspect Ratio on Mobile & Tablet/Desktop) */}
+        <div className="w-full sm:w-[48%] shrink-0 relative bg-black/40 flex flex-col justify-between">
+          <MultiSlideCardMedia
+            images={slides}
+            alt={item.title}
+            linkTo={destLink}
+            fallbackImage={fallbackImg}
+            aspectClass="aspect-[4/5] sm:aspect-square md:aspect-[4/5] h-full"
+            autoScrollMs={4500}
+            activeIndex={slideIndex}
+            onIndexChange={setSlideIndex}
+            paused={isPlayingVideo}
+            videoNode={videoNode}
+          >
+            {item.discountPercent > 0 && (
+              <div className="absolute top-3 left-3 flex flex-col gap-1 items-start pointer-events-none z-10">
+                <span className="bg-rose-600 text-white text-xs font-black px-2.5 py-1 rounded-lg shadow-sm tabular-nums">
+                  {item.discountPercent}% OFF
+                </span>
+              </div>
+            )}
+
+            {hasVideos && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleVideo();
+                }}
+                className="absolute bottom-3 right-3 bg-slate-900/90 hover:bg-black text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-md flex items-center gap-1 z-10 cursor-pointer"
+              >
+                <span>{isPlayingVideo ? '✕ Photo' : '▶ Video'}</span>
+              </button>
+            )}
+
+            {slides.length > 1 && !isPlayingVideo && (
+              <span className="absolute bottom-3 left-3 bg-black/75 backdrop-blur-xs text-white text-xs font-bold px-2 py-0.5 rounded-md border border-white/15 tabular-nums pointer-events-none z-10">
+                {slideIndex + 1}/{slides.length}
+              </span>
+            )}
+          </MultiSlideCardMedia>
+
+          <CardPaginationDots
+            total={slides.length}
+            activeIndex={slideIndex}
+            onSelect={setSlideIndex}
+            variant={isProfile ? 'default' : 'onDark'}
+          />
+        </div>
+
+        {/* Info & Details Column */}
+        <div className="w-full sm:w-[52%] p-4 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-rose-500 uppercase tracking-wider">
+              <span>{headerLabel || 'LIVE DEAL'}</span>
+              {(sectionBadge || item.modelName) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="theme-accent-text truncate">
+                    {sectionBadge || item.modelName}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <Link to={destLink}>
+              <h3 className="font-display font-extrabold text-base sm:text-xl text-[var(--text-primary)] leading-snug hover:underline">
+                {item.title}
+              </h3>
+            </Link>
+
+            <div className="flex items-baseline gap-2 pt-1 flex-wrap tabular-nums">
+              <span className="font-display text-xl sm:text-2xl font-black text-[var(--text-primary)]">
+                ₹{item.offerPrice}
+              </span>
+              {item.originalPrice > item.offerPrice && (
+                <span className="text-sm text-[var(--text-muted)] line-through">
+                  ₹{item.originalPrice}
+                </span>
+              )}
+              {item.offerAmount > 0 && (
+                <span className="text-xs font-extrabold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
+                  Save ₹{item.offerAmount}
+                </span>
+              )}
+            </div>
+
+            {item.description && (
+              <p className="text-xs text-[var(--text-secondary)] line-clamp-3 pt-0.5 leading-relaxed">
+                {item.description}
+              </p>
+            )}
+          </div>
+
+          <div className="pt-2">
+            <Link
+              to={destLink}
+              className="theme-cta-btn h-11 w-full text-xs sm:text-sm font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-sm"
+            >
+              <span>Order Live Deal</span>
+              <span>→</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LiveShowcaseSection({
   config,
   items,
@@ -188,12 +353,20 @@ export default function LiveShowcaseSection({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [selectedBoxId, setSelectedBoxId] = useState<string>('ALL');
+  const carouselRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!config.active) return;
     const interval = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [config.active]);
+
+  const scrollCarousel = (direction: -1 | 1) => {
+    if (carouselRef.current) {
+      const scrollAmount = carouselRef.current.clientWidth * 0.75;
+      carouselRef.current.scrollBy({ left: direction * scrollAmount, behavior: 'smooth' });
+    }
+  };
 
   const sessionIsActive = isLiveConfigCurrentlyActive(config, nowMs);
   const visibleItems = items.filter(
@@ -363,9 +536,9 @@ export default function LiveShowcaseSection({
         </div>
       )}
 
-      {/* Multiple Horizontal Scrollable Live Cards with Pagination Dots Underneath */}
+      {/* Multiple or Single Centered Live Cards */}
       {visibleItems.length > 0 && (
-        <div className="p-4 space-y-2.5">
+        <div className="p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span
@@ -387,41 +560,131 @@ export default function LiveShowcaseSection({
                 </button>
               )}
             </div>
-            <span
-              className={`text-[11px] font-semibold shrink-0 ${
-                isProfile ? 'text-gray-500' : 'text-rose-200'
-              }`}
-            >
-              Swipe side-by-side →
-            </span>
+            {displayedItems.length > 2 && (
+              <span
+                className={`text-[11px] font-semibold shrink-0 ${
+                  isProfile ? 'text-gray-500' : 'text-rose-200'
+                }`}
+              >
+                Swipe side-by-side →
+              </span>
+            )}
           </div>
 
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 snap-x">
-            {displayedItems.map((item, idx) => {
-              const matchedBox = item.boxId
-                ? liveBoxes.find(b => b.id === item.boxId)
-                : undefined;
-              const badge =
-                item.sectionName?.trim() ||
-                matchedBox?.sectionName?.trim() ||
-                matchedBox?.title ||
-                undefined;
-              return (
-                <LiveCarouselCard
-                  key={item.id}
-                  item={item}
-                  index={idx}
-                  headerLabel={config.headerLabel || 'LIVE'}
-                  sectionBadge={badge}
-                  isProfile={isProfile}
-                  isPlayingVideo={playingVideoId === item.id}
-                  onToggleVideo={() =>
-                    setPlayingVideoId(prev => (prev === item.id ? null : item.id))
-                  }
-                />
-              );
-            })}
-          </div>
+          {/* 1 item: Balanced Featured Showcase Card */}
+          {displayedItems.length === 1 && (
+            <div className="py-1">
+              {(() => {
+                const item = displayedItems[0];
+                const matchedBox = item.boxId
+                  ? liveBoxes.find(b => b.id === item.boxId)
+                  : undefined;
+                const badge =
+                  item.sectionName?.trim() ||
+                  matchedBox?.sectionName?.trim() ||
+                  matchedBox?.title ||
+                  undefined;
+                return (
+                  <LiveSingleFeaturedCard
+                    item={item}
+                    headerLabel={config.headerLabel || 'LIVE'}
+                    sectionBadge={badge}
+                    isProfile={isProfile}
+                    isPlayingVideo={playingVideoId === item.id}
+                    onToggleVideo={() =>
+                      setPlayingVideoId(prev => (prev === item.id ? null : item.id))
+                    }
+                  />
+                );
+              })()}
+            </div>
+          )}
+
+          {/* 2 items: Balanced 2-Card Centered Grid */}
+          {displayedItems.length === 2 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3.5 sm:gap-5 py-1">
+              {displayedItems.map((item, idx) => {
+                const matchedBox = item.boxId
+                  ? liveBoxes.find(b => b.id === item.boxId)
+                  : undefined;
+                const badge =
+                  item.sectionName?.trim() ||
+                  matchedBox?.sectionName?.trim() ||
+                  matchedBox?.title ||
+                  undefined;
+                return (
+                  <div key={item.id} className="w-full flex flex-col">
+                    <LiveCarouselCard
+                      item={item}
+                      index={idx}
+                      headerLabel={config.headerLabel || 'LIVE'}
+                      sectionBadge={badge}
+                      isProfile={isProfile}
+                      isPlayingVideo={playingVideoId === item.id}
+                      onToggleVideo={() =>
+                        setPlayingVideoId(prev => (prev === item.id ? null : item.id))
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 3+ items: Responsive Carousel with Desktop Scroll Controls */}
+          {displayedItems.length >= 3 && (
+            <div className="relative group/carousel">
+              <button
+                type="button"
+                aria-label="Scroll left"
+                onClick={() => scrollCarousel(-1)}
+                className="hidden md:flex absolute -left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/80 hover:bg-slate-950 text-white shadow-lg items-center justify-center text-sm font-bold opacity-0 group-hover/carousel:opacity-100 transition z-20 cursor-pointer"
+              >
+                ‹
+              </button>
+              <div
+                ref={carouselRef}
+                className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar pb-1 snap-x scroll-smooth"
+              >
+                {displayedItems.map((item, idx) => {
+                  const matchedBox = item.boxId
+                    ? liveBoxes.find(b => b.id === item.boxId)
+                    : undefined;
+                  const badge =
+                    item.sectionName?.trim() ||
+                    matchedBox?.sectionName?.trim() ||
+                    matchedBox?.title ||
+                    undefined;
+                  return (
+                    <div
+                      key={item.id}
+                      className="w-48 sm:w-56 md:w-60 shrink-0 snap-start flex flex-col"
+                    >
+                      <LiveCarouselCard
+                        item={item}
+                        index={idx}
+                        headerLabel={config.headerLabel || 'LIVE'}
+                        sectionBadge={badge}
+                        isProfile={isProfile}
+                        isPlayingVideo={playingVideoId === item.id}
+                        onToggleVideo={() =>
+                          setPlayingVideoId(prev => (prev === item.id ? null : item.id))
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                aria-label="Scroll right"
+                onClick={() => scrollCarousel(1)}
+                className="hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/80 hover:bg-slate-950 text-white shadow-lg items-center justify-center text-sm font-bold opacity-0 group-hover/carousel:opacity-100 transition z-20 cursor-pointer"
+              >
+                ›
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

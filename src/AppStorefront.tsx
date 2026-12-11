@@ -851,7 +851,7 @@ export default function AppStorefront() {
                 >
                   <Link
                     to={`/product/${activeBanner.id}`}
-                    className="relative block w-full aspect-[16/7] sm:aspect-[21/8] lg:aspect-[24/8] max-h-[380px] overflow-hidden bg-transparent"
+                    className="relative block w-full aspect-[16/8] sm:aspect-[21/8] lg:aspect-[24/8] min-h-[160px] max-h-[380px] overflow-hidden bg-transparent"
                   >
                     <img
                       src={activeBannerSlide.image}
@@ -902,7 +902,7 @@ export default function AppStorefront() {
               </div>
             )}
 
-            {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid) */}
+            {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid with Adaptive Sizing) */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
               <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
                 <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
@@ -921,7 +921,19 @@ export default function AppStorefront() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+                <div
+                  className={
+                    dealProducts.length === 1
+                      ? 'flex justify-center'
+                      : dealProducts.length === 2
+                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 w-full'
+                      : dealProducts.length === 3
+                      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 w-full'
+                      : dealProducts.length === 4
+                      ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 max-w-5xl mx-auto gap-3 sm:gap-4 w-full'
+                      : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 w-full'
+                  }
+                >
                   {dealProducts.map(deal => {
                     const dTotals = calculateProductTotals(deal);
                     const dPercent =
@@ -933,52 +945,58 @@ export default function AppStorefront() {
                     const dealRibbon =
                       deal.tag?.trim() || (dPercent > 0 ? `${dPercent}% OFF` : '');
                     return (
-                      <Link
+                      <div
                         key={deal.id}
-                        to={`/product/${deal.id}`}
-                        className="theme-card rounded-xl border overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-0.5 transition group flex flex-col h-full"
+                        className={
+                          dealProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-full h-full'
+                        }
                       >
-                        <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
-                          <img
-                            src={deal.imageUrl}
-                            alt={deal.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
-                          />
-                          {dealRibbon && (
-                            <span className="absolute top-2 left-2 theme-deals-badge text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs uppercase tracking-wide truncate max-w-[85%] pointer-events-none">
-                              {dealRibbon}
-                            </span>
-                          )}
-                        </div>
-                        <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
-                          <p className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2">
-                            {deal.name}
-                          </p>
-                          <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                            <span className="font-display text-sm sm:text-base font-extrabold">
-                              ₹{dTotals.finalTotal}
-                            </span>
-                            {dTotals.originalTotal > dTotals.finalTotal && (
-                              <span className="text-[11px] opacity-50 line-through">
-                                ₹{dTotals.originalTotal}
-                              </span>
-                            )}
-                            {dPercent > 0 && (
-                              <span className="text-[10.5px] font-bold text-emerald-500">
-                                {dPercent}% off
+                        <Link
+                          to={`/product/${deal.id}`}
+                          className="theme-card rounded-xl border overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-0.5 transition group flex flex-col h-full"
+                        >
+                          <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
+                            <img
+                              src={deal.imageUrl}
+                              alt={deal.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
+                            />
+                            {dealRibbon && (
+                              <span className="absolute top-2 left-2 theme-deals-badge text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs uppercase tracking-wide truncate max-w-[85%] pointer-events-none">
+                                {dealRibbon}
                               </span>
                             )}
                           </div>
-                        </div>
-                      </Link>
+                          <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
+                            <p className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 min-h-[2.2rem]">
+                              {deal.name}
+                            </p>
+                            <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                              <span className="font-display text-sm sm:text-base font-extrabold">
+                                ₹{dTotals.finalTotal}
+                              </span>
+                              {dTotals.originalTotal > dTotals.finalTotal && (
+                                <span className="text-[11px] opacity-50 line-through">
+                                  ₹{dTotals.originalTotal}
+                                </span>
+                              )}
+                              {dPercent > 0 && (
+                                <span className="text-[10.5px] font-bold text-emerald-500">
+                                  {dPercent}% off
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                      </div>
                     );
                   })}
                 </div>
               </section>
             )}
 
-            {/* 3. Section 3 Showcase Row (Balanced Equal-Height Showcase Grid) */}
+            {/* 3. Section 3 Showcase Row (Balanced Equal-Height Showcase Grid with Adaptive Sizing) */}
             {paymentSettings.enableSpotlight !== false && spotlightProducts.length > 0 && (
               <section className="space-y-3.5">
                 <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
@@ -995,7 +1013,15 @@ export default function AppStorefront() {
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5">
+                <div
+                  className={
+                    spotlightProducts.length === 1
+                      ? 'flex justify-center'
+                      : spotlightProducts.length === 2
+                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-5 w-full'
+                      : 'grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5 w-full'
+                  }
+                >
                   {spotlightProducts.slice(0, 6).map(item => {
                     const sTotals = calculateProductTotals(item);
                     const sPercent =
@@ -1007,45 +1033,51 @@ export default function AppStorefront() {
                     const caption =
                       item.tag?.trim() || (sPercent > 0 ? `Up to ${sPercent}% Off` : '');
                     return (
-                      <Link
+                      <div
                         key={item.id}
-                        to={`/product/${item.id}`}
-                        className="theme-card rounded-2xl border overflow-hidden shadow-2xs hover:shadow-md transition group flex flex-col h-full"
+                        className={
+                          spotlightProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-full h-full'
+                        }
                       >
-                        <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
-                          />
-                          {caption && (
-                            <span className="absolute top-2.5 left-2.5 theme-cta-btn text-[10px] font-extrabold px-2.5 py-0.5 rounded-md shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none">
-                              {caption}
-                            </span>
-                          )}
-                        </div>
-                        <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-1.5">
-                          <p className="text-xs sm:text-sm font-bold leading-snug line-clamp-2">
-                            {item.name}
-                          </p>
-                          <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
-                            <span className="font-display text-sm sm:text-base font-extrabold">
-                              ₹{sTotals.finalTotal}
-                            </span>
-                            {sTotals.originalTotal > sTotals.finalTotal && (
-                              <span className="text-[11px] opacity-50 line-through">
-                                ₹{sTotals.originalTotal}
-                              </span>
-                            )}
-                            {sPercent > 0 && (
-                              <span className="text-[10.5px] font-bold text-emerald-500">
-                                {sPercent}% off
+                        <Link
+                          to={`/product/${item.id}`}
+                          className="theme-card rounded-2xl border overflow-hidden shadow-2xs hover:shadow-md transition group flex flex-col h-full"
+                        >
+                          <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
+                            />
+                            {caption && (
+                              <span className="absolute top-2.5 left-2.5 theme-cta-btn text-[10px] font-extrabold px-2.5 py-0.5 rounded-md shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none">
+                                {caption}
                               </span>
                             )}
                           </div>
-                        </div>
-                      </Link>
+                          <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-1.5">
+                            <p className="text-xs sm:text-sm font-bold leading-snug line-clamp-2 min-h-[2.3rem]">
+                              {item.name}
+                            </p>
+                            <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
+                              <span className="font-display text-sm sm:text-base font-extrabold">
+                                ₹{sTotals.finalTotal}
+                              </span>
+                              {sTotals.originalTotal > sTotals.finalTotal && (
+                                <span className="text-[11px] opacity-50 line-through">
+                                  ₹{sTotals.originalTotal}
+                                </span>
+                              )}
+                              {sPercent > 0 && (
+                                <span className="text-[10.5px] font-bold text-emerald-500">
+                                  {sPercent}% off
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                      </div>
                     );
                   })}
                 </div>
@@ -1255,18 +1287,35 @@ function StoreProductGrid({
   defaultDeliveryDays,
   t,
 }: StoreProductGridProps) {
+  const containerClass =
+    products.length === 1
+      ? 'flex justify-center'
+      : products.length === 2
+      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 lg:gap-5 w-full'
+      : products.length === 3
+      ? 'grid grid-cols-2 md:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 lg:gap-5 w-full'
+      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5 w-full';
+
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
+    <div className={containerClass}>
       {products.map((product, idx) => (
-        <StoreProductCard
+        <div
           key={product.id}
-          product={product}
-          index={idx}
-          isSavedInWishlist={Boolean(wishlist[product.id])}
-          onToggleWishlist={onToggleWishlist}
-          defaultDeliveryDays={defaultDeliveryDays}
-          t={t}
-        />
+          className={
+            products.length === 1
+              ? 'w-full max-w-xs sm:max-w-sm'
+              : 'w-full h-full flex flex-col'
+          }
+        >
+          <StoreProductCard
+            product={product}
+            index={idx}
+            isSavedInWishlist={Boolean(wishlist[product.id])}
+            onToggleWishlist={onToggleWishlist}
+            defaultDeliveryDays={defaultDeliveryDays}
+            t={t}
+          />
+        </div>
       ))}
     </div>
   );

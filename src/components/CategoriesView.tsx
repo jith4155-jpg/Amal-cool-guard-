@@ -695,10 +695,28 @@ function ProductResultGrid({
     );
   }
 
+  const gridClass =
+    products.length === 1
+      ? 'flex justify-center'
+      : products.length === 2
+      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2.5 sm:gap-4 w-full'
+      : products.length === 3
+      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2.5 sm:gap-4 w-full'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 w-full';
+
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+    <div className={gridClass}>
       {products.map((product, idx) => (
-        <CategoryResultCard key={product.id} product={product} index={idx} />
+        <div
+          key={product.id}
+          className={
+            products.length === 1
+              ? 'w-full max-w-xs sm:max-w-sm'
+              : 'w-full h-full flex flex-col'
+          }
+        >
+          <CategoryResultCard product={product} index={idx} />
+        </div>
       ))}
     </div>
   );
