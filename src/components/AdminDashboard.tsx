@@ -232,8 +232,10 @@ export default function AdminDashboard() {
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
   const [savingSectionTitles, setSavingSectionTitles] = useState(false);
   const [sectionTitlesDirty, setSectionTitlesDirty] = useState(false);
-  const [adminSectionFilter, setAdminSectionFilter] = useState<string>('all');
+  const adminSectionFilterState = useState<string>('all');
+  const [adminSectionFilter, setAdminSectionFilter] = adminSectionFilterState;
   const newProductFormRef = useRef<HTMLDivElement | null>(null);
+  const liveControlCenterRef = useRef<HTMLDivElement | null>(null);
 
   const getSectionTitleField = (
     placement?: ProductPlacement
@@ -1220,9 +1222,18 @@ export default function AdminDashboard() {
     const updated: Product = { ...prod, isLive: nextIsLive };
     const nextList = updateCatalogProduct(updated);
     setProducts(nextList);
+
+    if (nextIsLive) {
+      setActiveTab('live');
+      // If Live is not currently active, optionally turn it on or keep it ready
+      setTimeout(() => {
+        liveControlCenterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+
     showToast(
       nextIsLive
-        ? `🔴 "${prod.name}" is now LIVE on Storefront!`
+        ? `🔴 "${prod.name}" is now LIVE! Configured in Live Control Center.`
         : `✓ "${prod.name}" removed from Live section.`
     );
     try {
@@ -5202,6 +5213,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           setLiveItems={setLiveItems}
           showToast={showToast}
           requestConfirm={setConfirmDialog}
+          liveControlCenterRef={liveControlCenterRef}
         />
       )}
 
@@ -5835,30 +5847,30 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* IN-APP SHIPPING LABEL PRINT MODAL (Works inside iframes without window.open) */}
       {printLabelOrder && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-[260] p-4">
-          <div className="bg-white rounded-3xl p-6 shadow-2xl max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="print-label-modal fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-[260] p-4">
+          <div className="print-label-card bg-white rounded-3xl p-6 shadow-2xl max-w-md w-full space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b pb-3 print:hidden">
               <h3 className="font-extrabold text-base text-gray-900">🖨️ Courier Shipping Label</h3>
               <button
                 type="button"
                 onClick={() => setPrintLabelOrder(null)}
-                className="text-gray-400 hover:text-gray-700 font-bold text-xl"
+                className="text-gray-400 hover:text-gray-700 font-bold text-xl cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="print-label-sheet border-2 border-slate-900 p-5 rounded-2xl space-y-4 text-xs text-gray-900 bg-white">
+            <div className="print-label-sheet border-2 border-slate-900 p-5 rounded-2xl space-y-3.5 text-xs text-gray-900 bg-white">
               <div className="text-center border-b-2 border-dashed border-gray-300 pb-3">
-                <h2 className="text-lg font-black uppercase tracking-wide">AMAL COOLGUARD VESTS</h2>
+                <h2 className="text-lg font-black uppercase tracking-wide text-gray-900">AMAL COOLGUARD VESTS</h2>
                 <p className="text-[11px] font-bold text-gray-600">
                   COURIER SHIPPING LABEL • ORDER #{printLabelOrder.orderId || printLabelOrder.id}
                 </p>
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center justify-between bg-gray-100 px-2 py-1 rounded">
-                  <p className="text-[10px] font-black uppercase text-gray-700">
+                <div className="print-label-strip flex items-center justify-between bg-gray-100 px-2.5 py-1 rounded">
+                  <p className="text-[10px] font-black uppercase tracking-wide text-gray-700">
                     📍 FROM / PICKUP ADDRESS (SENDER)
                   </p>
                   {!paymentSettings.pickupAddress && (
@@ -5868,7 +5880,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         setPrintLabelOrder(null);
                         setShowPickupQuickModal(true);
                       }}
-                      className="text-[10px] font-extrabold text-blue-700 underline print:hidden"
+                      className="text-[10px] font-extrabold text-blue-700 underline print:hidden cursor-pointer"
                     >
                       + Add Pickup Address
                     </button>
@@ -5890,7 +5902,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               <div className="space-y-1">
-                <p className="text-[10px] font-black uppercase bg-gray-100 px-2 py-1 rounded text-gray-700">
+                <p className="print-label-strip text-[10px] font-black uppercase tracking-wide bg-gray-100 px-2.5 py-1 rounded text-gray-700">
                   📦 SHIP TO / CUSTOMER DELIVERY ADDRESS
                 </p>
                 <p><span className="font-bold">CUSTOMER NAME:</span> {printLabelOrder.customerName || 'N/A'}</p>
@@ -5900,8 +5912,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               <div className="space-y-1">
-                <p className="text-[10px] font-black uppercase bg-gray-100 px-2 py-1 rounded text-gray-700">
-                  🛒 ORDER & BILL BREAKDOWN
+                <p className="print-label-strip text-[10px] font-black uppercase tracking-wide bg-gray-100 px-2.5 py-1 rounded text-gray-700">
+                  🛒 ORDER &amp; BILL BREAKDOWN
                 </p>
                 <p><span className="font-bold">ITEM:</span> {printLabelOrder.productName || 'Amal Coolguard Vest'}</p>
                 {Number(printLabelOrder.gstPercent || 0) > 0 && (
@@ -5916,23 +5928,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 <p>
                   <span className="font-bold">TOTAL AMOUNT:</span> ₹{printLabelOrder.price || 2499}
                 </p>
-                {printLabelOrder.estimatedDeliveryDays && (
+                {(printLabelOrder.estimatedDeliveryDays || paymentSettings.defaultDeliveryDays) && (
                   <p>
                     <span className="font-bold">ESTIMATED DELIVERY:</span>{' '}
-                    {formatDeliveryTimeLabel(printLabelOrder.estimatedDeliveryDays)}
+                    {formatDeliveryTimeLabel(printLabelOrder.estimatedDeliveryDays || paymentSettings.defaultDeliveryDays)}
                   </p>
                 )}
-                {printLabelOrder.trackingId && (
-                  <p>
-                    <span className="font-bold">TRACKING ID:</span> {printLabelOrder.trackingId}{' '}
-                    {printLabelOrder.courierName ? `(${printLabelOrder.courierName})` : ''}
-                  </p>
-                )}
-                <p><span className="font-bold">PAYMENT MODE:</span> {printLabelOrder.paymentMethod || 'UPI'}</p>
-                <p><span className="font-bold">STATUS:</span> {(printLabelOrder.status || 'pending').toUpperCase()}</p>
               </div>
 
-              <div className="text-center text-[10px] text-gray-500 border-t pt-2">
+              <div className="text-center text-[10px] text-gray-500 border-t border-gray-200 pt-2.5">
                 Amal Coolguard • Customer Care: {paymentSettings.whatsappNumber || '6238113451'}
               </div>
             </div>
@@ -5941,14 +5945,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3 rounded-xl text-xs shadow"
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3 rounded-xl text-xs shadow cursor-pointer"
               >
                 🖨️ Print / Save as PDF
               </button>
               <button
                 type="button"
                 onClick={() => handleCopyAddressForWhatsApp(printLabelOrder)}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-xs shadow"
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-xs shadow cursor-pointer"
               >
                 📋 Copy Address
               </button>

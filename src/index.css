@@ -482,5 +482,61 @@
 :root:not([data-theme='light']) .print-label-sheet * {
   background-color: #ffffff;
   color: #111827;
-  border-color: #1e293b;
+  border-color: #cbd5e1;
+}
+
+:root:not([data-theme='light']) .print-label-sheet {
+  border-color: #0f172a;
+}
+
+:root:not([data-theme='light']) .print-label-sheet .print-label-strip,
+:root:not([data-theme='light']) .print-label-sheet .print-label-strip * {
+  background-color: #f3f4f6;
+  color: #374151;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-label-modal,
+  .print-label-card,
+  .print-label-sheet,
+  .print-label-sheet * {
+    visibility: visible !important;
+  }
+
+  .print-label-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+  }
+
+  .print-label-card {
+    box-shadow: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .print-label-sheet {
+    width: 100% !important;
+    max-width: 420px !important;
+    margin: 12px auto !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
 }

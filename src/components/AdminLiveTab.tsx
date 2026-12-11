@@ -45,6 +45,7 @@ interface AdminLiveTabProps {
     danger?: boolean;
     onConfirm: () => void | Promise<void>;
   }) => void;
+  liveControlCenterRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 const SAMPLE_LIVE_MODELS: Array<{
@@ -77,6 +78,7 @@ export default function AdminLiveTab({
   setLiveItems,
   showToast,
   requestConfirm,
+  liveControlCenterRef,
 }: AdminLiveTabProps) {
   const [savingConfig, setSavingConfig] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
@@ -731,11 +733,14 @@ export default function AdminLiveTab({
   };
 
   const timeStatus = formatRemainingLiveTime(liveConfig, nowMs);
+  const formattedEndsAtTime = liveConfig.endsAt
+    ? new Date(liveConfig.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', dateString: 'short' } as any)
+    : '';
 
   return (
     <div className="space-y-6">
       {/* 1. LIVE HEADER, TIMER & MASTER OFFER CONTROLS */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-rose-200 space-y-5">
+      <div ref={liveControlCenterRef} className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-rose-200 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -827,17 +832,18 @@ export default function AdminLiveTab({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <p className="font-extrabold text-rose-950">⏱️ Live Timer &amp; Start-to-End Auto-Stop</p>
               <span className="text-[10px] font-bold bg-white text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full">
-                Auto-Turns OFF when time ends
+                {liveConfig.endsAt ? `Ends at ${new Date(liveConfig.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Auto-Turns OFF when time ends'}
               </span>
             </div>
 
-            {/* Quick Duration Presets */}
+            {/* Quick Duration Presets (1h to 48h) */}
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
                 { label: '30m', h: 0, m: 30 },
                 { label: '1h', h: 1, m: 0 },
                 { label: '2h', h: 2, m: 0 },
                 { label: '4h', h: 4, m: 0 },
+                { label: '6h', h: 6, m: 0 },
                 { label: '12h', h: 12, m: 0 },
                 { label: '24h', h: 24, m: 0 },
                 { label: '48h', h: 48, m: 0 },
@@ -846,7 +852,7 @@ export default function AdminLiveTab({
                   key={preset.label}
                   type="button"
                   onClick={() => applyQuickDurationPreset(preset.h, preset.m)}
-                  className={`px-2.5 py-1 rounded-lg font-extrabold border text-[11px] transition ${
+                  className={`px-2.5 py-1 rounded-lg font-extrabold border text-[11px] transition cursor-pointer ${
                     liveConfig.durationHours === preset.h && liveConfig.durationMinutes === preset.m
                       ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
                       : 'bg-white text-gray-800 border-rose-200 hover:bg-rose-100'
