@@ -176,6 +176,9 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     sectionTitleSpotlight: String(settings.sectionTitleSpotlight || '').trim().slice(0, 80),
     sectionTitleGrid: String(settings.sectionTitleGrid || '').trim().slice(0, 80),
     sectionTitlesCustomized: Boolean(settings.sectionTitlesCustomized),
+    drop1Color: String(settings.drop1Color || '').trim().slice(0, 30),
+    drop2Color: String(settings.drop2Color || '').trim().slice(0, 30),
+    drop3Color: String(settings.drop3Color || '').trim().slice(0, 30),
     categoryCommissions: sanitizeCommissionMap(settings.categoryCommissions, 150),
     productCommissions: sanitizeCommissionMap(settings.productCommissions, 200),
     defaultTheme: normalizeAppTheme(settings.defaultTheme || 'light'),
@@ -809,9 +812,11 @@ export default function AdminDashboard() {
     try {
       const snap = await getDoc(doc(db, 'settings', 'payment'));
       if (snap.exists()) {
+        const remote = snap.data() as Partial<StorePaymentSettings>;
+        const local = getPaymentSettings();
         const merged = savePaymentSettingsSync({
-          ...getPaymentSettings(),
-          ...(snap.data() as Partial<StorePaymentSettings>),
+          ...remote,
+          ...local,
         });
         setPaymentSettings(merged);
       }
@@ -5949,6 +5954,55 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     />
                   </div>
                 ))}
+              </div>
+
+              {/* Custom Section Background Colors for Drop 1, Drop 2, Drop 3 */}
+              <div className="mt-3.5 pt-3.5 border-t border-indigo-100 space-y-2">
+                <p className="font-extrabold text-xs text-indigo-950 flex items-center gap-1.5">
+                  <span>🎨</span> Custom Section Background Colors (Drop 1, Drop 2, Drop 3):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  {[
+                    { key: 'drop1Color' as const, label: 'Drop 1 (Top Banner)' },
+                    { key: 'drop2Color' as const, label: 'Drop 2 (Showcase Strip)' },
+                    { key: 'drop3Color' as const, label: 'Drop 3 (Featured Row)' },
+                  ].map(drop => (
+                    <div key={drop.key} className="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
+                      <label className="block text-[11px] font-bold text-gray-700">{drop.label}</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={paymentSettings[drop.key] || '#ffffff'}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSectionTitlesDirty(true);
+                            setPaymentSettings(prev => ({
+                              ...prev,
+                              [drop.key]: val,
+                              sectionTitlesCustomized: true,
+                            }));
+                          }}
+                          className="w-9 h-8 rounded-lg border border-gray-300 cursor-pointer p-0.5 bg-white shrink-0"
+                        />
+                        <input
+                          type="text"
+                          placeholder="#ffffff or transparent"
+                          value={paymentSettings[drop.key] || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSectionTitlesDirty(true);
+                            setPaymentSettings(prev => ({
+                              ...prev,
+                              [drop.key]: val,
+                              sectionTitlesCustomized: true,
+                            }));
+                          }}
+                          className="w-full p-2 text-xs border border-gray-300 rounded-lg bg-gray-50 font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 

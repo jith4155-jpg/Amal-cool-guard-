@@ -91,6 +91,9 @@ export interface StorePaymentSettings {
   sectionTitleSpotlight?: string;
   sectionTitleGrid?: string;
   sectionTitlesCustomized?: boolean;
+  drop1Color?: string;
+  drop2Color?: string;
+  drop3Color?: string;
   categoryCommissions?: Record<string, CommissionRule>;
   productCommissions?: Record<string, CommissionRule>;
   defaultTheme?: 'dark' | 'light' | 'midnight' | 'forest' | 'warm';
@@ -288,6 +291,9 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   sectionTitleSpotlight: '',
   sectionTitleGrid: '',
   sectionTitlesCustomized: false,
+  drop1Color: '',
+  drop2Color: '',
+  drop3Color: '',
   categoryCommissions: {},
   productCommissions: {},
   defaultTheme: 'light',
@@ -1939,6 +1945,9 @@ export function getPaymentSettings(): StorePaymentSettings {
     courierApiMode: saved?.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(saved?.courierWebhookSecret || '').trim().slice(0, 200),
     storeBaseUrl: sanitizeStoreBaseUrl(saved?.storeBaseUrl),
+    drop1Color: String(saved?.drop1Color || '').trim().slice(0, 30),
+    drop2Color: String(saved?.drop2Color || '').trim().slice(0, 30),
+    drop3Color: String(saved?.drop3Color || '').trim().slice(0, 30),
   };
 }
 

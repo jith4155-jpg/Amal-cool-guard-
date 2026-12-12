@@ -484,6 +484,11 @@ export default function AppStorefront() {
     bannerSlides.length > 0 ? ((bannerIndex % bannerSlides.length) + bannerSlides.length) % bannerSlides.length : 0;
   const activeBannerSlide = bannerSlides.length > 0 ? bannerSlides[safeBannerIndex] : null;
   const activeBanner = activeBannerSlide ? activeBannerSlide.product : null;
+  const bannerTotals = activeBanner ? calculateProductTotals(activeBanner) : null;
+  const bannerDiscount =
+    bannerTotals && bannerTotals.originalTotal > bannerTotals.finalTotal
+      ? Math.round(((bannerTotals.originalTotal - bannerTotals.finalTotal) / bannerTotals.originalTotal) * 100)
+      : 0;
 
   const dealProducts = useMemo(
     () => visibleProducts.filter(p => isProductDropEnabled(p, 'drop2')).slice(0, 8),
@@ -924,7 +929,7 @@ export default function AppStorefront() {
           <>
             {/* 1. Full-Bleed Hero Showcase Slider + Synced Pagination Dots */}
             {paymentSettings.enableHeroBanner !== false && activeBanner && activeBannerSlide && (
-              <div className="space-y-2">
+              <div className="space-y-2 p-3 sm:p-4 rounded-2xl transition" style={{ backgroundColor: paymentSettings.drop1Color || undefined }}>
                 {bannerSectionHeading && (
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
@@ -964,13 +969,20 @@ export default function AppStorefront() {
                       className="w-full h-full object-cover object-center group-hover:scale-[1.01] transition duration-300"
                     />
 
-                    {(activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()) && (
+                    {(bannerDiscount > 0 || activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()) && (
                       <>
                         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
-                        <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 pointer-events-none">
-                          <span className="inline-flex items-center theme-cta-btn text-[10.5px] sm:text-xs font-extrabold px-3 py-1 rounded-lg shadow-md uppercase tracking-wider">
-                            {activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()}
-                          </span>
+                        <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 pointer-events-none flex items-center gap-2 flex-wrap">
+                          {bannerDiscount > 0 && (
+                            <span className="inline-flex items-center bg-red-600 text-white text-[10.5px] sm:text-xs font-extrabold px-3 py-1 rounded-lg shadow-md uppercase tracking-wider tabular-nums">
+                              🔥 {bannerDiscount}% OFF
+                            </span>
+                          )}
+                          {(activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()) && (
+                            <span className="inline-flex items-center theme-cta-btn text-[10.5px] sm:text-xs font-extrabold px-3 py-1 rounded-lg shadow-md uppercase tracking-wider">
+                              {activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()}
+                            </span>
+                          )}
                         </div>
                       </>
                     )}
@@ -1008,7 +1020,7 @@ export default function AppStorefront() {
 
             {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid with Adaptive Sizing) */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
-              <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+              <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4 transition" style={{ backgroundColor: paymentSettings.drop2Color || undefined }}>
                 {(dealsHeading || showCardActionButtons) && (
                   <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
                     {dealsHeading && (
@@ -1029,19 +1041,7 @@ export default function AppStorefront() {
                   </div>
                 )}
 
-                <div
-                  className={
-                    dealProducts.length === 1
-                      ? 'flex justify-center'
-                      : dealProducts.length === 2
-                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 w-full'
-                      : dealProducts.length === 3
-                      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 w-full'
-                      : dealProducts.length === 4
-                      ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 max-w-5xl mx-auto gap-3 sm:gap-4 w-full'
-                      : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 w-full'
-                  }
-                >
+                <div className="no-scrollbar flex flex-nowrap overflow-x-auto gap-3 sm:gap-4 pb-2 pt-1 w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                   {dealProducts.map(deal => {
                     const dTotals = calculateProductTotals(deal);
                     const dPercent =
@@ -1056,7 +1056,7 @@ export default function AppStorefront() {
                       <div
                         key={deal.id}
                         className={
-                          dealProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-full h-full'
+                          dealProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.66rem)] shrink-0 h-full'
                         }
                       >
                         <Link
@@ -1106,7 +1106,7 @@ export default function AppStorefront() {
 
             {/* 3. Section 3 Showcase Row (Balanced Equal-Height Showcase Grid with Adaptive Sizing) */}
             {paymentSettings.enableSpotlight !== false && spotlightProducts.length > 0 && (
-              <section className="space-y-3.5">
+              <section className="space-y-3.5 p-4 sm:p-5 rounded-2xl transition" style={{ backgroundColor: paymentSettings.drop3Color || undefined }}>
                 {(spotlightHeading || showCardActionButtons) && (
                   <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
                     {spotlightHeading && (
@@ -1125,16 +1125,8 @@ export default function AppStorefront() {
                   </div>
                 )}
 
-                <div
-                  className={
-                    spotlightProducts.length === 1
-                      ? 'flex justify-center'
-                      : spotlightProducts.length === 2
-                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-5 w-full'
-                      : 'grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5 w-full'
-                  }
-                >
-                  {spotlightProducts.slice(0, 6).map(item => {
+                <div className="no-scrollbar flex flex-nowrap overflow-x-auto gap-3 sm:gap-4 pb-2 pt-1 w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                  {spotlightProducts.slice(0, 8).map(item => {
                     const sTotals = calculateProductTotals(item);
                     const sPercent =
                       sTotals.originalBase > sTotals.basePrice
@@ -1148,7 +1140,7 @@ export default function AppStorefront() {
                       <div
                         key={item.id}
                         className={
-                          spotlightProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-full h-full'
+                          spotlightProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.66rem)] shrink-0 h-full'
                         }
                       >
                         <Link
