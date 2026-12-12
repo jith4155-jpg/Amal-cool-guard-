@@ -1691,8 +1691,8 @@ export default function ProductDetails() {
 
       {/* Full-Screen Editorial 3-Step Checkout Experience (No Login Required) */}
       {showOrderModal && (
-        <div className="theme-page fixed inset-0 z-[200] overflow-y-auto">
-          <div className="theme-page max-w-2xl mx-auto min-h-screen flex flex-col">
+        <div className="theme-page fixed inset-0 z-[200] overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-0 md:p-4 lg:p-6">
+          <div className="theme-page w-full md:max-w-3xl lg:max-w-4xl xl:max-w-5xl min-h-screen md:min-h-[85vh] md:max-h-[92vh] md:rounded-3xl md:shadow-2xl flex flex-col overflow-x-hidden relative box-border">
             {/* Sticky Top Checkout Navigation Bar */}
             <header className="theme-header sticky top-0 z-20 border-b px-4 h-14 flex items-center justify-between gap-3 shadow-xs">
               <div className="flex items-center gap-3 min-w-0">
@@ -1806,7 +1806,7 @@ export default function ProductDetails() {
 
             {/* Main Checkout Content */}
             {submittedOrderId ? (
-              <div className="flex-1 p-4 sm:p-6 flex flex-col justify-between gap-5">
+              <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto w-full flex flex-col justify-between gap-5">
                 <div className="space-y-4">
                   {/* Clean Confirmed Hero Card */}
                   <div className="bg-white rounded-xl border border-gray-200 p-6 text-center space-y-3 shadow-xs">
@@ -1924,7 +1924,7 @@ export default function ProductDetails() {
             ) : checkoutStep === 1 ? (
               /* STEP 1: Delivery Address (No Login Required) */
               <div className="flex-1 flex flex-col justify-between">
-                <div className="p-4 space-y-3">
+                <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-3xl mx-auto w-full">
                   {!user && (
                     <div className="theme-accent-soft rounded-xl border px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold">
                       <span aria-hidden="true">⚡</span>
@@ -2084,7 +2084,7 @@ export default function ProductDetails() {
             ) : checkoutStep === 2 ? (
               /* STEP 2: Flipkart-Style Order Summary (No Donation Section) */
               <div className="flex-1 flex flex-col justify-between">
-                <div className="p-4 space-y-3">
+                <div className="p-4 sm:p-6 lg:p-8 space-y-4 max-w-3xl mx-auto w-full">
                   {/* Deliver To Card */}
                   <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
@@ -2301,7 +2301,7 @@ export default function ProductDetails() {
               </div>
             ) : (
               /* STEP 3: Flipkart-Style Secure Payments Accordion */
-              <form onSubmit={handleOrderSubmit} className="flex-1 flex flex-col justify-between p-4 space-y-4">
+              <form onSubmit={handleOrderSubmit} className="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-8 space-y-4 max-w-3xl mx-auto w-full">
                 <div className="space-y-3">
                   {/* Total Amount Summary Bar */}
                   <div className="bg-blue-50 border border-blue-200 rounded-xl overflow-hidden">

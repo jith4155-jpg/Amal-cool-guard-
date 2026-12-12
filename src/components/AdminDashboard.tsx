@@ -194,7 +194,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (localStorage.getItem('amal_admin_auth') !== 'true') {
-      navigate('/admin');
+      navigate('/libinamal');
     }
   }, [navigate]);
 
@@ -2676,7 +2676,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             type="button"
             onClick={() => {
               localStorage.removeItem('amal_admin_auth');
-              navigate('/admin');
+              navigate('/libinamal');
             }}
             className="bg-red-900/80 hover:bg-red-800 text-white text-xs font-bold px-3 py-2 rounded-xl border border-red-700/60 shadow cursor-pointer"
           >

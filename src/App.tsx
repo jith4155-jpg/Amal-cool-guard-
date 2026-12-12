@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppStorefront from './AppStorefront';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
@@ -14,6 +14,19 @@ import Layout from './components/Layout';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+
+function AdminBlocker() {
+  useEffect(() => {
+    if (
+      window.location.pathname.includes('/admin') ||
+      window.location.hash.includes('admin') ||
+      window.location.search.includes('admin')
+    ) {
+      window.location.replace('/');
+    }
+  }, []);
+  return null;
+}
 
 export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
@@ -30,6 +43,7 @@ export default function App() {
     <ThemeProvider>
       <LanguageProvider>
         <AuthProvider>
+          <AdminBlocker />
           {gmpQuotaExceeded && (
             <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
               <span>
@@ -48,9 +62,13 @@ export default function App() {
           )}
           <BrowserRouter>
             <Routes>
-              {/* Standalone Admin routes without Customer Layout */}
-              <Route path="/admin" element={<AdminLogin />} />
-              <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              {/* Standalone Admin routes restricted to libinamal */}
+              <Route path="/libinamal" element={<AdminLogin />} />
+              <Route path="/libinamal/dashboard" element={<AdminDashboard />} />
+
+              {/* Block any /admin or admin queries */}
+              <Route path="/admin" element={<Navigate to="/" replace />} />
+              <Route path="/admin/*" element={<Navigate to="/" replace />} />
 
               {/* Standalone Promoter / Affiliate Portal */}
               <Route path="/promoter" element={<PromoterPortal />} />

@@ -10,7 +10,7 @@ export default function AdminLogin() {
     e.preventDefault();
     if (password === 'vengakkal') {
       localStorage.setItem('amal_admin_auth', 'true');
-      navigate('/admin/dashboard');
+      navigate('/libinamal/dashboard');
     } else {
       setError(true);
     }
