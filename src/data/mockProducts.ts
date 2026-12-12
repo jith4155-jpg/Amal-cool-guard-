@@ -22,6 +22,9 @@ export interface Product {
   drop1?: boolean;
   drop2?: boolean;
   drop3?: boolean;
+  enableCOD?: boolean;
+  enableUPI?: boolean;
+  enableCard?: boolean;
   sectionLabel?: string;
   visible?: boolean;
   isLive?: boolean;

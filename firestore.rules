@@ -48,7 +48,7 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'price']) &&
         data.keys().hasOnly([
           'name', 'price', 'discountPrice', 'description', 'imageUrl', 'galleryImages',
-          'category', 'tag', 'placement', 'drop1', 'drop2', 'drop3', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
+          'category', 'tag', 'placement', 'drop1', 'drop2', 'drop3', 'enableCOD', 'enableUPI', 'enableCard', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
           'features', 'stock', 'gstPercent', 'deliveryCharge', 'estimatedDeliveryDays',
           'colorVariants', 'availableSizes', 'fabricMaterial', 'apparelBrand', 'apparelFit',
           'createdAt', 'updatedAt'
@@ -64,6 +64,9 @@ service cloud.firestore {
         isOptBool(data, 'drop1') &&
         isOptBool(data, 'drop2') &&
         isOptBool(data, 'drop3') &&
+        isOptBool(data, 'enableCOD') &&
+        isOptBool(data, 'enableUPI') &&
+        isOptBool(data, 'enableCard') &&
         isOptString(data, 'sectionLabel', 80) &&
         isOptBool(data, 'visible') &&
         isOptBool(data, 'isLive') &&
@@ -251,7 +254,7 @@ service cloud.firestore {
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
-          'sectionTitlesCustomized',
+          'sectionTitlesCustomized', 'drop1Color', 'drop2Color', 'drop3Color',
           'categoryCommissions', 'productCommissions', 'defaultTheme',
           'courierProvider', 'courierDefaultProvider', 'courierApiKey', 'courierApiMode', 'courierWebhookSecret',
           'updatedAt'
@@ -292,6 +295,9 @@ service cloud.firestore {
         isOptString(data, 'sectionTitleSpotlight', 80) &&
         isOptString(data, 'sectionTitleGrid', 80) &&
         isOptBool(data, 'sectionTitlesCustomized') &&
+        isOptString(data, 'drop1Color', 30) &&
+        isOptString(data, 'drop2Color', 30) &&
+        isOptString(data, 'drop3Color', 30) &&
         (!('defaultTheme' in data) || data.defaultTheme == null || data.defaultTheme in ['dark', 'light', 'midnight', 'forest', 'warm']) &&
         (!('categoryCommissions' in data) || data.categoryCommissions == null || (data.categoryCommissions is map && data.categoryCommissions.size() <= 150)) &&
         (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200)) &&

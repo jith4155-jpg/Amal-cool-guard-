@@ -157,10 +157,10 @@ export default function ProductDetails() {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewSubmittedNotice, setReviewSubmittedNotice] = useState(false);
 
-  const resolveDefaultPaymentMethod = (settings: StorePaymentSettings): string => {
-    if (settings.enableUPI !== false) return 'UPI';
-    if (settings.enableCOD !== false) return 'COD';
-    if (settings.enableCard !== false) return 'Card';
+  const resolveDefaultPaymentMethod = (settings: StorePaymentSettings, prod?: Product | null): string => {
+    if (settings.enableUPI !== false && prod?.enableUPI !== false) return 'UPI';
+    if (settings.enableCOD !== false && prod?.enableCOD !== false) return 'COD';
+    if (settings.enableCard !== false && prod?.enableCard !== false) return 'Card';
     return '';
   };
 
@@ -168,6 +168,7 @@ export default function ProductDetails() {
   const [formData, setFormData] = useState(() => {
     try {
       const initSettings = getPaymentSettings();
+      const initialProd = findProductFromCatalog(id);
       const session = safeJsonParse<any>(localStorage.getItem('amal_customer_session'), null);
       const savedLoc = getSavedDeliveryLocation();
       const savedAddr =
@@ -180,7 +181,7 @@ export default function ProductDetails() {
         phoneNumber: profile?.mobile || session?.mobile || '',
         address: savedAddr || profile?.address || session?.address || '',
         pincode: savedPin || profile?.pincode || session?.pincode || '',
-        paymentMethod: resolveDefaultPaymentMethod(initSettings),
+        paymentMethod: resolveDefaultPaymentMethod(initSettings, initialProd),
         merchantUpiId: initSettings.merchantUpiId || 'amalcoolguard@upi',
         whatsappNumber: initSettings.whatsappNumber || '6238113451',
       };
@@ -230,29 +231,31 @@ export default function ProductDetails() {
 
     syncReferralFromUrl(false);
 
-    const applySettings = (nextSettings: StorePaymentSettings) => {
+    const applySettings = (nextSettings: StorePaymentSettings, targetProd?: Product | null) => {
       setPaymentSettings(nextSettings);
       setFormData(prev => {
+        const prod = targetProd !== undefined ? targetProd : product;
         const isCurrentAllowed =
-          (prev.paymentMethod === 'UPI' && nextSettings.enableUPI !== false) ||
-          (prev.paymentMethod === 'COD' && nextSettings.enableCOD !== false) ||
-          (prev.paymentMethod === 'Card' && nextSettings.enableCard !== false);
+          (prev.paymentMethod === 'UPI' && nextSettings.enableUPI !== false && prod?.enableUPI !== false) ||
+          (prev.paymentMethod === 'COD' && nextSettings.enableCOD !== false && prod?.enableCOD !== false) ||
+          (prev.paymentMethod === 'Card' && nextSettings.enableCard !== false && prod?.enableCard !== false);
 
         return {
           ...prev,
-          paymentMethod: isCurrentAllowed ? prev.paymentMethod : resolveDefaultPaymentMethod(nextSettings),
+          paymentMethod: isCurrentAllowed ? prev.paymentMethod : resolveDefaultPaymentMethod(nextSettings, prod),
           merchantUpiId: nextSettings.merchantUpiId || prev.merchantUpiId,
           whatsappNumber: nextSettings.whatsappNumber || prev.whatsappNumber || '6238113451',
         };
       });
     };
 
-    applySettings(getPaymentSettings());
+    applySettings(getPaymentSettings(), product);
 
     const handleSync = () => {
       if (isMounted) {
-        setProduct(findProductFromCatalog(id));
-        applySettings(getPaymentSettings());
+        const updatedP = findProductFromCatalog(id);
+        setProduct(updatedP);
+        applySettings(getPaymentSettings(), updatedP);
         setSelectedLocation(getSavedLocationDisplayLabel());
 
         const latestLoc = getSavedDeliveryLocation();
@@ -292,13 +295,21 @@ export default function ProductDetails() {
             const liveSnap = await getDoc(doc(db, 'live_items', liveId));
             if (isMounted) {
               if (liveSnap.exists()) {
-                setProduct(liveItemToProduct(mapLiveItemFromDb(liveSnap.data(), liveSnap.id)));
+                const lp = liveItemToProduct(mapLiveItemFromDb(liveSnap.data(), liveSnap.id));
+                setProduct(lp);
+                applySettings(paymentSettings, lp);
               } else {
-                setProduct(findProductFromCatalog(id));
+                const cp = findProductFromCatalog(id);
+                setProduct(cp);
+                applySettings(paymentSettings, cp);
               }
             }
           } catch {
-            if (isMounted) setProduct(findProductFromCatalog(id));
+            if (isMounted) {
+              const cp = findProductFromCatalog(id);
+              setProduct(cp);
+              applySettings(paymentSettings, cp);
+            }
           }
         } else if (isProductDeleted(id)) {
           if (isMounted) setProduct(null);
@@ -307,13 +318,21 @@ export default function ProductDetails() {
             const prodSnap = await getDoc(doc(db, 'products', id));
             if (isMounted) {
               if (prodSnap.exists()) {
-                setProduct(mapProductFromDb(prodSnap.data(), prodSnap.id));
+                const rp = mapProductFromDb(prodSnap.data(), prodSnap.id);
+                setProduct(rp);
+                applySettings(paymentSettings, rp);
               } else {
-                setProduct(findProductFromCatalog(id));
+                const cp = findProductFromCatalog(id);
+                setProduct(cp);
+                applySettings(paymentSettings, cp);
               }
             }
           } catch {
-            if (isMounted) setProduct(findProductFromCatalog(id));
+            if (isMounted) {
+              const cp = findProductFromCatalog(id);
+              setProduct(cp);
+              applySettings(paymentSettings, cp);
+            }
           }
         }
       }
@@ -863,9 +882,9 @@ export default function ProductDetails() {
   );
 
   const allowedPaymentMethods = [
-    ...(paymentSettings.enableUPI !== false ? [{ id: 'UPI', label: 'UPI' }] : []),
-    ...(paymentSettings.enableCard !== false ? [{ id: 'Card', label: 'Credit / Debit / ATM Card' }] : []),
-    ...(paymentSettings.enableCOD !== false ? [{ id: 'COD', label: 'Cash on Delivery' }] : []),
+    ...(paymentSettings.enableUPI !== false && product?.enableUPI !== false ? [{ id: 'UPI', label: 'UPI' }] : []),
+    ...(paymentSettings.enableCard !== false && product?.enableCard !== false ? [{ id: 'Card', label: 'Credit / Debit / ATM Card' }] : []),
+    ...(paymentSettings.enableCOD !== false && product?.enableCOD !== false ? [{ id: 'COD', label: 'Cash on Delivery' }] : []),
     ...(paymentSettings.enablePaymentGateway && paymentSettings.paymentGatewayCode?.trim()
       ? [{ id: 'Gateway', label: paymentSettings.paymentGatewayName || 'Automated Payment Gateway' }]
       : []),
@@ -2358,7 +2377,7 @@ export default function ProductDetails() {
                   ) : (
                     <div className="space-y-2.5">
                       {/* 1. UPI Payment Option */}
-                      {paymentSettings.enableUPI !== false && (
+                      {paymentSettings.enableUPI !== false && product?.enableUPI !== false && (
                         <div
                           className={`bg-white rounded-xl border transition overflow-hidden ${
                             formData.paymentMethod === 'UPI'
@@ -2438,7 +2457,7 @@ export default function ProductDetails() {
                       )}
 
                       {/* 2. Credit / Debit / ATM Card Option */}
-                      {paymentSettings.enableCard !== false && (
+                      {paymentSettings.enableCard !== false && product?.enableCard !== false && (
                         <div
                           className={`bg-white rounded-xl border transition overflow-hidden ${
                             formData.paymentMethod === 'Card'
@@ -2523,7 +2542,7 @@ export default function ProductDetails() {
                       )}
 
                       {/* 3. Cash on Delivery Option */}
-                      {paymentSettings.enableCOD !== false && (
+                      {paymentSettings.enableCOD !== false && product?.enableCOD !== false && (
                         <div
                           className={`bg-white rounded-xl border transition overflow-hidden ${
                             formData.paymentMethod === 'COD'

@@ -322,6 +322,9 @@ export default function AdminDashboard() {
     drop1: boolean;
     drop2: boolean;
     drop3: boolean;
+    enableCOD: boolean;
+    enableUPI: boolean;
+    enableCard: boolean;
     visible: boolean;
     gstPercent: number;
     features: string[];
@@ -343,6 +346,9 @@ export default function AdminDashboard() {
     drop1: false,
     drop2: false,
     drop3: false,
+    enableCOD: true,
+    enableUPI: true,
+    enableCard: true,
     visible: true,
     gstPercent: 0,
     features: ['Heat Reflective Fabric', 'UV Sun Protection', 'Lightweight & Breathable'],
@@ -817,8 +823,15 @@ export default function AdminDashboard() {
         const merged = savePaymentSettingsSync({
           ...remote,
           ...local,
+          enableCOD: typeof local.enableCOD === 'boolean' ? local.enableCOD : remote.enableCOD !== false,
+          enableUPI: typeof local.enableUPI === 'boolean' ? local.enableUPI : remote.enableUPI !== false,
+          enableCard: typeof local.enableCard === 'boolean' ? local.enableCard : remote.enableCard !== false,
         });
         setPaymentSettings(merged);
+        setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(merged)).catch(() => {});
+      } else {
+        const local = getPaymentSettings();
+        setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local)).catch(() => {});
       }
     } catch {
       // Local settings already initialized synchronously
@@ -1387,6 +1400,9 @@ export default function AdminDashboard() {
       drop1: Boolean(newProduct.drop1 || newProduct.placement === 'banner'),
       drop2: Boolean(newProduct.drop2 || newProduct.placement === 'deals'),
       drop3: Boolean(newProduct.drop3 || newProduct.placement === 'spotlight'),
+      enableCOD: newProduct.enableCOD !== false,
+      enableUPI: newProduct.enableUPI !== false,
+      enableCard: newProduct.enableCard !== false,
       visible: newProduct.visible !== false,
       isDemo: false,
       gstPercent: Math.max(0, Number(newProduct.gstPercent || 0)),
@@ -1438,6 +1454,9 @@ export default function AdminDashboard() {
       drop1: false,
       drop2: false,
       drop3: false,
+      enableCOD: true,
+      enableUPI: true,
+      enableCard: true,
       visible: true,
       gstPercent: 0,
       features: ['Heat Reflective Fabric', 'UV Sun Protection', 'Lightweight & Breathable'],
@@ -1571,6 +1590,9 @@ export default function AdminDashboard() {
       drop1: isProductDropEnabled(editingProduct, 'drop1'),
       drop2: isProductDropEnabled(editingProduct, 'drop2'),
       drop3: isProductDropEnabled(editingProduct, 'drop3'),
+      enableCOD: editingProduct.enableCOD !== false,
+      enableUPI: editingProduct.enableUPI !== false,
+      enableCard: editingProduct.enableCard !== false,
       gstPercent: Math.max(0, Number(editingProduct.gstPercent || 0)),
       imageUrl: resolvedMainImage,
       galleryImages: resolvedGallery,
@@ -1788,6 +1810,38 @@ export default function AdminDashboard() {
       clearCatalogDirty();
     } catch (err) {
       console.warn('Toggle product drop sync warning:', err);
+    }
+  };
+
+  const handleToggleProductPaymentMethod = async (
+    prod: Product,
+    methodKey: 'enableCOD' | 'enableUPI' | 'enableCard'
+  ) => {
+    const currentVal = prod[methodKey] !== false;
+    const nextVal = !currentVal;
+    const updated: Product = {
+      ...prod,
+      [methodKey]: nextVal,
+    };
+    const nextList = updateCatalogProduct(updated);
+    setProducts(nextList);
+
+    const methodLabels: Record<'enableCOD' | 'enableUPI' | 'enableCard', string> = {
+      enableCOD: 'Cash on Delivery (COD)',
+      enableUPI: 'UPI / GPay',
+      enableCard: 'Credit / Debit Card',
+    };
+    showToast(
+      nextVal
+        ? `✓ ${methodLabels[methodKey]} is now OPEN for "${prod.name}"!`
+        : `🚫 ${methodLabels[methodKey]} is now BLOCKED for "${prod.name}".`
+    );
+
+    try {
+      await setDoc(doc(db, 'products', prod.id), mapProductToDb(updated), { merge: true });
+      clearCatalogDirty();
+    } catch (err) {
+      console.warn('Toggle product payment method sync warning:', err);
     }
   };
 
@@ -4478,6 +4532,49 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         );
                       })}
                     </div>
+
+                    {/* Per-Product Payment Method Toggles (13228.jpg) */}
+                    <div className="mt-3 pt-3 border-t border-slate-200">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-bold text-slate-800">
+                          Allowed Payment Methods (ഓൺ/ഓഫ്)
+                        </label>
+                        <span className="text-[10px] text-slate-500 font-medium">
+                          Per-Product Controls
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { key: 'enableCOD' as const, label: 'COD', icon: '💵', name: 'Cash on Delivery' },
+                          { key: 'enableUPI' as const, label: 'UPI / GPay', icon: '⚡', name: 'UPI' },
+                          { key: 'enableCard' as const, label: 'Card / NetBank', icon: '💳', name: 'Card' },
+                        ]).map(m => {
+                          const isOn = newProduct[m.key] !== false;
+                          return (
+                            <button
+                              key={m.key}
+                              type="button"
+                              onClick={() =>
+                                setNewProduct(prev => ({ ...prev, [m.key]: prev[m.key] === false ? true : false }))
+                              }
+                              title={`${m.name}: ${isOn ? 'Allowed (OPEN)' : 'Blocked (OFF)'}`}
+                              className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                                isOn
+                                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                                  : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                              }`}
+                            >
+                              <span className="whitespace-nowrap flex items-center gap-1">
+                                <span>{m.icon}</span> {m.label}
+                              </span>
+                              <span className={`text-[9px] font-semibold mt-0.5 ${isOn ? 'text-emerald-100' : 'text-red-500'}`}>
+                                {isOn ? 'OPEN ✓' : 'BLOCK 🚫'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
 
                   <div>
@@ -5286,6 +5383,49 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             </div>
                           </div>
 
+                          {/* Per-Product Payment Method Toggles (13229.jpg) */}
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+                            <div className="flex items-center justify-between px-0.5">
+                              <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-wider">
+                                Payment Methods (COD / UPI / Card)
+                              </p>
+                              <span className="text-[9px] text-slate-400 font-semibold">Single-tap toggle</span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {([
+                                { key: 'enableCOD' as const, label: 'COD', icon: '💵', sub: 'Cash on Deliv' },
+                                { key: 'enableUPI' as const, label: 'UPI', icon: '⚡', sub: 'GPay/PhonePe' },
+                                { key: 'enableCard' as const, label: 'Card', icon: '💳', sub: 'Debit/Credit' },
+                              ]).map(m => {
+                                const isOn = p[m.key] !== false;
+                                return (
+                                  <button
+                                    key={m.key}
+                                    type="button"
+                                    onClick={() => void handleToggleProductPaymentMethod(p, m.key)}
+                                    title={`Click to ${isOn ? 'BLOCK' : 'OPEN'} ${m.label} for ${p.name}`}
+                                    className={`px-2 py-1.5 rounded-lg border text-center transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                                      isOn
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                        : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
+                                    }`}
+                                  >
+                                    <span className="text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1">
+                                      <span>{m.icon}</span> {m.label}: {isOn ? 'OPEN' : 'BLOCKED'}
+                                    </span>
+                                    <span
+                                      className={`text-[9px] font-semibold truncate max-w-full ${
+                                        isOn ? 'text-emerald-100' : 'text-red-500'
+                                      }`}
+                                    >
+                                      {m.sub}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
                           <div className="flex gap-2 pt-2 border-t">
                             <button
                               type="button"
@@ -5295,6 +5435,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                   drop1: isProductDropEnabled(p, 'drop1'),
                                   drop2: isProductDropEnabled(p, 'drop2'),
                                   drop3: isProductDropEnabled(p, 'drop3'),
+                                  enableCOD: p.enableCOD !== false,
+                                  enableUPI: p.enableUPI !== false,
+                                  enableCard: p.enableCard !== false,
                                   sectionLabel: p.sectionLabel || '',
                                   galleryImages:
                                     p.galleryImages && p.galleryImages.length > 0
@@ -7105,6 +7248,52 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* Per-Product Payment Method Toggles in Edit Modal */}
+                  <div className="mt-3 pt-3 border-t border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-gray-800">
+                        Payment Methods for this Product (ഓൺ/ഓഫ്)
+                      </label>
+                      <span className="text-[10px] text-gray-500 font-medium">
+                        Per-Product Controls
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        { key: 'enableCOD' as const, label: 'COD', icon: '💵', name: 'Cash on Delivery' },
+                        { key: 'enableUPI' as const, label: 'UPI / GPay', icon: '⚡', name: 'UPI' },
+                        { key: 'enableCard' as const, label: 'Card / NetBank', icon: '💳', name: 'Card' },
+                      ]).map(m => {
+                        const isOn = editingProduct[m.key] !== false;
+                        return (
+                          <button
+                            key={m.key}
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                [m.key]: !isOn,
+                              })
+                            }
+                            title={`${m.name}: ${isOn ? 'Allowed (OPEN)' : 'Blocked (OFF)'}`}
+                            className={`py-1.5 px-1.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                              isOn
+                                ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                                : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                            }`}
+                          >
+                            <span className="whitespace-nowrap flex items-center gap-1">
+                              <span>{m.icon}</span> {m.label}
+                            </span>
+                            <span className={`text-[9px] font-semibold mt-0.5 ${isOn ? 'text-emerald-100' : 'text-red-500'}`}>
+                              {isOn ? 'OPEN ✓' : 'BLOCK 🚫'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
                 <div>

@@ -1970,6 +1970,9 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     courierApiMode: next.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(next.courierWebhookSecret || '').trim().slice(0, 200),
     storeBaseUrl: sanitizeStoreBaseUrl(next.storeBaseUrl),
+    drop1Color: String(next.drop1Color || '').trim().slice(0, 30),
+    drop2Color: String(next.drop2Color || '').trim().slice(0, 30),
+    drop3Color: String(next.drop3Color || '').trim().slice(0, 30),
   };
   safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
   notifyStoreUpdated();
