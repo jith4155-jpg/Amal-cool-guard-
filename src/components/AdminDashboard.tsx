@@ -32,12 +32,14 @@ import {
   uploadDataUrlToStorage,
 } from '../firebase';
 import AdminLiveTab from './AdminLiveTab';
+import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
-import { Product, ProductPlacement, ProductReview } from '../data/mockProducts';
+import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
 import {
   buildFeaturesFromSpecs,
   DEFAULT_PRODUCT_SPEC_DRAFT,
   parseSpecsFromFeatures,
+  resolveActiveSpecType,
   type ProductSpecDraft,
 } from '../utils/categorySpecs';
 import { ThemeSwitcher, THEME_OPTIONS, useTheme, type AppTheme } from '../context/ThemeContext';
@@ -104,6 +106,7 @@ import {
   syncRemoteReviews,
   saveQuickProductRating,
   formatDeliveryTimeLabel,
+  isProductDropEnabled,
   sanitizeCommissionMap,
   findCategoryCommissionRule,
   normalizeAppTheme,
@@ -160,6 +163,10 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     enableValueDeals: settings.enableValueDeals !== false,
     enableSpotlight: settings.enableSpotlight !== false,
     enableSuggestedGrid: settings.enableSuggestedGrid !== false,
+    enableStorefrontButtons: settings.enableStorefrontButtons !== false,
+    enableOrderNowButton: settings.enableOrderNowButton !== false,
+    enableLiveShowcase: settings.enableLiveShowcase !== false,
+    enableCardActionButtons: settings.enableCardActionButtons !== false,
     enablePaymentGateway: Boolean(settings.enablePaymentGateway),
     paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
     paymentGatewayMode: settings.paymentGatewayMode === 'live' ? 'live' : 'test',
@@ -258,7 +265,7 @@ export default function AdminDashboard() {
   const adminSectionFilterState = useState<string>('all');
   const [adminSectionFilter, setAdminSectionFilter] = adminSectionFilterState;
   const [productWorkspaceTab, setProductWorkspaceTab] = useState<
-    'add-product' | 'manage-categories' | 'storefront-sections'
+    'add-product' | 'dress-upload' | 'manage-categories' | 'storefront-sections'
   >('add-product');
   const [showQuickAddCatInForm, setShowQuickAddCatInForm] = useState(false);
   const [quickAddCatName, setQuickAddCatName] = useState('');
@@ -309,9 +316,13 @@ export default function AdminDashboard() {
     tag: string;
     sectionLabel: string;
     placement: ProductPlacement;
+    drop1: boolean;
+    drop2: boolean;
+    drop3: boolean;
     visible: boolean;
     gstPercent: number;
     features: string[];
+    colorVariants: ProductColorVariant[];
   }>({
     name: '',
     price: 2499,
@@ -326,9 +337,13 @@ export default function AdminDashboard() {
     tag: 'Best Seller',
     sectionLabel: '',
     placement: 'grid',
+    drop1: false,
+    drop2: false,
+    drop3: false,
     visible: true,
     gstPercent: 0,
     features: ['Heat Reflective Fabric', 'UV Sun Protection', 'Lightweight & Breathable'],
+    colorVariants: [],
   });
   const [newGalleryInput, setNewGalleryInput] = useState('');
 
@@ -1312,22 +1327,48 @@ export default function AdminDashboard() {
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProduct.name.trim() || !newProduct.price) return;
+    const firstVar = newProduct.colorVariants[0];
+    const resolvedBasePrice = Number(newProduct.price || firstVar?.price || 0);
+    if (!newProduct.name.trim() || !resolvedBasePrice) return;
 
     const extraTypedGallery = newGalleryInput.trim() ? [newGalleryInput.trim()] : [];
-    const combinedGallery = [...newProduct.galleryImages, ...extraTypedGallery].filter(Boolean);
+    const variantImgs = newProduct.colorVariants.map(v => v.imageUrl.trim()).filter(Boolean);
+    const combinedGallery = [...newProduct.galleryImages, ...extraTypedGallery, ...variantImgs].filter(Boolean);
     const chosenCat = (newProduct.category || categories[0] || 'Coats').slice(0, 100);
     const autoFallback = getCategoryAutoImage(chosenCat);
-    const finalMainImage = (newProduct.imageUrl.trim() || combinedGallery[0] || autoFallback).slice(0, 950000);
+    const finalMainImage = (
+      newProduct.imageUrl.trim() ||
+      firstVar?.imageUrl?.trim() ||
+      combinedGallery[0] ||
+      autoFallback
+    ).slice(0, 950000);
 
-    const finalGallery = (combinedGallery.length > 0 ? combinedGallery : [finalMainImage]).slice(0, 15);
+    const finalGallery = Array.from(
+      new Set(combinedGallery.length > 0 ? combinedGallery : [finalMainImage])
+    ).slice(0, 15);
+    const activeSpecType = resolveActiveSpecType(chosenCat, newProductSpecs.templateMode);
     const compiledFeatures = buildFeaturesFromSpecs(newProductSpecs, chosenCat);
+    const resolvedDiscountPrice = Number(
+      newProduct.discountPrice || firstVar?.discountPrice || resolvedBasePrice
+    );
+    const cleanVariants: ProductColorVariant[] = newProduct.colorVariants
+      .filter(v => v.colorName.trim() || v.imageUrl.trim())
+      .slice(0, 15)
+      .map((v, idx) => ({
+        id: String(v.id || `var_${idx + 1}`).slice(0, 64),
+        colorName: (v.colorName.trim() || `Color ${idx + 1}`).slice(0, 60),
+        swatchHex: (v.swatchHex || '').trim().slice(0, 20),
+        imageUrl: (v.imageUrl.trim() || finalMainImage).slice(0, 950000),
+        price: Math.max(0, Number(v.price || resolvedBasePrice)),
+        discountPrice: Math.max(0, Number(v.discountPrice || v.price || resolvedDiscountPrice)),
+      }));
+
     const localId = 'prod_' + Date.now();
     const newLocalProd: Product = {
       id: localId,
       name: newProduct.name.trim().slice(0, 200),
-      price: Number(newProduct.price),
-      discountPrice: Number(newProduct.discountPrice || newProduct.price),
+      price: resolvedBasePrice,
+      discountPrice: resolvedDiscountPrice,
       deliveryCharge: Math.max(0, Number(newProduct.deliveryCharge || 0)),
       estimatedDeliveryDays: formatDeliveryTimeLabel(newProduct.estimatedDeliveryDays).slice(0, 100),
       description: (newProduct.description.trim() || 'Premium heat protection cooling gear by Amal Coolguard.').slice(0, 2000),
@@ -1338,12 +1379,28 @@ export default function AdminDashboard() {
       tag: newProduct.tag.trim().slice(0, 60),
       sectionLabel: newProduct.sectionLabel.trim().slice(0, 80),
       placement: newProduct.placement || 'grid',
+      drop1: Boolean(newProduct.drop1 || newProduct.placement === 'banner'),
+      drop2: Boolean(newProduct.drop2 || newProduct.placement === 'deals'),
+      drop3: Boolean(newProduct.drop3 || newProduct.placement === 'spotlight'),
       visible: newProduct.visible !== false,
       isDemo: false,
       gstPercent: Math.max(0, Number(newProduct.gstPercent || 0)),
       rating: 4.9,
       reviewsCount: 1,
       features: compiledFeatures,
+      ...(cleanVariants.length > 0 ? { colorVariants: cleanVariants } : {}),
+      ...(activeSpecType === 'apparel' && newProductSpecs.availableSizes.length > 0
+        ? { availableSizes: [...newProductSpecs.availableSizes] }
+        : {}),
+      ...(newProductSpecs.fabricMaterial.trim()
+        ? { fabricMaterial: newProductSpecs.fabricMaterial.trim().slice(0, 120) }
+        : {}),
+      ...(newProductSpecs.brandName.trim()
+        ? { apparelBrand: newProductSpecs.brandName.trim().slice(0, 120) }
+        : {}),
+      ...(newProductSpecs.fitDetails.trim()
+        ? { apparelFit: newProductSpecs.fitDetails.trim().slice(0, 80) }
+        : {}),
     };
 
     const nextList = addCatalogProduct(newLocalProd);
@@ -1373,11 +1430,18 @@ export default function AdminDashboard() {
       tag: 'Best Seller',
       sectionLabel: '',
       placement: 'grid',
+      drop1: false,
+      drop2: false,
+      drop3: false,
       visible: true,
       gstPercent: 0,
       features: ['Heat Reflective Fabric', 'UV Sun Protection', 'Lightweight & Breathable'],
+      colorVariants: [],
     });
-    setNewProductSpecs({ ...DEFAULT_PRODUCT_SPEC_DRAFT });
+    setNewProductSpecs({
+      ...DEFAULT_PRODUCT_SPEC_DRAFT,
+      templateMode: productWorkspaceTab === 'dress-upload' ? 'apparel' : 'auto',
+    });
     setNewGalleryInput('');
     if (sectionTitlesDirty) {
       await savePaymentSettingsDirect(
@@ -1411,11 +1475,26 @@ export default function AdminDashboard() {
             return gUrl;
           })
         );
+        const resolvedVariants = newLocalProd.colorVariants
+          ? await Promise.all(
+              newLocalProd.colorVariants.map(async (v, idx) => {
+                if (v.imageUrl.startsWith('data:')) {
+                  const up = await uploadDataUrlToStorage(
+                    v.imageUrl,
+                    `products/${localId}_var_${idx}_${Date.now()}.${getImageExtensionFromDataUrl(v.imageUrl)}`
+                  );
+                  return { ...v, imageUrl: up || v.imageUrl };
+                }
+                return v;
+              })
+            )
+          : undefined;
 
         const cloudProd: Product = {
           ...newLocalProd,
           imageUrl: resolvedMain,
           galleryImages: resolvedGallery,
+          ...(resolvedVariants ? { colorVariants: resolvedVariants } : {}),
         };
 
         await setDoc(doc(db, 'products', cloudProd.id), {
@@ -1443,33 +1522,60 @@ export default function AdminDashboard() {
     if (!editingProduct) return;
 
     const extraGallery = editGalleryInput.trim() ? [editGalleryInput.trim()] : [];
-    const currentGallery = [...(editingProduct.galleryImages || []), ...extraGallery].filter(Boolean);
-    const resolvedMainImage = (editingProduct.imageUrl?.trim() || currentGallery[0] || '').slice(0, 950000);
+    const variantImgs = (editingProduct.colorVariants || []).map(v => v.imageUrl.trim()).filter(Boolean);
+    const currentGallery = [...(editingProduct.galleryImages || []), ...extraGallery, ...variantImgs].filter(Boolean);
+    const firstVarImg = editingProduct.colorVariants?.[0]?.imageUrl?.trim() || '';
+    const resolvedMainImage = (editingProduct.imageUrl?.trim() || firstVarImg || currentGallery[0] || '').slice(0, 950000);
     if (!resolvedMainImage) {
       showToast('Please upload or paste a product photo before saving changes.', 'error');
       return;
     }
-    const resolvedGallery = (currentGallery.length > 0 ? currentGallery : [resolvedMainImage]).slice(0, 15);
+    const resolvedGallery = Array.from(
+      new Set(currentGallery.length > 0 ? currentGallery : [resolvedMainImage])
+    ).slice(0, 15);
 
-    const compiledEditFeatures = buildFeaturesFromSpecs(
-      editProductSpecs,
-      editingProduct.category || categories[0] || 'Coats'
+    const editCat = editingProduct.category || categories[0] || 'Coats';
+    const activeEditSpecType = resolveActiveSpecType(editCat, editProductSpecs.templateMode);
+    const compiledEditFeatures = buildFeaturesFromSpecs(editProductSpecs, editCat);
+    const baseEditPrice = Number(editingProduct.price || editingProduct.colorVariants?.[0]?.price || 0);
+    const baseEditOffer = Number(
+      editingProduct.discountPrice || editingProduct.colorVariants?.[0]?.discountPrice || baseEditPrice
     );
+    const cleanVariants: ProductColorVariant[] = (editingProduct.colorVariants || [])
+      .filter(v => v.colorName.trim() || v.imageUrl.trim())
+      .slice(0, 15)
+      .map((v, idx) => ({
+        id: String(v.id || `var_${idx + 1}`).slice(0, 64),
+        colorName: (v.colorName.trim() || `Color ${idx + 1}`).slice(0, 60),
+        swatchHex: (v.swatchHex || '').trim().slice(0, 20),
+        imageUrl: (v.imageUrl.trim() || resolvedMainImage).slice(0, 950000),
+        price: Math.max(0, Number(v.price || baseEditPrice)),
+        discountPrice: Math.max(0, Number(v.discountPrice || v.price || baseEditOffer)),
+      }));
 
     const updated: Product = {
       ...editingProduct,
       name: editingProduct.name.trim().slice(0, 200),
-      price: Number(editingProduct.price),
-      discountPrice: Number(editingProduct.discountPrice || editingProduct.price),
+      price: baseEditPrice,
+      discountPrice: baseEditOffer,
       deliveryCharge: Math.max(0, Number(editingProduct.deliveryCharge || 0)),
       estimatedDeliveryDays: formatDeliveryTimeLabel(editingProduct.estimatedDeliveryDays).slice(0, 100),
       description: (editingProduct.description || 'Premium heat protection cooling coat by Amal Coolguard.').slice(0, 2000),
       stock: Number(editingProduct.stock || 0),
       sectionLabel: (editingProduct.sectionLabel || '').trim().slice(0, 80),
+      drop1: isProductDropEnabled(editingProduct, 'drop1'),
+      drop2: isProductDropEnabled(editingProduct, 'drop2'),
+      drop3: isProductDropEnabled(editingProduct, 'drop3'),
       gstPercent: Math.max(0, Number(editingProduct.gstPercent || 0)),
       imageUrl: resolvedMainImage,
       galleryImages: resolvedGallery,
       features: compiledEditFeatures,
+      colorVariants: cleanVariants,
+      availableSizes:
+        activeEditSpecType === 'apparel' ? [...editProductSpecs.availableSizes] : [],
+      fabricMaterial: editProductSpecs.fabricMaterial.trim().slice(0, 120),
+      apparelBrand: editProductSpecs.brandName.trim().slice(0, 120),
+      apparelFit: editProductSpecs.fitDetails.trim().slice(0, 80),
     };
 
     // 1. Instantly save locally to catalog and update state
@@ -1509,11 +1615,26 @@ export default function AdminDashboard() {
             return gUrl;
           })
         );
+        const resolvedVariants = updated.colorVariants
+          ? await Promise.all(
+              updated.colorVariants.map(async (v, idx) => {
+                if (v.imageUrl.startsWith('data:')) {
+                  const up = await uploadDataUrlToStorage(
+                    v.imageUrl,
+                    `products/${updated.id}_var_${idx}_${Date.now()}.${getImageExtensionFromDataUrl(v.imageUrl)}`
+                  );
+                  return { ...v, imageUrl: up || v.imageUrl };
+                }
+                return v;
+              })
+            )
+          : [];
 
         const syncedUpdated: Product = {
           ...updated,
           imageUrl: resolvedMain,
           galleryImages: resolvedGallery,
+          colorVariants: resolvedVariants,
         };
 
         await setDoc(doc(db, 'products', syncedUpdated.id), mapProductToDb(syncedUpdated), {
@@ -1612,6 +1733,110 @@ export default function AdminDashboard() {
     } catch (err) {
       console.warn('Toggle product live sync warning:', err);
     }
+  };
+
+  const handleToggleProductDrop = async (
+    prod: Product,
+    dropKey: 'drop1' | 'drop2' | 'drop3'
+  ) => {
+    const curr1 = isProductDropEnabled(prod, 'drop1');
+    const curr2 = isProductDropEnabled(prod, 'drop2');
+    const curr3 = isProductDropEnabled(prod, 'drop3');
+    const nextDrop1 = dropKey === 'drop1' ? !curr1 : curr1;
+    const nextDrop2 = dropKey === 'drop2' ? !curr2 : curr2;
+    const nextDrop3 = dropKey === 'drop3' ? !curr3 : curr3;
+
+    let nextPlacement: ProductPlacement = prod.placement || 'grid';
+    if (dropKey === 'drop1' && !nextDrop1 && nextPlacement === 'banner') {
+      nextPlacement = nextDrop2 ? 'deals' : nextDrop3 ? 'spotlight' : 'grid';
+    } else if (dropKey === 'drop2' && !nextDrop2 && nextPlacement === 'deals') {
+      nextPlacement = nextDrop1 ? 'banner' : nextDrop3 ? 'spotlight' : 'grid';
+    } else if (dropKey === 'drop3' && !nextDrop3 && nextPlacement === 'spotlight') {
+      nextPlacement = nextDrop1 ? 'banner' : nextDrop2 ? 'deals' : 'grid';
+    }
+
+    const updated: Product = {
+      ...prod,
+      drop1: nextDrop1,
+      drop2: nextDrop2,
+      drop3: nextDrop3,
+      placement: nextPlacement,
+    };
+    const nextList = updateCatalogProduct(updated);
+    setProducts(nextList);
+
+    const dropLabels: Record<'drop1' | 'drop2' | 'drop3', string> = {
+      drop1: paymentSettings.sectionTitleBanner?.trim() || 'Drop 1 (Top Featured)',
+      drop2: paymentSettings.sectionTitleDeals?.trim() || 'Drop 2 (Multi-Card Section)',
+      drop3: paymentSettings.sectionTitleSpotlight?.trim() || 'Drop 3 (Third Section)',
+    };
+    const isNowOn =
+      dropKey === 'drop1' ? nextDrop1 : dropKey === 'drop2' ? nextDrop2 : nextDrop3;
+    showToast(
+      isNowOn
+        ? `✓ "${prod.name}" is now ON in ${dropLabels[dropKey]}!`
+        : `🚫 "${prod.name}" turned OFF in ${dropLabels[dropKey]}.`
+    );
+
+    try {
+      await setDoc(doc(db, 'products', prod.id), mapProductToDb(updated), { merge: true });
+      clearCatalogDirty();
+    } catch (err) {
+      console.warn('Toggle product drop sync warning:', err);
+    }
+  };
+
+  const handleToggleStorefrontMasterButtons = async () => {
+    const currentlyShown = paymentSettings.enableStorefrontButtons !== false;
+    const nextVal = !currentlyShown;
+    await savePaymentSettingsDirect(
+      {
+        ...paymentSettings,
+        enableStorefrontButtons: nextVal,
+        enableOrderNowButton: nextVal,
+        enableLiveShowcase: nextVal,
+        enableCardActionButtons: nextVal,
+      },
+      nextVal
+        ? '✓ Storefront action buttons (Order Now · Live · Action Controls) are now SHOWN!'
+        : '🚫 Storefront action buttons (Order Now · Live · Action Controls) are now HIDDEN!'
+    );
+  };
+
+  const handleToggleStorefrontButtonFlag = async (
+    key: 'enableOrderNowButton' | 'enableLiveShowcase' | 'enableCardActionButtons',
+    label: string
+  ) => {
+    const currentlyShown =
+      paymentSettings.enableStorefrontButtons !== false &&
+      (paymentSettings as any)[key] !== false;
+    const nextVal = !currentlyShown;
+    const nextOrder =
+      key === 'enableOrderNowButton'
+        ? nextVal
+        : paymentSettings.enableStorefrontButtons !== false &&
+          paymentSettings.enableOrderNowButton !== false;
+    const nextLive =
+      key === 'enableLiveShowcase'
+        ? nextVal
+        : paymentSettings.enableStorefrontButtons !== false &&
+          paymentSettings.enableLiveShowcase !== false;
+    const nextAction =
+      key === 'enableCardActionButtons'
+        ? nextVal
+        : paymentSettings.enableStorefrontButtons !== false &&
+          paymentSettings.enableCardActionButtons !== false;
+
+    await savePaymentSettingsDirect(
+      {
+        ...paymentSettings,
+        enableOrderNowButton: nextOrder,
+        enableLiveShowcase: nextLive,
+        enableCardActionButtons: nextAction,
+        enableStorefrontButtons: nextOrder || nextLive || nextAction,
+      },
+      nextVal ? `✓ ${label} is now SHOWN on Storefront!` : `🚫 ${label} is now HIDDEN on Storefront!`
+    );
   };
 
   const handleSaveQuickRating = async (prod: Product, overrideVal?: number) => {
@@ -2667,7 +2892,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         })()}
                         <div className="min-w-0">
                           <p className="text-[10px] text-gray-400 font-bold uppercase">Product Booked</p>
-                          <p className="font-bold text-gray-900 truncate">{order.productName || 'Amal Coolguard Vest'}</p>
+                          <p className="font-bold text-gray-900 truncate">
+                            {order.productName || 'Amal Coolguard Vest'}
+                            {Number(order.quantity || 1) > 1 && (
+                              <span className="ml-1.5 text-xs font-extrabold text-blue-700 tabular-nums">
+                                ×{Number(order.quantity)}
+                              </span>
+                            )}
+                          </p>
+                          {(order.selectedColor || order.selectedSize) && (
+                            <p className="text-[10.5px] font-bold text-indigo-700 truncate">
+                              {[
+                                order.selectedColor ? `Color: ${order.selectedColor}` : '',
+                                order.selectedSize ? `Size: ${order.selectedSize}` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="bg-gray-50 p-2.5 rounded-xl">
@@ -3275,18 +3517,48 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
       {/* TAB 3: PRODUCTS & CATEGORIES */}
       {activeTab === 'products' && (
         <div className="space-y-5">
-          {/* 3 Clean Top Section Buttons (Tabs) */}
+          {/* Top Section Buttons (Tabs) */}
           <div className="bg-white p-2 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setProductWorkspaceTab('add-product')}
-              className={`flex-1 min-w-[140px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 min-w-[130px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                 productWorkspaceTab === 'add-product'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
               }`}
             >
               <span>Add Product</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setProductWorkspaceTab('dress-upload');
+                const preferredDressCat =
+                  categories.find(c => /dress/i.test(c)) ||
+                  categories.find(c => /shirt|kurti|saree|coat|apparel|cloth/i.test(c)) ||
+                  'Dresses';
+                setNewProduct(prev => ({
+                  ...prev,
+                  category: preferredDressCat,
+                }));
+                setNewProductSpecs(prev => ({
+                  ...prev,
+                  templateMode: 'apparel',
+                  availableSizes:
+                    prev.availableSizes.length > 0
+                      ? prev.availableSizes
+                      : ['S', 'M', 'L', 'XL', 'XXL'],
+                }));
+              }}
+              className={`flex-1 min-w-[175px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                productWorkspaceTab === 'dress-upload'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'bg-rose-50/70 text-rose-800 hover:bg-rose-100 border border-rose-200'
+              }`}
+            >
+              <span>👗 Dress / Apparel Upload</span>
             </button>
 
             <button
@@ -3304,7 +3576,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             <button
               type="button"
               onClick={() => setProductWorkspaceTab('storefront-sections')}
-              className={`flex-1 min-w-[160px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 min-w-[155px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                 productWorkspaceTab === 'storefront-sections'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
@@ -3579,8 +3851,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   badgeColor: 'bg-slate-100 text-slate-700 border-slate-300',
                 },
               ]).map(sec => {
-                const count = products.filter(
-                  p => (p.placement || 'grid') === sec.placement
+                const count = products.filter(p =>
+                  sec.placement === 'banner'
+                    ? isProductDropEnabled(p, 'drop1')
+                    : sec.placement === 'deals'
+                    ? isProductDropEnabled(p, 'drop2')
+                    : sec.placement === 'spotlight'
+                    ? isProductDropEnabled(p, 'drop3')
+                    : (p.placement || 'grid') === 'grid'
                 ).length;
                 const currentTitle = String(paymentSettings[sec.field] || '');
                 return (
@@ -3641,6 +3919,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         setNewProduct(prev => ({
                           ...prev,
                           placement: sec.placement,
+                          drop1: sec.placement === 'banner' ? true : prev.drop1,
+                          drop2: sec.placement === 'deals' ? true : prev.drop2,
+                          drop3: sec.placement === 'spotlight' ? true : prev.drop3,
                         }));
                         setProductWorkspaceTab('add-product');
                         setTimeout(() => {
@@ -3656,19 +3937,105 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 );
               })}
             </div>
+
+            {/* Hide / Show Three Storefront Action Controls (Order Now · Live · Action Buttons) */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-extrabold text-emerald-950">
+                    Storefront Buttons Visibility (Order Now · Live · Action Controls)
+                  </h3>
+                  <p className="text-[11px] text-emerald-800/85">
+                    Hide or show the storefront action buttons across Home, Cards, and Navigation in one click.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleStorefrontMasterButtons()}
+                  className={`h-9 px-4 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer shadow-xs ${
+                    paymentSettings.enableStorefrontButtons !== false
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-slate-700 hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {paymentSettings.enableStorefrontButtons !== false
+                    ? 'ALL 3 BUTTONS: SHOWN (ON)'
+                    : 'ALL 3 BUTTONS: HIDDEN (OFF)'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                {[
+                  {
+                    key: 'enableOrderNowButton' as const,
+                    label: 'Order Now Buttons',
+                    desc: 'Product & Live card CTA buttons',
+                  },
+                  {
+                    key: 'enableLiveShowcase' as const,
+                    label: 'Live Section & Tab',
+                    desc: 'Live banner & bottom Live button',
+                  },
+                  {
+                    key: 'enableCardActionButtons' as const,
+                    label: 'Quick Action Controls',
+                    desc: 'Wishlist heart, Explore & See All',
+                  },
+                ].map(ctrl => {
+                  const isOn =
+                    paymentSettings.enableStorefrontButtons !== false &&
+                    paymentSettings[ctrl.key] !== false;
+                  return (
+                    <button
+                      key={ctrl.key}
+                      type="button"
+                      onClick={() => void handleToggleStorefrontButtonFlag(ctrl.key, ctrl.label)}
+                      className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
+                        isOn
+                          ? 'bg-white border-emerald-300 shadow-2xs'
+                          : 'bg-white/70 border-slate-200 opacity-75'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-gray-900 truncate">{ctrl.label}</p>
+                        <p className="text-[10px] text-gray-500 truncate">{ctrl.desc}</p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          isOn ? 'bg-emerald-600 text-white' : 'bg-gray-400 text-white'
+                        }`}
+                      >
+                        {isOn ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             </div>
           )}
 
-          {/* SECTION TAB 1: SMART DYNAMIC ADD PRODUCT FORM */}
-          {productWorkspaceTab === 'add-product' && (
-            <div ref={newProductFormRef} className="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-gray-200 space-y-4">
+          {/* SECTION TAB 1: SMART DYNAMIC ADD PRODUCT / DEDICATED DRESS UPLOAD STUDIO */}
+          {(productWorkspaceTab === 'add-product' || productWorkspaceTab === 'dress-upload') && (
+            <div
+              ref={newProductFormRef}
+              className={`bg-white p-5 sm:p-6 rounded-3xl shadow-sm border space-y-4 ${
+                productWorkspaceTab === 'dress-upload' ? 'border-rose-200' : 'border-gray-200'
+              }`}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-extrabold text-gray-900">
-                    Add New Product
+                  <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
+                    <span>
+                      {productWorkspaceTab === 'dress-upload'
+                        ? '👗 Dress & Apparel Upload Studio'
+                        : 'Add New Product'}
+                    </span>
                   </h2>
                   <p className="text-xs text-gray-500">
-                    Choose a category at the top to dynamically load matching specification fields.
+                    {productWorkspaceTab === 'dress-upload'
+                      ? 'Add multiple color variants with separate photos & prices, available sizes (S–3XL), fabric/material, and fit details.'
+                      : 'Choose a category at the top to dynamically load matching specification fields & color variants.'}
                   </p>
                 </div>
                 {uploadingPhoto && (
@@ -3704,11 +4071,22 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           onChange={e => {
                             const nextCat = e.target.value;
                             setNewProduct(prev => ({ ...prev, category: nextCat }));
-                            setNewProductSpecs(prev => ({ ...prev, templateMode: 'auto' }));
+                            setNewProductSpecs(prev => ({
+                              ...prev,
+                              templateMode: productWorkspaceTab === 'dress-upload' ? 'apparel' : 'auto',
+                            }));
                           }}
                           className="w-full h-10 px-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white font-bold text-gray-900"
                         >
-                          {categories.map(cat => (
+                          {Array.from(
+                            new Set(
+                              [
+                                ...categories,
+                                ...(productWorkspaceTab === 'dress-upload' ? ['Dresses'] : []),
+                                newProduct.category,
+                              ].filter(Boolean)
+                            )
+                          ).map(cat => (
                             <option key={cat} value={cat}>
                               {cat}
                             </option>
@@ -3820,12 +4198,38 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   </div>
 
                   {/* DYNAMIC CATEGORY-SPECIFIC SPECIFICATION FIELDS */}
-                  <div className="col-span-1 md:col-span-2">
+                  <div className="col-span-1 md:col-span-2 space-y-3">
                     <DynamicCategorySpecsFields
                       categoryName={newProduct.category}
                       specs={newProductSpecs}
                       onChange={setNewProductSpecs}
                     />
+
+                    {(productWorkspaceTab === 'dress-upload' ||
+                      resolveActiveSpecType(newProduct.category, newProductSpecs.templateMode) === 'apparel' ||
+                      newProduct.colorVariants.length > 0) && (
+                      <DressVariantsEditor
+                        variants={newProduct.colorVariants}
+                        defaultPrice={newProduct.price}
+                        defaultDiscountPrice={newProduct.discountPrice}
+                        defaultImageUrl={newProduct.imageUrl}
+                        onChange={nextVariants => {
+                          setNewProduct(prev => {
+                            const firstV = nextVariants[0];
+                            return {
+                              ...prev,
+                              colorVariants: nextVariants,
+                              imageUrl: prev.imageUrl || firstV?.imageUrl || '',
+                              price: firstV && firstV.price > 0 && !prev.price ? firstV.price : prev.price,
+                              discountPrice:
+                                firstV && firstV.discountPrice > 0 && !prev.discountPrice
+                                  ? firstV.discountPrice
+                                  : prev.discountPrice,
+                            };
+                          });
+                        }}
+                      />
+                    )}
                   </div>
 
                   {/* Delivery Charge, GST Tax Rate %, & Estimated Delivery Days */}
@@ -4015,31 +4419,60 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
                   <div>
                     <label className="block font-bold text-slate-800 mb-1">
-                      Home Section Placement
+                      Home Section Placement &amp; Drops
                     </label>
                     <select
                       value={newProduct.placement}
-                      onChange={e =>
-                        setNewProduct({
-                          ...newProduct,
-                          placement: e.target.value as ProductPlacement,
-                        })
-                      }
+                      onChange={e => {
+                        const nextPl = e.target.value as ProductPlacement;
+                        setNewProduct(prev => ({
+                          ...prev,
+                          placement: nextPl,
+                          drop1: nextPl === 'banner' ? true : prev.drop1,
+                          drop2: nextPl === 'deals' ? true : prev.drop2,
+                          drop3: nextPl === 'spotlight' ? true : prev.drop3,
+                        }));
+                      }}
                       className="w-full p-2.5 border border-slate-300 rounded-xl bg-white outline-none font-bold"
                     >
+                      <option value="grid">
+                        {`Home Catalog Grid${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ' (Default)'}`}
+                      </option>
                       <option value="banner">
-                        {`Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ' (Top Banner · No Heading)'}`}
+                        {`Drop 1 / Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ' (Top Rotating Banner)'}`}
                       </option>
                       <option value="deals">
-                        {`Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ' (Showcase Strip · No Heading)'}`}
+                        {`Drop 2 / Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ' (Multi-Card Strip)'}`}
                       </option>
                       <option value="spotlight">
-                        {`Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ' (Featured Row · No Heading)'}`}
-                      </option>
-                      <option value="grid">
-                        {`Section 4${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ' (Catalog Grid · No Heading)'}`}
+                        {`Drop 3 / Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ' (Featured Row)'}`}
                       </option>
                     </select>
+                    <div className="grid grid-cols-3 gap-1.5 mt-1.5">
+                      {([
+                        { key: 'drop1' as const, label: 'Drop 1' },
+                        { key: 'drop2' as const, label: 'Drop 2' },
+                        { key: 'drop3' as const, label: 'Drop 3' },
+                      ]).map(d => {
+                        const isOn = Boolean(newProduct[d.key]);
+                        return (
+                          <button
+                            key={d.key}
+                            type="button"
+                            onClick={() =>
+                              setNewProduct(prev => ({ ...prev, [d.key]: !prev[d.key] }))
+                            }
+                            className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                              isOn
+                                ? 'bg-emerald-600 text-white border-emerald-700'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            {d.label}: {isOn ? 'ON' : 'OFF'}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div>
@@ -4504,6 +4937,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   return false;
                 }
                 if (adminSectionFilter === 'all') return true;
+                if (adminSectionFilter === 'placement:banner') {
+                  return isProductDropEnabled(p, 'drop1');
+                }
+                if (adminSectionFilter === 'placement:deals') {
+                  return isProductDropEnabled(p, 'drop2');
+                }
+                if (adminSectionFilter === 'placement:spotlight') {
+                  return isProductDropEnabled(p, 'drop3');
+                }
                 if (adminSectionFilter.startsWith('placement:')) {
                   return (p.placement || 'grid') === adminSectionFilter.slice('placement:'.length);
                 }
@@ -4552,7 +4994,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     </button>
                     {(['banner', 'deals', 'spotlight', 'grid'] as const).map(pl => {
                       const key = `placement:${pl}`;
-                      const cnt = products.filter(p => (p.placement || 'grid') === pl).length;
+                      const cnt = products.filter(p =>
+                        pl === 'banner'
+                          ? isProductDropEnabled(p, 'drop1')
+                          : pl === 'deals'
+                          ? isProductDropEnabled(p, 'drop2')
+                          : pl === 'spotlight'
+                          ? isProductDropEnabled(p, 'drop3')
+                          : (p.placement || 'grid') === 'grid'
+                      ).length;
                       return (
                         <button
                           key={key}
@@ -4640,6 +5090,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               <span className="text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md truncate">
                                 {sectionBadgeTitle}
                               </span>
+                              {isProductDropEnabled(p, 'drop1') && (
+                                <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                  Drop 1 ON
+                                </span>
+                              )}
+                              {isProductDropEnabled(p, 'drop2') && (
+                                <span className="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
+                                  Drop 2 ON
+                                </span>
+                              )}
+                              {isProductDropEnabled(p, 'drop3') && (
+                                <span className="text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                                  Drop 3 ON
+                                </span>
+                              )}
                               {p.isLive && (
                                 <span className="text-[10px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-md truncate">
                                   🔴 LIVE
@@ -4776,19 +5241,73 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             );
                           })()}
 
+                          {/* Per-Product Drop 1, Drop 2, Drop 3 Instant ON/OFF Toggles */}
+                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+                            <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-wider px-0.5">
+                              Home Section Drops (ON / OFF)
+                            </p>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {([
+                                { key: 'drop1' as const, label: 'Drop 1', sub: 'Top Featured' },
+                                { key: 'drop2' as const, label: 'Drop 2', sub: 'Multi-Card' },
+                                { key: 'drop3' as const, label: 'Drop 3', sub: 'Section 3' },
+                              ]).map(d => {
+                                const isOn = isProductDropEnabled(p, d.key);
+                                return (
+                                  <button
+                                    key={d.key}
+                                    type="button"
+                                    onClick={() => void handleToggleProductDrop(p, d.key)}
+                                    title={`Toggle ${d.label} (${d.sub}) ${isOn ? 'OFF' : 'ON'}`}
+                                    className={`px-2 py-1.5 rounded-lg border text-center transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                                      isOn
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                        : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                                    }`}
+                                  >
+                                    <span className="text-[11px] font-extrabold whitespace-nowrap">
+                                      {d.label}: {isOn ? 'ON' : 'OFF'}
+                                    </span>
+                                    <span
+                                      className={`text-[9px] font-semibold truncate max-w-full ${
+                                        isOn ? 'text-emerald-100' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {d.sub}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
                           <div className="flex gap-2 pt-2 border-t">
                             <button
                               type="button"
                               onClick={() => {
                                 setEditingProduct({
                                   ...p,
+                                  drop1: isProductDropEnabled(p, 'drop1'),
+                                  drop2: isProductDropEnabled(p, 'drop2'),
+                                  drop3: isProductDropEnabled(p, 'drop3'),
                                   sectionLabel: p.sectionLabel || '',
                                   galleryImages:
                                     p.galleryImages && p.galleryImages.length > 0
                                       ? [...p.galleryImages]
                                       : [p.imageUrl],
+                                  colorVariants: p.colorVariants ? p.colorVariants.map(v => ({ ...v })) : [],
                                 });
-                                setEditProductSpecs(parseSpecsFromFeatures(p.features, p.category || 'Coats'));
+                                const parsed = parseSpecsFromFeatures(p.features, p.category || 'Coats');
+                                setEditProductSpecs({
+                                  ...parsed,
+                                  availableSizes:
+                                    p.availableSizes && p.availableSizes.length > 0
+                                      ? [...p.availableSizes]
+                                      : parsed.availableSizes,
+                                  fabricMaterial: p.fabricMaterial || parsed.fabricMaterial,
+                                  brandName: p.apparelBrand || parsed.brandName,
+                                  fitDetails: p.apparelFit || parsed.fitDetails,
+                                });
                                 setEditGalleryInput('');
                               }}
                               className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2 rounded-xl shadow transition cursor-pointer"
@@ -5435,53 +5954,106 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
             {/* Store Sections & Features Visibility Toggles */}
             <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 space-y-3">
-              <p className="font-extrabold text-xs text-emerald-950 flex items-center gap-1">
-                <span>👁️</span> Hide / Show Store Sections &amp; Features (ON / OFF):
-              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <p className="font-extrabold text-xs text-emerald-950 flex items-center gap-1">
+                  <span>👁️</span> Hide / Show Store Sections &amp; Features (ON / OFF):
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleStorefrontMasterButtons()}
+                  className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold transition shrink-0 cursor-pointer shadow-2xs ${
+                    paymentSettings.enableStorefrontButtons !== false
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-slate-700 hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {paymentSettings.enableStorefrontButtons !== false
+                    ? '3 ACTION BUTTONS: SHOWN (ON) ✓'
+                    : '3 ACTION BUTTONS: HIDDEN (OFF) ✕'}
+                </button>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 {[
-                  { key: 'enableLocationBar', label: '📍 Location / GPS Bar' },
-                  { key: 'enableLoginButton', label: '👤 Customer Login Button' },
-                  { key: 'enableWhatsAppWidget', label: '💬 WhatsApp Support Widget' },
                   {
-                    key: 'enableHeroBanner',
+                    key: 'enableOrderNowButton' as const,
+                    label: '🛍️ "Order Now" Product Buttons',
+                    isThreeBtnChild: true,
+                  },
+                  {
+                    key: 'enableLiveShowcase' as const,
+                    label: '🔴 "Live" Showcase & Nav Button',
+                    isThreeBtnChild: true,
+                  },
+                  {
+                    key: 'enableCardActionButtons' as const,
+                    label: '⚡ Quick Action Controls (Wishlist · Explore · See All)',
+                    isThreeBtnChild: true,
+                  },
+                  { key: 'enableLocationBar' as const, label: '📍 Location / GPS Bar', isThreeBtnChild: false },
+                  { key: 'enableLoginButton' as const, label: '👤 Customer Login Button', isThreeBtnChild: false },
+                  { key: 'enableWhatsAppWidget' as const, label: '💬 WhatsApp Support Widget', isThreeBtnChild: false },
+                  {
+                    key: 'enableHeroBanner' as const,
                     label: paymentSettings.sectionTitleBanner?.trim()
                       ? `🖼️ Section 1: ${paymentSettings.sectionTitleBanner.trim()}`
                       : '🖼️ Section 1 (Top Banner)',
+                    isThreeBtnChild: false,
                   },
                   {
-                    key: 'enableValueDeals',
+                    key: 'enableValueDeals' as const,
                     label: paymentSettings.sectionTitleDeals?.trim()
                       ? `⚡ Section 2: ${paymentSettings.sectionTitleDeals.trim()}`
                       : '⚡ Section 2 (Showcase Strip)',
+                    isThreeBtnChild: false,
                   },
                   {
-                    key: 'enableSpotlight',
+                    key: 'enableSpotlight' as const,
                     label: paymentSettings.sectionTitleSpotlight?.trim()
                       ? `✨ Section 3: ${paymentSettings.sectionTitleSpotlight.trim()}`
                       : '✨ Section 3 (Featured Row)',
+                    isThreeBtnChild: false,
                   },
                   {
-                    key: 'enableSuggestedGrid',
+                    key: 'enableSuggestedGrid' as const,
                     label: paymentSettings.sectionTitleGrid?.trim()
                       ? `🛍️ Section 4: ${paymentSettings.sectionTitleGrid.trim()}`
                       : '🛍️ Section 4 (Catalog Grid)',
+                    isThreeBtnChild: false,
                   },
                 ].map(item => {
-                  const isActive = (paymentSettings as any)[item.key] !== false;
+                  const isActive = item.isThreeBtnChild
+                    ? paymentSettings.enableStorefrontButtons !== false &&
+                      paymentSettings[item.key] !== false
+                    : (paymentSettings as any)[item.key] !== false;
                   return (
                     <div key={item.key} className="flex items-center justify-between bg-white p-3 rounded-xl border border-emerald-100">
                       <span className="font-bold text-gray-800 truncate pr-2">{item.label}</span>
                       <button
                         type="button"
-                        onClick={() =>
-                          setPaymentSettings(prev => ({
-                            ...prev,
-                            [item.key]: !(prev as any)[item.key],
-                          }))
-                        }
-                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition shrink-0 ${
+                        onClick={() => {
+                          if (item.isThreeBtnChild) {
+                            void handleToggleStorefrontButtonFlag(
+                              item.key as
+                                | 'enableOrderNowButton'
+                                | 'enableLiveShowcase'
+                                | 'enableCardActionButtons',
+                              item.label
+                            );
+                          } else {
+                            const nextVal = !(paymentSettings[item.key] !== false);
+                            void savePaymentSettingsDirect(
+                              {
+                                ...paymentSettings,
+                                [item.key]: nextVal,
+                              },
+                              nextVal
+                                ? `✓ ${item.label} is now SHOWN!`
+                                : `🚫 ${item.label} is now HIDDEN!`
+                            );
+                          }
+                        }}
+                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition shrink-0 cursor-pointer ${
                           isActive ? 'bg-emerald-600 text-white shadow-xs' : 'bg-gray-400 text-white'
                         }`}
                       >
@@ -6369,6 +6941,31 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 compact
               />
 
+              {(resolveActiveSpecType(
+                editingProduct.category || categories[0] || 'Coats',
+                editProductSpecs.templateMode
+              ) === 'apparel' ||
+                (editingProduct.colorVariants && editingProduct.colorVariants.length > 0)) && (
+                <DressVariantsEditor
+                  variants={editingProduct.colorVariants || []}
+                  defaultPrice={editingProduct.price}
+                  defaultDiscountPrice={editingProduct.discountPrice || editingProduct.price}
+                  defaultImageUrl={editingProduct.imageUrl}
+                  compact
+                  onChange={nextVariants =>
+                    setEditingProduct(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            colorVariants: nextVariants,
+                            imageUrl: prev.imageUrl || nextVariants[0]?.imageUrl || '',
+                          }
+                        : null
+                    )
+                  }
+                />
+              )}
+
               <div className="bg-amber-50 p-3 rounded-xl border border-amber-200 flex items-center justify-between gap-3">
                 <label className="font-bold text-amber-950 whitespace-nowrap">★ Store Rating (1.0 – 5.0)</label>
                 <input
@@ -6399,30 +6996,62 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Home Placement</label>
+                  <label className="block font-bold text-gray-700 mb-1">Home Placement &amp; Drops</label>
                   <select
                     value={editingProduct.placement || 'grid'}
-                    onChange={e =>
+                    onChange={e => {
+                      const nextPl = e.target.value as ProductPlacement;
                       setEditingProduct({
                         ...editingProduct,
-                        placement: e.target.value as ProductPlacement,
-                      })
-                    }
+                        placement: nextPl,
+                        drop1: nextPl === 'banner' ? true : isProductDropEnabled(editingProduct, 'drop1'),
+                        drop2: nextPl === 'deals' ? true : isProductDropEnabled(editingProduct, 'drop2'),
+                        drop3: nextPl === 'spotlight' ? true : isProductDropEnabled(editingProduct, 'drop3'),
+                      });
+                    }}
                     className="w-full p-2 border rounded-lg outline-none bg-white font-bold"
                   >
+                    <option value="grid">
+                      {`Home Catalog Grid${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ''}`}
+                    </option>
                     <option value="banner">
-                      {`Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ''}`}
+                      {`Drop 1 / Section 1${paymentSettings.sectionTitleBanner?.trim() ? ` — ${paymentSettings.sectionTitleBanner.trim()}` : ''}`}
                     </option>
                     <option value="deals">
-                      {`Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ''}`}
+                      {`Drop 2 / Section 2${paymentSettings.sectionTitleDeals?.trim() ? ` — ${paymentSettings.sectionTitleDeals.trim()}` : ''}`}
                     </option>
                     <option value="spotlight">
-                      {`Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ''}`}
-                    </option>
-                    <option value="grid">
-                      {`Section 4${paymentSettings.sectionTitleGrid?.trim() ? ` — ${paymentSettings.sectionTitleGrid.trim()}` : ''}`}
+                      {`Drop 3 / Section 3${paymentSettings.sectionTitleSpotlight?.trim() ? ` — ${paymentSettings.sectionTitleSpotlight.trim()}` : ''}`}
                     </option>
                   </select>
+                  <div className="grid grid-cols-3 gap-1.5 mt-1.5">
+                    {([
+                      { key: 'drop1' as const, label: 'Drop 1' },
+                      { key: 'drop2' as const, label: 'Drop 2' },
+                      { key: 'drop3' as const, label: 'Drop 3' },
+                    ]).map(d => {
+                      const isOn = isProductDropEnabled(editingProduct, d.key);
+                      return (
+                        <button
+                          key={d.key}
+                          type="button"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              [d.key]: !isOn,
+                            })
+                          }
+                          className={`py-1 px-1.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                            isOn
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-white text-slate-600 border-slate-300'
+                          }`}
+                        >
+                          {d.label}: {isOn ? 'ON' : 'OFF'}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">

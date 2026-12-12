@@ -1,5 +1,14 @@
 export type ProductPlacement = 'grid' | 'banner' | 'deals' | 'spotlight';
 
+export interface ProductColorVariant {
+  id: string;
+  colorName: string;
+  swatchHex?: string;
+  imageUrl: string;
+  price: number;
+  discountPrice: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -10,6 +19,9 @@ export interface Product {
   category: string;
   tag?: string;
   placement?: ProductPlacement;
+  drop1?: boolean;
+  drop2?: boolean;
+  drop3?: boolean;
   sectionLabel?: string;
   visible?: boolean;
   isLive?: boolean;
@@ -22,6 +34,11 @@ export interface Product {
   gstPercent?: number;
   deliveryCharge?: number;
   estimatedDeliveryDays?: string;
+  colorVariants?: ProductColorVariant[];
+  availableSizes?: string[];
+  fabricMaterial?: string;
+  apparelBrand?: string;
+  apparelFit?: string;
 }
 
 export interface ProductReview {

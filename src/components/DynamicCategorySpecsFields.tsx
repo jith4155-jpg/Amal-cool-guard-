@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import {
+  APPAREL_FABRIC_PRESETS,
+  APPAREL_FIT_PRESETS,
   APPAREL_SIZES,
   ELECTRONICS_PORTS,
   FOOTWEAR_SIZES,
@@ -21,9 +24,11 @@ export default function DynamicCategorySpecsFields({
   onChange,
   compact = false,
 }: DynamicCategorySpecsFieldsProps) {
+  const [customSizeInput, setCustomSizeInput] = useState('');
   const activeType = resolveActiveSpecType(categoryName, specs.templateMode);
   const isFootwear = isFootwearCategory(categoryName);
-  const sizeOptions = isFootwear ? [...FOOTWEAR_SIZES, 'Free Size'] : [...APPAREL_SIZES, 'Free Size'];
+  const baseSizes = isFootwear ? [...FOOTWEAR_SIZES, 'Free Size'] : [...APPAREL_SIZES, 'Free Size'];
+  const sizeOptions = Array.from(new Set([...baseSizes, ...specs.availableSizes]));
 
   const toggleSize = (size: string) => {
     const exists = specs.availableSizes.includes(size);
@@ -31,6 +36,15 @@ export default function DynamicCategorySpecsFields({
       ? specs.availableSizes.filter(s => s !== size)
       : [...specs.availableSizes, size];
     onChange({ ...specs, availableSizes: nextSizes });
+  };
+
+  const handleAddCustomSize = () => {
+    const clean = customSizeInput.trim().toUpperCase().slice(0, 20);
+    if (!clean) return;
+    if (!specs.availableSizes.includes(clean)) {
+      onChange({ ...specs, availableSizes: [...specs.availableSizes, clean] });
+    }
+    setCustomSizeInput('');
   };
 
   const titleByType: Record<SpecTemplateType, string> = {
@@ -267,18 +281,40 @@ export default function DynamicCategorySpecsFields({
                 );
               })}
             </div>
+            <div className="flex items-center gap-1.5 mt-2">
+              <input
+                type="text"
+                placeholder="Add custom size (e.g. 4XL, 38)"
+                value={customSizeInput}
+                onChange={e => setCustomSizeInput(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomSize();
+                  }
+                }}
+                className="flex-1 p-1.5 px-2.5 text-[11px] border border-violet-200 rounded-lg bg-white outline-none focus:ring-2 focus:ring-violet-500 font-semibold"
+              />
+              <button
+                type="button"
+                onClick={handleAddCustomSize}
+                className="px-2.5 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white font-bold text-[10.5px] whitespace-nowrap cursor-pointer"
+              >
+                + Add Size
+              </button>
+            </div>
           </div>
 
           <div>
             <label className="block font-bold text-gray-800 mb-1">
-              Fabric / Material Type
+              Material / Fabric Type
             </label>
             <input
               type="text"
               placeholder={
                 isFootwear
                   ? 'e.g. Breathable Mesh & EVA Sole'
-                  : 'e.g. Heat Reflective Poly / Ice-Silk / Cotton'
+                  : 'e.g. Cotton, Rayon, Linen, Blend'
               }
               value={specs.fabricMaterial}
               onChange={e => onChange({ ...specs, fabricMaterial: e.target.value })}
@@ -287,7 +323,7 @@ export default function DynamicCategorySpecsFields({
             <div className="flex flex-wrap gap-1 mt-1.5">
               {(isFootwear
                 ? ['Breathable Mesh', 'EVA Cushion', 'Synthetic Leather']
-                : ['Heat-Reflective Poly', 'Ice-Silk', '100% Cotton', 'Cooling Mesh']
+                : APPAREL_FABRIC_PRESETS
               ).map(mat => (
                 <button
                   key={mat}
@@ -307,17 +343,46 @@ export default function DynamicCategorySpecsFields({
 
           <div>
             <label className="block font-bold text-gray-800 mb-1">
-              Color
+              Fit &amp; Style Details
             </label>
             <input
               type="text"
-              placeholder="e.g. Navy Blue, Silver Grey, Black"
+              placeholder="e.g. Regular Fit, A-Line, Relaxed Fit"
+              value={specs.fitDetails}
+              onChange={e => onChange({ ...specs, fitDetails: e.target.value })}
+              className="w-full p-2.5 border border-violet-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-violet-500 font-semibold"
+            />
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {APPAREL_FIT_PRESETS.map(fit => (
+                <button
+                  key={fit}
+                  type="button"
+                  onClick={() => onChange({ ...specs, fitDetails: fit })}
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition cursor-pointer whitespace-nowrap ${
+                    specs.fitDetails.trim().toLowerCase() === fit.toLowerCase()
+                      ? 'bg-violet-700 text-white border-violet-800'
+                      : 'bg-white text-gray-700 border-gray-300 hover:border-violet-400'
+                  }`}
+                >
+                  {fit}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block font-bold text-gray-800 mb-1">
+              Primary Color Label (if single color, or add multiple color variants below)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Navy Blue, Emerald Green, Maroon"
               value={specs.color}
               onChange={e => onChange({ ...specs, color: e.target.value })}
               className="w-full p-2.5 border border-violet-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-violet-500 font-semibold"
             />
             <div className="flex flex-wrap gap-1 mt-1.5">
-              {['Black', 'Navy Blue', 'Silver Grey', 'White', 'Olive', 'Crimson'].map(c => (
+              {['Black', 'Navy Blue', 'Emerald Green', 'Maroon', 'White', 'Olive'].map(c => (
                 <button
                   key={c}
                   type="button"

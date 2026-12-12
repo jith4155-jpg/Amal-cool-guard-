@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, mapLiveConfigFromDb } from '../firebase';
-import { getLiveConfig, saveLiveConfig } from '../utils/storeSync';
+import {
+  getLiveConfig,
+  saveLiveConfig,
+  getPaymentSettings,
+  savePaymentSettingsSync,
+  type StorePaymentSettings,
+} from '../utils/storeSync';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function Layout() {
@@ -10,12 +16,16 @@ export default function Layout() {
   const location = useLocation();
   const { t } = useLanguage();
   const [isLiveActive, setIsLiveActive] = useState<boolean>(() => getLiveConfig().active);
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
 
   useEffect(() => {
     let isMounted = true;
     const syncLocal = () => {
       if (!isMounted) return;
       setIsLiveActive(getLiveConfig().active);
+      setPaymentSettings(getPaymentSettings());
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
@@ -32,9 +42,25 @@ export default function Layout() {
       }
     );
 
+    const unsubPayment = onSnapshot(
+      doc(db, 'settings', 'payment'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const merged = savePaymentSettingsSync({
+          ...getPaymentSettings(),
+          ...(snap.data() as Partial<StorePaymentSettings>),
+        });
+        setPaymentSettings(merged);
+      },
+      () => {
+        // Keep local settings gracefully if offline
+      }
+    );
+
     return () => {
       isMounted = false;
       unsubLive();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
@@ -111,6 +137,11 @@ export default function Layout() {
     },
   ];
 
+  const showLiveTab =
+    paymentSettings.enableStorefrontButtons !== false &&
+    paymentSettings.enableLiveShowcase !== false;
+  const visibleTabs = showLiveTab ? tabs : tabs.filter(tab => !tab.isLive);
+
   return (
     <div className="flex flex-col min-h-screen">
       <div className="flex-grow pb-16">
@@ -121,8 +152,13 @@ export default function Layout() {
         className="fixed bottom-0 left-0 right-0 h-14 theme-header border-t z-[100] shadow-xs"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <nav aria-label="Bottom Navigation" className="max-w-3xl mx-auto h-full grid grid-cols-5">
-          {tabs.map(tab => {
+        <nav
+          aria-label="Bottom Navigation"
+          className={`max-w-3xl mx-auto h-full grid ${
+            visibleTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+          }`}
+        >
+          {visibleTabs.map(tab => {
             const active = location.pathname === tab.path;
             const inactiveColor =
               tab.isLive && isLiveActive

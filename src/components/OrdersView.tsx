@@ -598,7 +598,24 @@ export default function OrdersView() {
                   </div>
 
                   <div className="flex-1 min-w-0 pr-2">
-                    <h4 className="font-bold text-sm text-gray-900 truncate">{order.productName || 'Amal Coolguard Vest'}</h4>
+                    <h4 className="font-bold text-sm text-gray-900 truncate">
+                      {order.productName || 'Amal Coolguard Vest'}
+                      {Number(order.quantity || 1) > 1 && (
+                        <span className="ml-1.5 text-xs font-extrabold text-blue-700 tabular-nums">
+                          ×{Number(order.quantity)}
+                        </span>
+                      )}
+                    </h4>
+                    {(order.selectedColor || order.selectedSize) && (
+                      <p className="text-[11px] font-bold text-indigo-700 truncate">
+                        {[
+                          order.selectedColor ? `Color: ${order.selectedColor}` : '',
+                          order.selectedSize ? `Size: ${order.selectedSize}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
                     <p className="text-xs text-gray-500 truncate">Customer: {order.customerName}</p>
                     <p className="text-sm font-extrabold text-blue-700 mt-0.5">
                       ₹{order.price || 2499}

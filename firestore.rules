@@ -48,8 +48,9 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'price']) &&
         data.keys().hasOnly([
           'name', 'price', 'discountPrice', 'description', 'imageUrl', 'galleryImages',
-          'category', 'tag', 'placement', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
+          'category', 'tag', 'placement', 'drop1', 'drop2', 'drop3', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
           'features', 'stock', 'gstPercent', 'deliveryCharge', 'estimatedDeliveryDays',
+          'colorVariants', 'availableSizes', 'fabricMaterial', 'apparelBrand', 'apparelFit',
           'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
@@ -60,6 +61,9 @@ service cloud.firestore {
         isOptString(data, 'category', 100) &&
         isOptString(data, 'tag', 60) &&
         (!('placement' in data) || data.placement == null || data.placement in ['grid', 'banner', 'deals', 'spotlight']) &&
+        isOptBool(data, 'drop1') &&
+        isOptBool(data, 'drop2') &&
+        isOptBool(data, 'drop3') &&
         isOptString(data, 'sectionLabel', 80) &&
         isOptBool(data, 'visible') &&
         isOptBool(data, 'isLive') &&
@@ -70,8 +74,13 @@ service cloud.firestore {
         isOptNumber(data, 'gstPercent') &&
         isOptNumber(data, 'deliveryCharge') &&
         isOptString(data, 'estimatedDeliveryDays', 100) &&
+        isOptString(data, 'fabricMaterial', 120) &&
+        isOptString(data, 'apparelBrand', 120) &&
+        isOptString(data, 'apparelFit', 80) &&
         (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 15 && (data.galleryImages.size() == 0 || (data.galleryImages[0] is string && data.galleryImages[0].size() <= 950000)))) &&
-        (!('features' in data) || (data.features is list && data.features.size() <= 20 && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 200))));
+        (!('features' in data) || (data.features is list && data.features.size() <= 20 && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 200)))) &&
+        (!('availableSizes' in data) || (data.availableSizes is list && data.availableSizes.size() <= 15 && (data.availableSizes.size() == 0 || (data.availableSizes[0] is string && data.availableSizes[0].size() <= 30)))) &&
+        (!('colorVariants' in data) || (data.colorVariants is list && data.colorVariants.size() <= 15 && (data.colorVariants.size() == 0 || (data.colorVariants[0] is map && data.colorVariants[0].keys().hasOnly(['id', 'colorName', 'swatchHex', 'imageUrl', 'price', 'discountPrice']) && data.colorVariants[0].colorName is string && data.colorVariants[0].colorName.size() <= 60 && data.colorVariants[0].imageUrl is string && data.colorVariants[0].imageUrl.size() <= 950000 && data.colorVariants[0].price is number && data.colorVariants[0].discountPrice is number))));
     }
 
     function isValidCategory(data) {
@@ -94,7 +103,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'orderId', 'userId', 'userEmail', 'userName', 'userPhoto', 'customerName',
           'phoneNumber', 'address', 'pincode', 'productId', 'productName', 'productCategory', 'productImage',
-          'productPrice', 'gstPercent', 'gstAmount', 'gstNumber', 'deliveryCharge',
+          'productPrice', 'quantity', 'selectedColor', 'selectedSize', 'gstPercent', 'gstAmount', 'gstNumber', 'deliveryCharge',
           'estimatedDeliveryDays', 'price', 'paymentMethod', 'paymentScreenshot',
           'referralCode', 'promoterId', 'promoterUserId', 'promoterEmail',
           'promoterCommission', 'trackingId', 'trackingUrl', 'courierName',
@@ -117,6 +126,10 @@ service cloud.firestore {
         isOptString(data, 'productCategory', 100) &&
         isOptString(data, 'productImage', 950000) &&
         isOptNumber(data, 'productPrice') &&
+        isOptNumber(data, 'quantity') &&
+        (!('quantity' in data) || data.quantity == null || data.quantity >= 1) &&
+        isOptString(data, 'selectedColor', 60) &&
+        isOptString(data, 'selectedSize', 30) &&
         isOptNumber(data, 'gstPercent') &&
         isOptNumber(data, 'gstAmount') &&
         isOptString(data, 'gstNumber', 64) &&
@@ -176,7 +189,7 @@ service cloud.firestore {
       return data.keys().hasAll(['orderId', 'buyerUserId', 'promoterId', 'productId', 'status', 'createdAt']) &&
         data.keys().hasOnly([
           'orderId', 'bookingDocId', 'buyerUserId', 'promoterId', 'promoterUserId',
-          'promoterEmail', 'productId', 'productName', 'productCategory', 'price', 'commission',
+          'promoterEmail', 'productId', 'productName', 'productCategory', 'price', 'quantity', 'selectedColor', 'selectedSize', 'commission',
           'deliveryStatus', 'courierName', 'trackingId', 'dispatchedAt', 'deliveredAt',
           'status', 'createdAt'
         ]) &&
@@ -192,6 +205,10 @@ service cloud.firestore {
         isOptString(data, 'productName', 200) &&
         isOptString(data, 'productCategory', 100) &&
         isOptNumber(data, 'price') &&
+        isOptNumber(data, 'quantity') &&
+        (!('quantity' in data) || data.quantity == null || data.quantity >= 1) &&
+        isOptString(data, 'selectedColor', 60) &&
+        isOptString(data, 'selectedSize', 30) &&
         isOptNumber(data, 'commission') &&
         isOptString(data, 'courierName', 100) &&
         isOptString(data, 'trackingId', 120) &&
@@ -231,6 +248,7 @@ service cloud.firestore {
           'blockAccountWishlist', 'blockAccountCoupons', 'blockAccountHelp',
           'enableLocationBar', 'enableLoginButton', 'enableWhatsAppWidget',
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
+          'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
           'sectionTitlesCustomized',
@@ -261,6 +279,10 @@ service cloud.firestore {
         isOptBool(data, 'enableValueDeals') &&
         isOptBool(data, 'enableSpotlight') &&
         isOptBool(data, 'enableSuggestedGrid') &&
+        isOptBool(data, 'enableStorefrontButtons') &&
+        isOptBool(data, 'enableOrderNowButton') &&
+        isOptBool(data, 'enableLiveShowcase') &&
+        isOptBool(data, 'enableCardActionButtons') &&
         isOptBool(data, 'enablePaymentGateway') &&
         isOptString(data, 'paymentGatewayName', 100) &&
         (!('paymentGatewayMode' in data) || data.paymentGatewayMode == null || data.paymentGatewayMode in ['test', 'live']) &&

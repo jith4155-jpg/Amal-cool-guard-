@@ -78,6 +78,10 @@ export interface StorePaymentSettings {
   enableValueDeals?: boolean;
   enableSpotlight?: boolean;
   enableSuggestedGrid?: boolean;
+  enableStorefrontButtons?: boolean;
+  enableOrderNowButton?: boolean;
+  enableLiveShowcase?: boolean;
+  enableCardActionButtons?: boolean;
   enablePaymentGateway?: boolean;
   paymentGatewayName?: string;
   paymentGatewayMode?: 'test' | 'live';
@@ -271,6 +275,10 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableValueDeals: true,
   enableSpotlight: true,
   enableSuggestedGrid: true,
+  enableStorefrontButtons: true,
+  enableOrderNowButton: true,
+  enableLiveShowcase: true,
+  enableCardActionButtons: true,
   enablePaymentGateway: false,
   paymentGatewayName: 'Razorpay / Custom Gateway',
   paymentGatewayMode: 'test',
@@ -327,6 +335,26 @@ export function sanitizeSectionTitles(
     sectionTitleGrid: sanitizeSectionTitleValue(raw?.sectionTitleGrid, customized),
     sectionTitlesCustomized: customized,
   };
+}
+
+export function isProductDropEnabled(
+  product: Partial<Product> | null | undefined,
+  drop: 'drop1' | 'drop2' | 'drop3'
+): boolean {
+  if (!product) return false;
+  if (drop === 'drop1') {
+    return typeof product.drop1 === 'boolean'
+      ? product.drop1
+      : product.placement === 'banner';
+  }
+  if (drop === 'drop2') {
+    return typeof product.drop2 === 'boolean'
+      ? product.drop2
+      : product.placement === 'deals';
+  }
+  return typeof product.drop3 === 'boolean'
+    ? product.drop3
+    : product.placement === 'spotlight';
 }
 
 export function formatDeliveryTimeLabel(raw?: string | null): string {
@@ -446,14 +474,20 @@ export function resolveCommissionForProduct(input: {
   };
 }
 
-export function calculateProductTotals(input: {
-  price?: number;
-  discountPrice?: number;
-  gstPercent?: number;
-  deliveryCharge?: number;
-}) {
-  const basePrice = Math.max(0, Number(input.discountPrice || input.price || 0));
-  const originalBase = Math.max(basePrice, Number(input.price || basePrice));
+export function calculateProductTotals(
+  input: {
+    price?: number;
+    discountPrice?: number;
+    gstPercent?: number;
+    deliveryCharge?: number;
+  },
+  quantity = 1
+) {
+  const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
+  const unitBasePrice = Math.max(0, Number(input.discountPrice || input.price || 0));
+  const unitOriginalBase = Math.max(unitBasePrice, Number(input.price || unitBasePrice));
+  const basePrice = unitBasePrice * safeQty;
+  const originalBase = unitOriginalBase * safeQty;
   const gstPercent = Math.max(0, Number(input.gstPercent || 0));
   const deliveryFee = Math.max(0, Number(input.deliveryCharge || 0));
 
@@ -464,10 +498,14 @@ export function calculateProductTotals(input: {
   const originalTotal = originalBase + originalGstAmount + deliveryFee;
 
   return {
+    quantity: safeQty,
+    unitBasePrice,
+    unitOriginalBase,
     basePrice,
     originalBase,
     gstPercent,
     gstAmount,
+    originalGstAmount,
     deliveryFee,
     finalTotal,
     originalTotal,

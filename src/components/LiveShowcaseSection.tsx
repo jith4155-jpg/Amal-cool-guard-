@@ -15,6 +15,7 @@ interface LiveShowcaseSectionProps {
   config: LiveSaleConfig;
   items: LiveSaleItem[];
   variant?: 'home' | 'profile';
+  showOrderNow?: boolean;
 }
 
 const BOX_THEME_STYLES: Record<LiveBoxTheme, string> = {
@@ -31,6 +32,7 @@ interface LiveCarouselCardProps {
   sectionBadge?: string;
   isProfile: boolean;
   isPlayingVideo: boolean;
+  showOrderNow?: boolean;
   onToggleVideo: () => void;
 }
 
@@ -41,6 +43,7 @@ function LiveCarouselCard({
   sectionBadge,
   isProfile,
   isPlayingVideo,
+  showOrderNow = true,
   onToggleVideo,
 }: LiveCarouselCardProps) {
   const [slideIndex, setSlideIndex] = useState(0);
@@ -159,14 +162,16 @@ function LiveCarouselCard({
           </Link>
         </div>
 
-        <div className="px-3 pb-3">
-          <Link
-            to={destLink}
-            className="theme-cta-btn h-8.5 w-full text-[11px] font-extrabold rounded-xl transition flex items-center justify-center whitespace-nowrap shadow-2xs"
-          >
-            Order Live Deal →
-          </Link>
-        </div>
+        {showOrderNow && (
+          <div className="px-3 pb-3">
+            <Link
+              to={destLink}
+              className="theme-cta-btn h-8.5 w-full text-[11px] font-extrabold rounded-xl transition flex items-center justify-center whitespace-nowrap shadow-2xs"
+            >
+              Order Live Deal →
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Pagination Dots Directly Underneath Single Multi-Slide Card */}
@@ -186,6 +191,7 @@ function LiveSingleFeaturedCard({
   sectionBadge,
   isProfile,
   isPlayingVideo,
+  showOrderNow = true,
   onToggleVideo,
 }: {
   item: LiveSaleItem;
@@ -193,6 +199,7 @@ function LiveSingleFeaturedCard({
   sectionBadge?: string;
   isProfile: boolean;
   isPlayingVideo: boolean;
+  showOrderNow?: boolean;
   onToggleVideo: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
@@ -330,15 +337,17 @@ function LiveSingleFeaturedCard({
             )}
           </div>
 
-          <div className="pt-2">
-            <Link
-              to={destLink}
-              className="theme-cta-btn h-11 w-full text-xs sm:text-sm font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-sm"
-            >
-              <span>Order Live Deal</span>
-              <span>→</span>
-            </Link>
-          </div>
+          {showOrderNow && (
+            <div className="pt-2">
+              <Link
+                to={destLink}
+                className="theme-cta-btn h-11 w-full text-xs sm:text-sm font-extrabold rounded-xl transition flex items-center justify-center gap-2 shadow-sm"
+              >
+                <span>Order Live Deal</span>
+                <span>→</span>
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -349,6 +358,7 @@ export default function LiveShowcaseSection({
   config,
   items,
   variant = 'home',
+  showOrderNow = true,
 }: LiveShowcaseSectionProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
@@ -591,6 +601,7 @@ export default function LiveShowcaseSection({
                     sectionBadge={badge}
                     isProfile={isProfile}
                     isPlayingVideo={playingVideoId === item.id}
+                    showOrderNow={showOrderNow}
                     onToggleVideo={() =>
                       setPlayingVideoId(prev => (prev === item.id ? null : item.id))
                     }
@@ -621,6 +632,7 @@ export default function LiveShowcaseSection({
                       sectionBadge={badge}
                       isProfile={isProfile}
                       isPlayingVideo={playingVideoId === item.id}
+                      showOrderNow={showOrderNow}
                       onToggleVideo={() =>
                         setPlayingVideoId(prev => (prev === item.id ? null : item.id))
                       }
@@ -667,6 +679,7 @@ export default function LiveShowcaseSection({
                         sectionBadge={badge}
                         isProfile={isProfile}
                         isPlayingVideo={playingVideoId === item.id}
+                        showOrderNow={showOrderNow}
                         onToggleVideo={() =>
                           setPlayingVideoId(prev => (prev === item.id ? null : item.id))
                         }

@@ -305,32 +305,25 @@ export default function CategoriesView() {
         {/* LEFT VERTICAL SMOOTH-SCROLLING CATEGORY RAIL */}
         <aside
           aria-label="Category list"
-          className="w-[88px] sm:w-28 md:w-36 theme-rail border-r overflow-y-auto overscroll-contain scroll-smooth no-scrollbar shrink-0 py-2 px-1.5 sm:px-2 space-y-1.5"
+          className="w-[84px] sm:w-28 md:w-32 theme-rail border-r overflow-y-auto overscroll-contain scroll-smooth no-scrollbar shrink-0 py-3 px-1.5 sm:px-2 space-y-3"
         >
-          {/* "For You" Rail Tile */}
+          {/* "For You" Circular Rail Item */}
           <button
             type="button"
             onClick={() => {
               handleSelectCategory(FOR_YOU_ID);
               setSearchQuery('');
             }}
-            className={`relative w-full flex flex-col items-center gap-1.5 py-2 px-1.5 rounded-xl border transition cursor-pointer ${
+            className={`w-full flex flex-col items-center gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group ${
               selectedCategoryId === FOR_YOU_ID && !trimmedQuery
-                ? 'theme-rail-card-active font-extrabold'
-                : 'theme-rail-card font-semibold'
+                ? 'font-extrabold theme-accent-text'
+                : 'font-semibold'
             }`}
           >
-            {selectedCategoryId === FOR_YOU_ID && !trimmedQuery && (
-              <span
-                aria-hidden="true"
-                className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
-            )}
             <div
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 transition ${
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 category-icon-spin ${
                 selectedCategoryId === FOR_YOU_ID && !trimmedQuery
-                  ? 'theme-cta-btn'
+                  ? 'theme-cta-btn shadow-sm'
                   : 'theme-alt'
               }`}
               style={{
@@ -338,6 +331,10 @@ export default function CategoriesView() {
                   selectedCategoryId === FOR_YOU_ID && !trimmedQuery
                     ? 'var(--accent)'
                     : 'var(--border-subtle)',
+                boxShadow:
+                  selectedCategoryId === FOR_YOU_ID && !trimmedQuery
+                    ? '0 4px 12px var(--accent-soft)'
+                    : undefined,
               }}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -346,12 +343,12 @@ export default function CategoriesView() {
                 <path d="M16 10a4 4 0 0 1-8 0" />
               </svg>
             </div>
-            <span className="text-[10px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
+            <span className="text-[10.5px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
               For You
             </span>
           </button>
 
-          {/* Dynamic Visible Category Tiles */}
+          {/* Dynamic Visible Circular Category Items (All Rotate 360° Continuously) */}
           {visibleCategories.map(cat => {
             const active = selectedCategoryId === cat.id && !trimmedQuery;
             const imgSrc = brokenImages[cat.id]
@@ -366,20 +363,18 @@ export default function CategoriesView() {
                   handleSelectCategory(cat.id);
                   setSearchQuery('');
                 }}
-                className={`relative w-full flex flex-col items-center gap-1.5 py-2 px-1.5 rounded-xl border transition cursor-pointer ${
-                  active ? 'theme-rail-card-active font-extrabold' : 'theme-rail-card font-semibold'
+                className={`w-full flex flex-col items-center gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group ${
+                  active ? 'font-extrabold theme-accent-text' : 'font-semibold'
                 }`}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full"
-                    style={{ backgroundColor: 'var(--accent)' }}
-                  />
-                )}
                 <div
-                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden theme-alt border-2 shrink-0 shadow-2xs"
-                  style={{ borderColor: active ? 'var(--accent)' : 'var(--border-subtle)' }}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
+                    active ? 'shadow-sm' : ''
+                  }`}
+                  style={{
+                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                    boxShadow: active ? '0 4px 12px var(--accent-soft)' : undefined,
+                  }}
                 >
                   <img
                     src={imgSrc}
@@ -389,7 +384,7 @@ export default function CategoriesView() {
                     className="w-full h-full object-cover object-center"
                   />
                 </div>
-                <span className="text-[10px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
+                <span className="text-[10.5px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
                   {cat.name}
                 </span>
               </button>

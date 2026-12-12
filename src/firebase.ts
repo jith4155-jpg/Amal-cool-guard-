@@ -1,6 +1,12 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type User as FirebaseAuthUser } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  doc,
+  getDocFromServer,
+  type Firestore,
+} from 'firebase/firestore';
 import {
   getStorage,
   ref as storageRef,
@@ -9,7 +15,7 @@ import {
   getDownloadURL,
 } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
-import { Product, ProductReview } from './data/mockProducts';
+import { Product, ProductColorVariant, ProductReview } from './data/mockProducts';
 import { type CategoryItem, getCategoryAutoImage, slugifyCategoryId } from './utils/categoryArt';
 import {
   DEFAULT_LIVE_CONFIG,
@@ -20,7 +26,20 @@ import {
 } from './utils/liveTypes';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+let dbInstance: Firestore;
+try {
+  dbInstance = initializeFirestore(
+    app,
+    {
+      experimentalForceLongPolling: true,
+      ignoreUndefinedProperties: true,
+    },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+export const db = dbInstance;
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 
@@ -157,6 +176,29 @@ export function mapProductFromDb(row: Record<string, any>, docId?: string): Prod
     row.placement === 'banner' || row.placement === 'deals' || row.placement === 'spotlight'
       ? row.placement
       : 'grid';
+  const rawVariants = Array.isArray(row.colorVariants) ? row.colorVariants : [];
+  const colorVariants: ProductColorVariant[] | undefined =
+    rawVariants.length > 0
+      ? rawVariants
+          .filter((v: any) => v && (v.colorName || v.imageUrl))
+          .slice(0, 15)
+          .map((v: any, idx: number) => {
+            const p = Math.max(0, Number(v.price ?? row.price ?? 0));
+            const dp = Math.max(0, Number(v.discountPrice ?? p));
+            return {
+              id: String(v.id || `var_${idx + 1}`).slice(0, 64),
+              colorName: String(v.colorName || `Color ${idx + 1}`).trim().slice(0, 60),
+              swatchHex: v.swatchHex ? String(v.swatchHex).trim().slice(0, 20) : '',
+              imageUrl: String(v.imageUrl || row.imageUrl || '').trim().slice(0, 950000),
+              price: p,
+              discountPrice: dp,
+            };
+          })
+      : undefined;
+  const availableSizes = Array.isArray(row.availableSizes)
+    ? row.availableSizes.map((s: any) => String(s || '').trim()).filter(Boolean).slice(0, 15)
+    : undefined;
+
   return {
     id: String(docId || row.id || ''),
     name: String(row.name || 'Amal Coolguard Vest'),
@@ -168,6 +210,9 @@ export function mapProductFromDb(row: Record<string, any>, docId?: string): Prod
     category: String(row.category || 'Coats'),
     tag: row.tag ? String(row.tag) : undefined,
     placement: validPlacement,
+    drop1: typeof row.drop1 === 'boolean' ? row.drop1 : undefined,
+    drop2: typeof row.drop2 === 'boolean' ? row.drop2 : undefined,
+    drop3: typeof row.drop3 === 'boolean' ? row.drop3 : undefined,
     sectionLabel: row.sectionLabel ? String(row.sectionLabel).trim() : '',
     visible: row.visible !== false,
     isLive: Boolean(row.isLive),
@@ -179,6 +224,11 @@ export function mapProductFromDb(row: Record<string, any>, docId?: string): Prod
     gstPercent: Number(row.gstPercent ?? 0),
     deliveryCharge: Number(row.deliveryCharge ?? 0),
     estimatedDeliveryDays: String(row.estimatedDeliveryDays ?? ''),
+    colorVariants,
+    availableSizes: availableSizes && availableSizes.length > 0 ? availableSizes : undefined,
+    fabricMaterial: row.fabricMaterial ? String(row.fabricMaterial).trim() : undefined,
+    apparelBrand: row.apparelBrand ? String(row.apparelBrand).trim() : undefined,
+    apparelFit: row.apparelFit ? String(row.apparelFit).trim() : undefined,
   };
 }
 
@@ -187,6 +237,26 @@ export function mapProductToDb(prod: Product) {
     prod.placement === 'banner' || prod.placement === 'deals' || prod.placement === 'spotlight'
       ? prod.placement
       : 'grid';
+  const cleanVariants = (prod.colorVariants || [])
+    .filter(v => v && (v.colorName?.trim() || v.imageUrl?.trim()))
+    .slice(0, 15)
+    .map((v, idx) => {
+      const baseP = Math.max(0, Number(v.price ?? prod.price ?? 0));
+      const offerP = Math.max(0, Number(v.discountPrice ?? baseP));
+      return {
+        id: String(v.id || `var_${idx + 1}`).slice(0, 64),
+        colorName: (String(v.colorName || `Color ${idx + 1}`).trim() || `Color ${idx + 1}`).slice(0, 60),
+        swatchHex: String(v.swatchHex || '').trim().slice(0, 20),
+        imageUrl: String(v.imageUrl || prod.imageUrl || '').trim().slice(0, 950000),
+        price: baseP,
+        discountPrice: offerP,
+      };
+    });
+  const cleanSizes = (prod.availableSizes || [])
+    .map(s => String(s || '').trim().slice(0, 30))
+    .filter(Boolean)
+    .slice(0, 15);
+
   return {
     name: String(prod.name || '').slice(0, 200),
     price: Math.max(0, Number(prod.price || 0)),
@@ -200,6 +270,9 @@ export function mapProductToDb(prod: Product) {
     category: String(prod.category || 'Coats').slice(0, 100),
     tag: String(prod.tag || '').trim().slice(0, 60),
     placement: validPlacement,
+    drop1: typeof prod.drop1 === 'boolean' ? prod.drop1 : validPlacement === 'banner',
+    drop2: typeof prod.drop2 === 'boolean' ? prod.drop2 : validPlacement === 'deals',
+    drop3: typeof prod.drop3 === 'boolean' ? prod.drop3 : validPlacement === 'spotlight',
     sectionLabel: String(prod.sectionLabel || '').trim().slice(0, 80),
     visible: prod.visible !== false,
     isLive: Boolean(prod.isLive),
@@ -211,6 +284,11 @@ export function mapProductToDb(prod: Product) {
     gstPercent: Math.max(0, Number(prod.gstPercent || 0)),
     deliveryCharge: Math.max(0, Number(prod.deliveryCharge || 0)),
     estimatedDeliveryDays: String(prod.estimatedDeliveryDays || '').trim().slice(0, 100),
+    colorVariants: cleanVariants,
+    availableSizes: cleanSizes,
+    fabricMaterial: String(prod.fabricMaterial || '').trim().slice(0, 120),
+    apparelBrand: String(prod.apparelBrand || '').trim().slice(0, 120),
+    apparelFit: String(prod.apparelFit || '').trim().slice(0, 80),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -303,6 +381,9 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     productCategory: String(row.productCategory ?? ''),
     productImage: String(row.productImage ?? ''),
     productPrice: Number(row.productPrice ?? 0),
+    quantity: Math.max(1, Math.floor(Number(row.quantity ?? 1))),
+    selectedColor: String(row.selectedColor ?? ''),
+    selectedSize: String(row.selectedSize ?? ''),
     gstPercent: Number(row.gstPercent ?? 0),
     gstAmount: Number(row.gstAmount ?? 0),
     gstNumber: String(row.gstNumber ?? ''),
@@ -385,6 +466,9 @@ export function mapPromoterSaleFromDb(row: Record<string, any>, docId?: string) 
     productName: String(row.productName ?? 'Amal Coolguard Vest'),
     productCategory: String(row.productCategory ?? ''),
     price: Number(row.price ?? 0),
+    quantity: Math.max(1, Math.floor(Number(row.quantity ?? 1))),
+    selectedColor: String(row.selectedColor ?? ''),
+    selectedSize: String(row.selectedSize ?? ''),
     commission: Number(row.commission ?? 100),
     deliveryStatus: (row.deliveryStatus ?? 'pending') as 'pending' | 'shipped' | 'delivered',
     courierName: String(row.courierName ?? ''),

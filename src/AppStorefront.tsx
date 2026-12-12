@@ -37,6 +37,7 @@ import {
   syncDeletedLiveItemIds,
   catalogProductToLiveItem,
   formatDeliveryTimeLabel,
+  isProductDropEnabled,
   getPaymentSettings,
   savePaymentSettingsSync,
   type StorePaymentSettings,
@@ -454,11 +455,11 @@ export default function AppStorefront() {
     });
   }, [visibleProducts, selectedCategory, searchQuery]);
 
-  // Flipkart-style Home sections when unfiltered
-  const bannerProducts = useMemo(() => {
-    const explicitlyPlaced = visibleProducts.filter(p => p.placement === 'banner');
-    return explicitlyPlaced.length > 0 ? explicitlyPlaced : visibleProducts.slice(0, 3);
-  }, [visibleProducts]);
+  // Drop-driven Home sections when unfiltered
+  const bannerProducts = useMemo(
+    () => visibleProducts.filter(p => isProductDropEnabled(p, 'drop1')),
+    [visibleProducts]
+  );
 
   const bannerSlides = useMemo(() => {
     if (bannerProducts.length === 0) return [];
@@ -484,17 +485,20 @@ export default function AppStorefront() {
   const activeBannerSlide = bannerSlides.length > 0 ? bannerSlides[safeBannerIndex] : null;
   const activeBanner = activeBannerSlide ? activeBannerSlide.product : null;
 
-  const dealProducts = useMemo(() => {
-    const explicitlyPlaced = visibleProducts.filter(p => p.placement === 'deals');
-    if (explicitlyPlaced.length > 0) return explicitlyPlaced.slice(0, 8);
-    return visibleProducts.slice(0, 6);
-  }, [visibleProducts]);
+  const dealProducts = useMemo(
+    () => visibleProducts.filter(p => isProductDropEnabled(p, 'drop2')).slice(0, 8),
+    [visibleProducts]
+  );
 
-  const spotlightProducts = useMemo(() => {
-    const explicitlyPlaced = visibleProducts.filter(p => p.placement === 'spotlight');
-    if (explicitlyPlaced.length > 0) return explicitlyPlaced.slice(0, 6);
-    return visibleProducts.slice(0, 3);
-  }, [visibleProducts]);
+  const spotlightProducts = useMemo(
+    () => visibleProducts.filter(p => isProductDropEnabled(p, 'drop3')).slice(0, 6),
+    [visibleProducts]
+  );
+
+  const showMasterButtons = paymentSettings.enableStorefrontButtons !== false;
+  const showOrderNowButton = showMasterButtons && paymentSettings.enableOrderNowButton !== false;
+  const showLiveShowcase = showMasterButtons && paymentSettings.enableLiveShowcase !== false;
+  const showCardActionButtons = showMasterButtons && paymentSettings.enableCardActionButtons !== false;
 
   const selectedCategoryObj = useMemo(
     () =>
@@ -562,7 +566,7 @@ export default function AppStorefront() {
                 }}
               >
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 category-icon-spin"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -605,7 +609,7 @@ export default function AppStorefront() {
               <img
                 src="/assets/aistudio/file_000000004d888211a2ae8deecb004de1_adbff682.png"
                 alt="Amal Coolguard"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-2 object-cover shadow-2xs shrink-0"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 object-cover shadow-2xs shrink-0 category-icon-spin"
                 style={{ borderColor: 'var(--accent)' }}
                 onError={e => {
                   (e.target as HTMLElement).style.display = 'none';
@@ -720,7 +724,7 @@ export default function AppStorefront() {
         </div>
       </header>
 
-      {/* Clean Static Circular Category Strip */}
+      {/* Continuously Rotating Circular Category Strip */}
       <div className="theme-rail border-b px-3 sm:px-6 lg:px-8 py-3 overflow-x-auto no-scrollbar fk-card-shadow">
         <div className="max-w-7xl mx-auto flex items-start gap-3 sm:gap-5 min-w-max">
           {/* For You / All Round Icon */}
@@ -730,10 +734,8 @@ export default function AppStorefront() {
             className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
           >
             <div
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 transition ${
-                selectedCategory === 'All'
-                  ? 'theme-cta-btn shadow-sm'
-                  : 'theme-alt group-hover:scale-[1.03]'
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 category-icon-spin ${
+                selectedCategory === 'All' ? 'theme-cta-btn shadow-sm' : 'theme-alt'
               }`}
               style={{
                 borderColor: selectedCategory === 'All' ? 'var(--accent)' : 'var(--border-subtle)',
@@ -773,8 +775,8 @@ export default function AppStorefront() {
                 className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
               >
                 <div
-                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 transition ${
-                    active ? 'shadow-sm' : 'group-hover:scale-[1.03]'
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
+                    active ? 'shadow-sm' : ''
                   }`}
                   style={{
                     borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -806,12 +808,17 @@ export default function AppStorefront() {
 
       {/* Main Store Container */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-7">
-        {!isFilteredView && (sessionLiveActive || catalogLiveItems.length > 0) && (
-          <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="home" />
+        {!isFilteredView && showLiveShowcase && (sessionLiveActive || catalogLiveItems.length > 0) && (
+          <LiveShowcaseSection
+            config={liveConfig}
+            items={combinedLiveItems}
+            variant="home"
+            showOrderNow={showOrderNowButton}
+          />
         )}
 
         {visibleProducts.length === 0 ? (
-          combinedLiveItems.length > 0 ? null : (
+          showLiveShowcase && combinedLiveItems.length > 0 ? null : (
             <div className="py-16 px-4 theme-card rounded-2xl border border-dashed text-center space-y-4 max-w-md mx-auto my-4 fk-card-shadow">
               <div className="w-16 h-16 theme-accent-soft border rounded-full flex items-center justify-center mx-auto">
                 <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -837,7 +844,7 @@ export default function AppStorefront() {
               <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 fk-card-shadow">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0"
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin"
                     style={{ borderColor: 'var(--accent-border)' }}
                   >
                     <img
@@ -906,6 +913,8 @@ export default function AppStorefront() {
                 onToggleWishlist={toggleWishlist}
                 onImageError={id => setBrokenImages(prev => ({ ...prev, [id]: true }))}
                 defaultDeliveryDays={paymentSettings.defaultDeliveryDays}
+                showOrderNow={showOrderNowButton}
+                showActionControls={showCardActionButtons}
                 t={t}
               />
             )}
@@ -1000,21 +1009,25 @@ export default function AppStorefront() {
             {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid with Adaptive Sizing) */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
               <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
-                <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
-                  {dealsHeading && (
-                    <div className="min-w-0">
-                      <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight truncate">
-                        {dealsHeading}
-                      </h2>
-                    </div>
-                  )}
-                  <Link
-                    to="/categories"
-                    className="h-8 sm:h-9 px-3.5 rounded-lg theme-deals-badge text-xs font-extrabold inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-90 transition"
-                  >
-                    Explore →
-                  </Link>
-                </div>
+                {(dealsHeading || showCardActionButtons) && (
+                  <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
+                    {dealsHeading && (
+                      <div className="min-w-0">
+                        <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight truncate">
+                          {dealsHeading}
+                        </h2>
+                      </div>
+                    )}
+                    {showCardActionButtons && (
+                      <Link
+                        to="/categories"
+                        className="h-8 sm:h-9 px-3.5 rounded-lg theme-deals-badge text-xs font-extrabold inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-90 transition"
+                      >
+                        Explore →
+                      </Link>
+                    )}
+                  </div>
+                )}
 
                 <div
                   className={
@@ -1094,19 +1107,23 @@ export default function AppStorefront() {
             {/* 3. Section 3 Showcase Row (Balanced Equal-Height Showcase Grid with Adaptive Sizing) */}
             {paymentSettings.enableSpotlight !== false && spotlightProducts.length > 0 && (
               <section className="space-y-3.5">
-                <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
-                  {spotlightHeading && (
-                    <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
-                      {spotlightHeading}
-                    </h2>
-                  )}
-                  <Link
-                    to="/categories"
-                    className="text-xs font-bold theme-accent-text hover:underline whitespace-nowrap"
-                  >
-                    See All →
-                  </Link>
-                </div>
+                {(spotlightHeading || showCardActionButtons) && (
+                  <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
+                    {spotlightHeading && (
+                      <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
+                        {spotlightHeading}
+                      </h2>
+                    )}
+                    {showCardActionButtons && (
+                      <Link
+                        to="/categories"
+                        className="text-xs font-bold theme-accent-text hover:underline whitespace-nowrap"
+                      >
+                        See All →
+                      </Link>
+                    )}
+                  </div>
+                )}
 
                 <div
                   className={
@@ -1198,6 +1215,8 @@ export default function AppStorefront() {
                   wishlist={wishlist}
                   onToggleWishlist={toggleWishlist}
                   defaultDeliveryDays={paymentSettings.defaultDeliveryDays}
+                  showOrderNow={showOrderNowButton}
+                  showActionControls={showCardActionButtons}
                   t={t}
                 />
               </main>
@@ -1231,6 +1250,8 @@ interface StoreProductGridProps {
   onToggleWishlist: (e: React.MouseEvent, id: string) => void;
   onImageError?: (id: string) => void;
   defaultDeliveryDays?: string;
+  showOrderNow?: boolean;
+  showActionControls?: boolean;
   t: (key: any) => string;
 }
 
@@ -1240,6 +1261,8 @@ function StoreProductCard({
   isSavedInWishlist,
   onToggleWishlist,
   defaultDeliveryDays,
+  showOrderNow = true,
+  showActionControls = true,
   t,
 }: {
   product: Product;
@@ -1247,6 +1270,8 @@ function StoreProductCard({
   isSavedInWishlist: boolean;
   onToggleWishlist: (e: React.MouseEvent, id: string) => void;
   defaultDeliveryDays?: string;
+  showOrderNow?: boolean;
+  showActionControls?: boolean;
   t: (key: any) => string;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
@@ -1292,19 +1317,21 @@ function StoreProductCard({
                 </span>
               )}
 
-              <button
-                type="button"
-                onClick={e => onToggleWishlist(e, product.id)}
-                title={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
-                aria-label={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
-                className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center text-sm shadow-sm z-10 transition active:scale-110 border cursor-pointer ${
-                  isSavedInWishlist
-                    ? 'bg-rose-50 text-rose-600 border-rose-200'
-                    : 'theme-card hover:text-rose-500'
-                }`}
-              >
-                {isSavedInWishlist ? '♥' : '♡'}
-              </button>
+              {showActionControls && (
+                <button
+                  type="button"
+                  onClick={e => onToggleWishlist(e, product.id)}
+                  title={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
+                  aria-label={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
+                  className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center text-sm shadow-sm z-10 transition active:scale-110 border cursor-pointer ${
+                    isSavedInWishlist
+                      ? 'bg-rose-50 text-rose-600 border-rose-200'
+                      : 'theme-card hover:text-rose-500'
+                  }`}
+                >
+                  {isSavedInWishlist ? '♥' : '♡'}
+                </button>
+              )}
 
               {slides.length > 1 && (
                 <span className="absolute bottom-2.5 left-2.5 bg-slate-950/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-md backdrop-blur-xs tabular-nums pointer-events-none z-10">
@@ -1358,11 +1385,13 @@ function StoreProductCard({
           </Link>
         </div>
 
-        <Link to={destLink} className="block px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0">
-          <span className="h-9 sm:h-10 w-full theme-cta-btn font-extrabold text-xs rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap">
-            {t('orderNow')}
-          </span>
-        </Link>
+        {showOrderNow && (
+          <Link to={destLink} className="block px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0">
+            <span className="h-9 sm:h-10 w-full theme-cta-btn font-extrabold text-xs rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap">
+              {t('orderNow')}
+            </span>
+          </Link>
+        )}
       </div>
 
       {/* Pagination Dots Directly Underneath Single Multi-Slide Card */}
@@ -1380,6 +1409,8 @@ function StoreProductGrid({
   wishlist,
   onToggleWishlist,
   defaultDeliveryDays,
+  showOrderNow = true,
+  showActionControls = true,
   t,
 }: StoreProductGridProps) {
   const containerClass =
@@ -1408,6 +1439,8 @@ function StoreProductGrid({
             isSavedInWishlist={Boolean(wishlist[product.id])}
             onToggleWishlist={onToggleWishlist}
             defaultDeliveryDays={defaultDeliveryDays}
+            showOrderNow={showOrderNow}
+            showActionControls={showActionControls}
             t={t}
           />
         </div>

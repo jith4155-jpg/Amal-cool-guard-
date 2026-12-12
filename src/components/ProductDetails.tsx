@@ -10,7 +10,6 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
@@ -21,7 +20,6 @@ import {
   mapLiveItemFromDb,
   mapReviewFromDb,
   mapReviewToDb,
-  uploadDataUrlToStorage,
   OperationType,
   handleFirestoreError,
 } from '../firebase';
@@ -39,11 +37,8 @@ import {
 import {
   getCatalogProducts,
   isProductDeleted,
-  compressProductImageToRange,
   getActiveReferralCode,
   syncReferralFromUrl,
-  getLocalOrders,
-  saveAllOrders,
   restoreDeletedCustomerMobile,
   getPaymentSettings,
   savePaymentSettingsSync,
@@ -59,6 +54,7 @@ import {
   formatDeliveryTimeLabel,
   resolveCommissionForProduct,
 } from '../utils/storeSync';
+import { parseSpecsFromFeatures } from '../utils/categorySpecs';
 
 type DetailedProduct = Product & { liveVideos?: string[]; isLiveDeal?: boolean };
 
@@ -94,8 +90,9 @@ export default function ProductDetails() {
   const [submittedDocId, setSubmittedDocId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderErrorMsg, setOrderErrorMsg] = useState('');
-  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
-  const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [selectedSize, setSelectedSize] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [showPriceBreakdown, setShowPriceBreakdown] = useState(false);
   const [cardPreview, setCardPreview] = useState({ number: '', expiry: '', cvv: '' });
@@ -103,6 +100,20 @@ export default function ProductDetails() {
     getSavedLocationDisplayLabel()
   );
   const [showLocationModal, setShowLocationModal] = useState(false);
+
+  useEffect(() => {
+    setQuantity(1);
+    setSelectedColorIndex(0);
+    setSelectedImageIndex(0);
+    setSelectedSize('');
+  }, [id]);
+
+  useEffect(() => {
+    if (typeof product?.stock === 'number' && Number.isFinite(product.stock) && product.stock > 0) {
+      const cap = Math.floor(product.stock);
+      setQuantity(prev => Math.max(1, Math.min(cap, prev)));
+    }
+  }, [product?.stock]);
   const addressEditedRef = useRef(false);
   const pincodeEditedRef = useRef(false);
   const galleryTouchStartXRef = useRef<number | null>(null);
@@ -464,61 +475,13 @@ export default function ProductDetails() {
     window.location.href = upiUrl;
   };
 
-  const handleScreenshotChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingScreenshot(true);
-    try {
-      const { dataUrl: compressedDataUrl } = await compressProductImageToRange(file, 20, 180);
-      let finalScreenshotUrl = compressedDataUrl;
-
-      const activeUid = auth.currentUser?.uid || user?.uid;
-      if (activeUid) {
-        const storagePath = `screenshots/${activeUid}/${submittedOrderId || 'pending'}_${Date.now()}.jpg`;
-        const uploadedUrl = await uploadDataUrlToStorage(compressedDataUrl, storagePath);
-        if (uploadedUrl) {
-          finalScreenshotUrl = uploadedUrl;
-        }
-      }
-
-      setScreenshotPreview(finalScreenshotUrl);
-
-      if (submittedOrderId) {
-        const currentOrders = getLocalOrders();
-        const updated = currentOrders.map((o: any) =>
-          o.orderId === submittedOrderId
-            ? {
-                ...o,
-                screenshot: finalScreenshotUrl,
-                paymentScreenshot: finalScreenshotUrl,
-                status: 'pending_verification',
-              }
-            : o
-        );
-        saveAllOrders(updated);
-      }
-
-      if (submittedDocId && activeUid) {
-        try {
-          await updateDoc(doc(db, 'bookings', submittedDocId), {
-            paymentScreenshot: finalScreenshotUrl.slice(0, 950000),
-            status: 'pending_verification',
-          });
-          await refreshMyOrders();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `bookings/${submittedDocId}`);
-        }
-      }
-    } catch (err) {
-      console.warn('Screenshot upload/compression err:', err);
-    } finally {
-      setUploadingScreenshot(false);
-    }
-  };
-
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product) return;
+    if (!product || submitting) return;
+    if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
+      setOrderErrorMsg('This product is currently out of stock.');
+      return;
+    }
     setOrderErrorMsg('');
 
     const fbUser = auth.currentUser;
@@ -566,7 +529,45 @@ export default function ProductDetails() {
       orderId = makeUniqueFallbackOrderId();
     }
 
-    const totals = calculateProductTotals(product);
+    const maxAllowedQty =
+      typeof product.stock === 'number' && Number.isFinite(product.stock) && product.stock > 0
+        ? Math.floor(product.stock)
+        : 99;
+    const orderQuantity = Math.max(1, Math.min(maxAllowedQty, Math.floor(quantity) || 1));
+
+    const orderVariants = Array.isArray(product.colorVariants)
+      ? product.colorVariants.filter(v => v && (v.colorName || v.imageUrl))
+      : [];
+    const orderVariant =
+      orderVariants.length > 0
+        ? orderVariants[selectedColorIndex < orderVariants.length ? selectedColorIndex : 0]
+        : null;
+    const orderSizeOpts =
+      product.availableSizes && product.availableSizes.length > 0
+        ? product.availableSizes
+        : parseSpecsFromFeatures(product.features, product.category || '').availableSizes;
+    const orderSelectedSize =
+      orderSizeOpts.length > 0
+        ? orderSizeOpts.includes(selectedSize)
+          ? selectedSize
+          : orderSizeOpts[0]
+        : '';
+    const orderSelectedColor = (orderVariant?.colorName || '').trim().slice(0, 60);
+    const pricingProduct = orderVariant
+      ? {
+          ...product,
+          price: orderVariant.price > 0 ? orderVariant.price : product.price,
+          discountPrice:
+            orderVariant.discountPrice > 0
+              ? orderVariant.discountPrice
+              : orderVariant.price > 0
+                ? orderVariant.price
+                : product.discountPrice,
+          imageUrl: orderVariant.imageUrl || product.imageUrl,
+        }
+      : product;
+
+    const totals = calculateProductTotals(pricingProduct, orderQuantity);
     const amount = totals.finalTotal;
     const estDelivery = formatDeliveryTimeLabel(
       (product.estimatedDeliveryDays || '').trim() ||
@@ -613,18 +614,8 @@ export default function ProductDetails() {
       commissionAmt = resolvedCommission.commissionAmount;
     }
 
-    let resolvedScreenshot = screenshotPreview;
-    if (resolvedScreenshot && resolvedScreenshot.startsWith('data:')) {
-      const uploadedUrl = await uploadDataUrlToStorage(
-        resolvedScreenshot,
-        `screenshots/${currentUid}/${orderId}_${Date.now()}.jpg`
-      );
-      if (uploadedUrl) resolvedScreenshot = uploadedUrl;
-    }
-    const safeScreenshot =
-      resolvedScreenshot && resolvedScreenshot.length <= 950000 ? resolvedScreenshot : null;
-
-    const rawProductImg = product.imageUrl || (product.galleryImages && product.galleryImages[0]) || '';
+    const rawProductImg =
+      orderVariant?.imageUrl || product.imageUrl || (product.galleryImages && product.galleryImages[0]) || '';
     const safeProductImage = rawProductImg && rawProductImg.length <= 950000 ? rawProductImg : '';
 
     const initialOrderStatus =
@@ -643,6 +634,9 @@ export default function ProductDetails() {
         productCategory: String(product.category || '').trim().slice(0, 100),
         productImage: safeProductImage,
         productPrice: totals.basePrice,
+        quantity: orderQuantity,
+        selectedColor: orderSelectedColor,
+        selectedSize: orderSelectedSize.slice(0, 30),
         gstPercent: totals.gstPercent,
         gstAmount: totals.gstAmount,
         gstNumber: (paymentSettings.gstNumber || '').slice(0, 64),
@@ -661,7 +655,7 @@ export default function ProductDetails() {
         promoterCommission: activeRefCode ? commissionAmt : 0,
         deliveryStatus: 'pending',
         status: initialOrderStatus,
-        paymentScreenshot: safeScreenshot,
+        paymentScreenshot: null,
         createdAt: serverTimestamp(),
       });
       createdDocId = bookingRef.id;
@@ -690,6 +684,9 @@ export default function ProductDetails() {
           productName: (product.name || '').slice(0, 200),
           productCategory: String(product.category || '').trim().slice(0, 100),
           price: amount,
+          quantity: orderQuantity,
+          selectedColor: orderSelectedColor,
+          selectedSize: orderSelectedSize.slice(0, 30),
           commission: commissionAmt,
           deliveryStatus: 'pending',
           status: initialOrderStatus,
@@ -714,6 +711,9 @@ export default function ProductDetails() {
       productImage: rawProductImg,
       imageUrl: rawProductImg,
       productPrice: totals.basePrice,
+      quantity: orderQuantity,
+      selectedColor: orderSelectedColor,
+      selectedSize: orderSelectedSize,
       gstPercent: totals.gstPercent,
       gstAmount: totals.gstAmount,
       gstNumber: paymentSettings.gstNumber || '',
@@ -732,8 +732,8 @@ export default function ProductDetails() {
       promoterCommission: activeRefCode ? commissionAmt : 0,
       deliveryStatus: 'pending',
       status: initialOrderStatus,
-      screenshot: screenshotPreview || null,
-      paymentScreenshot: screenshotPreview || null,
+      screenshot: null,
+      paymentScreenshot: null,
       createdAt: new Date().toISOString(),
     };
 
@@ -786,10 +786,36 @@ export default function ProductDetails() {
     );
   }
 
-  const imagesList =
+  const colorVariants = Array.isArray(product.colorVariants)
+    ? product.colorVariants.filter(v => v && (v.colorName || v.imageUrl))
+    : [];
+  const safeColorIdx = selectedColorIndex < colorVariants.length ? selectedColorIndex : 0;
+  const activeColorVariant = colorVariants.length > 0 ? colorVariants[safeColorIdx] : null;
+  const parsedApparelSpecs = parseSpecsFromFeatures(product.features, product.category || '');
+  const availableSizeOptions =
+    product.availableSizes && product.availableSizes.length > 0
+      ? product.availableSizes
+      : parsedApparelSpecs.availableSizes;
+  const resolvedSelectedSize =
+    availableSizeOptions.length > 0
+      ? availableSizeOptions.includes(selectedSize)
+        ? selectedSize
+        : availableSizeOptions[0]
+      : '';
+  const resolvedFabric = (product.fabricMaterial || parsedApparelSpecs.fabricMaterial || '').trim();
+  const resolvedFit = (product.apparelFit || parsedApparelSpecs.fitDetails || '').trim();
+  const resolvedBrand = (product.apparelBrand || parsedApparelSpecs.brandName || '').trim();
+
+  const baseGalleryImages = (
     product.galleryImages && product.galleryImages.length > 0
       ? product.galleryImages
-      : [product.imageUrl];
+      : [product.imageUrl]
+  ).filter(Boolean);
+  const activeDisplayImage =
+    (activeColorVariant?.imageUrl || '').trim() || baseGalleryImages[0] || product.imageUrl;
+  const imagesList = activeColorVariant?.imageUrl
+    ? Array.from(new Set([activeColorVariant.imageUrl, ...baseGalleryImages]))
+    : baseGalleryImages;
   const videosList = product.liveVideos || [];
   const totalMediaCount = imagesList.length + videosList.length;
   const safeImgIndex = selectedImageIndex < totalMediaCount ? selectedImageIndex : 0;
@@ -797,7 +823,36 @@ export default function ProductDetails() {
   const activeVideoUrl = isVideoSlide ? videosList[safeImgIndex - imagesList.length] : '';
   const activeYoutubeEmbed = activeVideoUrl ? getYoutubeEmbedUrl(activeVideoUrl) : null;
 
-  const totals = calculateProductTotals(product);
+  const hasStockCap = typeof product.stock === 'number' && Number.isFinite(product.stock);
+  const availableStock = hasStockCap ? Math.max(0, Math.floor(product.stock!)) : null;
+  const isOutOfStock = availableStock === 0;
+  const maxSelectableQuantity =
+    availableStock !== null && availableStock > 0 ? availableStock : 99;
+  const safeQuantity = Math.max(1, Math.min(maxSelectableQuantity, quantity));
+  const decreaseQuantity = () => setQuantity(prev => Math.max(1, prev - 1));
+  const increaseQuantity = () =>
+    setQuantity(prev => Math.min(maxSelectableQuantity, prev + 1));
+
+  const effectiveOriginalUnitPrice =
+    activeColorVariant && activeColorVariant.price > 0
+      ? activeColorVariant.price
+      : product.price;
+  const effectiveOfferUnitPrice =
+    activeColorVariant && activeColorVariant.discountPrice > 0
+      ? activeColorVariant.discountPrice
+      : activeColorVariant && activeColorVariant.price > 0
+        ? activeColorVariant.price
+        : product.discountPrice;
+  const activePricingProduct: DetailedProduct = {
+    ...product,
+    price: effectiveOriginalUnitPrice,
+    discountPrice: effectiveOfferUnitPrice,
+    imageUrl: activeDisplayImage,
+  };
+
+  const unitTotals = calculateProductTotals(activePricingProduct, 1);
+  const totals = calculateProductTotals(activePricingProduct, safeQuantity);
+  const unitBasePrice = unitTotals.basePrice;
   const itemBasePrice = totals.basePrice;
   const deliveryFee = totals.deliveryFee;
   const finalTotalPayable = totals.finalTotal;
@@ -816,9 +871,13 @@ export default function ProductDetails() {
       : []),
   ];
 
-  const discountPercent = product.price && product.discountPrice
-    ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
-    : 0;
+  const discountPercent =
+    effectiveOriginalUnitPrice > 0 && effectiveOfferUnitPrice < effectiveOriginalUnitPrice
+      ? Math.round(
+          ((effectiveOriginalUnitPrice - effectiveOfferUnitPrice) / effectiveOriginalUnitPrice) *
+            100
+        )
+      : 0;
 
   return (
     <div className="theme-page min-h-screen pb-32 lg:pb-20">
@@ -1017,11 +1076,14 @@ export default function ProductDetails() {
             <div className="hidden lg:block pt-2">
               <button
                 type="button"
+                disabled={isOutOfStock}
                 onClick={openCheckout}
-                className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums"
+                className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span>
-                  {t('orderNow')} — ₹{finalTotalPayable}
+                  {isOutOfStock
+                    ? 'Out of Stock'
+                    : `${t('orderNow')} — ₹${finalTotalPayable}${safeQuantity > 1 ? ` (Qty ${safeQuantity})` : ''}`}
                 </span>
               </button>
             </div>
@@ -1057,36 +1119,244 @@ export default function ProductDetails() {
                 {product.name}
               </h2>
 
-              {/* Price & Tax Breakdown Box */}
-              <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-1.5">
-                <div className="flex items-baseline gap-2.5 flex-wrap tabular-nums">
-                  {discountPercent > 0 && (
-                    <span className="text-lg sm:text-xl font-extrabold text-emerald-600">
-                      ↓{discountPercent}%
-                    </span>
-                  )}
-                  {totals.originalTotal > finalTotalPayable && (
-                    <span className="text-base sm:text-lg text-gray-400 line-through">
-                      ₹{totals.originalTotal}
-                    </span>
-                  )}
-                  <span className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                    ₹{finalTotalPayable}
-                  </span>
-                </div>
+              {/* Flipkart-Style Color Variants & Size Selector */}
+              {(colorVariants.length > 0 ||
+                availableSizeOptions.length > 0 ||
+                resolvedFabric ||
+                resolvedFit) && (
+                <div className="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-4 space-y-3.5">
+                  {colorVariants.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs sm:text-sm font-semibold text-gray-600">
+                          Color:{' '}
+                          <span className="font-extrabold text-gray-900">
+                            {activeColorVariant?.colorName}
+                          </span>
+                        </p>
+                        <span className="text-[11px] font-bold text-gray-500 tabular-nums">
+                          {colorVariants.length} {colorVariants.length === 1 ? 'color' : 'colors'}
+                        </span>
+                      </div>
 
-                <div className="text-xs font-semibold space-y-1 pt-0.5 tabular-nums">
-                  <p className="text-gray-700">
-                    Item ₹{itemBasePrice}
-                    {totals.gstPercent > 0 && ` + ${totals.gstPercent}% GST (₹${totals.gstAmount})`}
-                    {deliveryFee > 0 ? ` + Delivery ₹${deliveryFee}` : ` · ${t('freeDelivery')}`}
-                    {` = ₹${finalTotalPayable}`}
-                  </p>
-                  {paymentSettings.gstNumber && (
-                    <p className="text-[11px] text-amber-700 font-mono">
-                      GSTIN: {paymentSettings.gstNumber}
-                    </p>
+                      <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                        {colorVariants.map((variant, idx) => {
+                          const isSelected = safeColorIdx === idx;
+                          const varThumb =
+                            variant.imageUrl || baseGalleryImages[0] || product.imageUrl;
+                          const varTotals = calculateProductTotals(
+                            {
+                              ...product,
+                              price: variant.price > 0 ? variant.price : product.price,
+                              discountPrice:
+                                variant.discountPrice > 0
+                                  ? variant.discountPrice
+                                  : variant.price > 0
+                                    ? variant.price
+                                    : product.discountPrice,
+                            },
+                            1
+                          );
+                          return (
+                            <button
+                              key={variant.id || `${variant.colorName}_${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedColorIndex(idx);
+                                setSelectedImageIndex(0);
+                              }}
+                              className={`w-[82px] rounded-xl p-1.5 text-left transition shrink-0 cursor-pointer border-2 ${
+                                isSelected
+                                  ? 'border-blue-600 ring-2 ring-blue-100 bg-blue-50/40'
+                                  : 'border-gray-200 bg-white hover:border-gray-400'
+                              }`}
+                            >
+                              <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-gray-100 border border-gray-100">
+                                <img
+                                  src={varThumb}
+                                  alt={variant.colorName}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover object-center"
+                                />
+                                {variant.swatchHex && (
+                                  <span
+                                    className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full border border-white shadow-xs"
+                                    style={{ backgroundColor: variant.swatchHex }}
+                                  />
+                                )}
+                              </div>
+                              <p
+                                className={`mt-1.5 text-[11px] truncate ${
+                                  isSelected
+                                    ? 'font-extrabold text-blue-700'
+                                    : 'font-semibold text-gray-800'
+                                }`}
+                              >
+                                {variant.colorName}
+                              </p>
+                              <p className="text-[10.5px] font-extrabold text-gray-900 tabular-nums">
+                                ₹{varTotals.finalTotal}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
+
+                  {availableSizeOptions.length > 0 && (
+                    <div
+                      className={`space-y-2 ${
+                        colorVariants.length > 0 ? 'pt-2.5 border-t border-gray-100' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-xs sm:text-sm font-semibold text-gray-600">
+                          Size:{' '}
+                          <span className="font-extrabold text-gray-900">
+                            {resolvedSelectedSize}
+                          </span>
+                        </p>
+                        {resolvedFit && (
+                          <span className="text-[11px] font-bold text-gray-500">
+                            Fit: {resolvedFit}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {availableSizeOptions.map(sz => {
+                          const isSelected = resolvedSelectedSize === sz;
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              onClick={() => setSelectedSize(sz)}
+                              className={`min-w-[46px] h-10 px-3.5 rounded-xl text-xs sm:text-sm font-extrabold border-2 transition cursor-pointer whitespace-nowrap ${
+                                isSelected
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                  : 'bg-white text-gray-900 border-gray-300 hover:border-blue-500'
+                              }`}
+                            >
+                              {sz}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {(resolvedFabric || resolvedBrand || (resolvedFit && availableSizeOptions.length === 0)) && (
+                    <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-700">
+                      {resolvedBrand && (
+                        <span>
+                          <span className="text-gray-500">Brand:</span>{' '}
+                          <strong className="text-gray-900">{resolvedBrand}</strong>
+                        </span>
+                      )}
+                      {resolvedFabric && (
+                        <span>
+                          <span className="text-gray-500">Material / Fabric:</span>{' '}
+                          <strong className="text-gray-900">{resolvedFabric}</strong>
+                        </span>
+                      )}
+                      {resolvedFit && availableSizeOptions.length === 0 && (
+                        <span>
+                          <span className="text-gray-500">Fit:</span>{' '}
+                          <strong className="text-gray-900">{resolvedFit}</strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Price, Quantity Selector & Tax Breakdown Box */}
+              <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="space-y-1">
+                    <div className="flex items-baseline gap-2.5 flex-wrap tabular-nums">
+                      {discountPercent > 0 && (
+                        <span className="text-lg sm:text-xl font-extrabold text-emerald-600">
+                          ↓{discountPercent}%
+                        </span>
+                      )}
+                      {totals.originalTotal > finalTotalPayable && (
+                        <span className="text-base sm:text-lg text-gray-400 line-through">
+                          ₹{totals.originalTotal}
+                        </span>
+                      )}
+                      <span className="text-2xl sm:text-3xl font-extrabold text-gray-900">
+                        ₹{finalTotalPayable}
+                      </span>
+                    </div>
+
+                    <div className="text-xs font-semibold space-y-1 tabular-nums">
+                      <p className="text-gray-700">
+                        {safeQuantity > 1
+                          ? `${safeQuantity} × ₹${unitBasePrice} = ₹${itemBasePrice}`
+                          : `Item ₹${itemBasePrice}`}
+                        {totals.gstPercent > 0 && ` + ${totals.gstPercent}% GST (₹${totals.gstAmount})`}
+                        {deliveryFee > 0 ? ` + Delivery ₹${deliveryFee}` : ` · ${t('freeDelivery')}`}
+                        {` = ₹${finalTotalPayable}`}
+                      </p>
+                      {paymentSettings.gstNumber && (
+                        <p className="text-[11px] text-amber-700 font-mono">
+                          GSTIN: {paymentSettings.gstNumber}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Interactive Quantity Stepper */}
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                      Quantity
+                    </span>
+                    <div className="inline-flex items-center rounded-xl border border-gray-300 bg-white overflow-hidden shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={decreaseQuantity}
+                        disabled={safeQuantity <= 1 || isOutOfStock}
+                        aria-label="Decrease quantity"
+                        className="w-9 h-9 flex items-center justify-center text-base font-extrabold text-gray-800 hover:bg-gray-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span
+                        aria-live="polite"
+                        className="min-w-[2.25rem] px-2 text-center text-sm font-extrabold text-gray-900 tabular-nums select-none"
+                      >
+                        {safeQuantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={increaseQuantity}
+                        disabled={safeQuantity >= maxSelectableQuantity || isOutOfStock}
+                        aria-label="Increase quantity"
+                        className="w-9 h-9 flex items-center justify-center text-base font-extrabold text-gray-800 hover:bg-gray-100 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                    {availableStock !== null && (
+                      <span
+                        className={`text-[10.5px] font-bold tabular-nums ${
+                          isOutOfStock
+                            ? 'text-red-600'
+                            : availableStock <= 5
+                              ? 'text-amber-700'
+                              : 'text-gray-500'
+                        }`}
+                      >
+                        {isOutOfStock
+                          ? 'Out of stock'
+                          : safeQuantity >= maxSelectableQuantity
+                            ? `Max ${availableStock} in stock`
+                            : `${availableStock} in stock`}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1321,20 +1591,28 @@ export default function ProductDetails() {
       {/* Mobile / Tablet Sticky Bottom Purchase CTA */}
       <div className="lg:hidden fixed bottom-14 left-0 right-0 theme-header border-t px-3 py-2.5 flex items-center justify-between gap-3 shadow-lg z-40">
         <div className="min-w-0 tabular-nums">
-          {totals.originalTotal > finalTotalPayable && (
-            <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
-              ₹{totals.originalTotal}
-            </p>
-          )}
+          <div className="flex items-center gap-1.5">
+            {totals.originalTotal > finalTotalPayable && (
+              <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
+                ₹{totals.originalTotal}
+              </p>
+            )}
+            {safeQuantity > 1 && (
+              <span className="text-[10.5px] font-bold theme-accent-text leading-none">
+                Qty {safeQuantity}
+              </span>
+            )}
+          </div>
           <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">₹{finalTotalPayable}</p>
         </div>
 
         <button
           type="button"
+          disabled={isOutOfStock}
           onClick={openCheckout}
-          className="theme-cta-btn h-11 px-6 font-extrabold text-sm rounded-xl shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+          className="theme-cta-btn h-11 px-6 font-extrabold text-sm rounded-xl shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <span>{t('orderNow')} — ₹{finalTotalPayable}</span>
+          <span>{isOutOfStock ? 'Out of Stock' : `${t('orderNow')} — ₹${finalTotalPayable}`}</span>
         </button>
       </div>
 
@@ -1559,7 +1837,7 @@ export default function ProductDetails() {
                     <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
                       <div className="w-16 h-16 rounded-lg overflow-hidden border border-gray-200 bg-transparent shrink-0">
                         <img
-                          src={product.imageUrl}
+                          src={activeDisplayImage}
                           alt={product.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover object-center"
@@ -1567,7 +1845,17 @@ export default function ProductDetails() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-gray-900 truncate">{product.name}</p>
-                        <p className="text-xs text-gray-500 mt-0.5 tabular-nums">Qty: 1</p>
+                        {(activeColorVariant?.colorName || resolvedSelectedSize) && (
+                          <p className="text-[11px] font-semibold text-gray-600 mt-0.5 truncate">
+                            {[
+                              activeColorVariant?.colorName ? `Color: ${activeColorVariant.colorName}` : '',
+                              resolvedSelectedSize ? `Size: ${resolvedSelectedSize}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                        <p className="text-xs text-gray-500 mt-0.5 tabular-nums">Qty: {safeQuantity}</p>
                         <p className="text-sm font-extrabold text-gray-900 mt-1 tabular-nums">
                           ₹{finalTotalPayable}
                         </p>
@@ -1605,7 +1893,9 @@ export default function ProductDetails() {
                       <span className="text-gray-500">Need help with this order?</span>
                       <a
                         href={`https://wa.me/91${formData.whatsappNumber || '6238113451'}?text=${encodeURIComponent(
-                          `Hello Amal Coolguard Support,\nOrder ID: #${submittedOrderId}\nProduct: ${product.name}\nAmount: ₹${finalTotalPayable}`
+                          `Hello Amal Coolguard Support,\nOrder ID: #${submittedOrderId}\nProduct: ${product.name}${
+                            activeColorVariant?.colorName ? `\nColor: ${activeColorVariant.colorName}` : ''
+                          }${resolvedSelectedSize ? `\nSize: ${resolvedSelectedSize}` : ''}\nQty: ${safeQuantity}\nAmount: ₹${finalTotalPayable}`
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -1754,11 +2044,18 @@ export default function ProductDetails() {
                 {/* Sticky Step 1 Footer */}
                 <div className="theme-header sticky bottom-0 border-t px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
                   <div className="tabular-nums">
-                    {totals.originalTotal > finalTotalPayable && (
-                      <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
-                        ₹{totals.originalTotal}
-                      </p>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {totals.originalTotal > finalTotalPayable && (
+                        <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
+                          ₹{totals.originalTotal}
+                        </p>
+                      )}
+                      {safeQuantity > 1 && (
+                        <span className="text-[10.5px] font-bold theme-accent-text leading-none">
+                          Qty {safeQuantity}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                       ₹{finalTotalPayable}
                     </p>
@@ -1816,27 +2113,60 @@ export default function ProductDetails() {
                     </button>
                   </div>
 
-                  {/* Product Summary Card */}
+                  {/* Product Summary Card with Interactive Quantity Control */}
                   <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
                     <div className="flex items-start gap-3.5">
-                      <div className="flex flex-col items-center gap-1.5 shrink-0">
+                      <div className="flex flex-col items-center gap-2 shrink-0">
                         <div className="w-20 h-20 rounded-lg overflow-hidden border border-gray-200 bg-transparent">
                           <img
-                            src={product.imageUrl}
+                            src={activeDisplayImage}
                             alt={product.name}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover object-center"
                           />
                         </div>
-                        <span className="px-2 py-0.5 rounded border border-gray-200 bg-gray-50 text-[11px] font-bold text-gray-700 tabular-nums">
-                          Qty: 1
-                        </span>
+                        <div className="inline-flex items-center rounded-lg border border-gray-300 bg-gray-50 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={decreaseQuantity}
+                            disabled={safeQuantity <= 1 || isOutOfStock}
+                            aria-label="Decrease quantity"
+                            className="w-7 h-7 flex items-center justify-center text-sm font-extrabold text-gray-800 hover:bg-gray-200/70 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <span
+                            aria-live="polite"
+                            className="min-w-[1.75rem] px-1 text-center text-xs font-extrabold text-gray-900 tabular-nums select-none"
+                          >
+                            {safeQuantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={increaseQuantity}
+                            disabled={safeQuantity >= maxSelectableQuantity || isOutOfStock}
+                            aria-label="Increase quantity"
+                            className="w-7 h-7 flex items-center justify-center text-sm font-extrabold text-gray-800 hover:bg-gray-200/70 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex-1 min-w-0 space-y-1">
                         <p className="text-sm font-bold text-gray-900 leading-snug line-clamp-2">
                           {product.name}
                         </p>
+                        {(activeColorVariant?.colorName || resolvedSelectedSize) && (
+                          <p className="text-[11px] font-semibold text-gray-600 truncate">
+                            {[
+                              activeColorVariant?.colorName ? `Color: ${activeColorVariant.colorName}` : '',
+                              resolvedSelectedSize ? `Size: ${resolvedSelectedSize}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
                         <div className="inline-flex items-center gap-1.5 text-xs">
                           <span className="bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums">
                             {product.rating || 4.8} ★
@@ -1857,7 +2187,29 @@ export default function ProductDetails() {
                           <span className="text-base font-extrabold text-gray-900">
                             ₹{finalTotalPayable}
                           </span>
+                          {safeQuantity > 1 && (
+                            <span className="text-[11px] font-semibold text-gray-500">
+                              (₹{unitTotals.finalTotal} each)
+                            </span>
+                          )}
                         </div>
+                        {availableStock !== null && (
+                          <p
+                            className={`text-[10.5px] font-semibold tabular-nums ${
+                              isOutOfStock
+                                ? 'text-red-600'
+                                : safeQuantity >= maxSelectableQuantity
+                                  ? 'text-amber-700'
+                                  : 'text-gray-500'
+                            }`}
+                          >
+                            {isOutOfStock
+                              ? 'Out of stock'
+                              : safeQuantity >= maxSelectableQuantity
+                                ? `Max ${availableStock} available in stock`
+                                : `${availableStock} available in stock`}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1874,7 +2226,9 @@ export default function ProductDetails() {
                     <h3 className="text-sm font-extrabold text-gray-900">Price Details</h3>
                     <div className="space-y-2 text-xs sm:text-sm tabular-nums">
                       <div className="flex items-center justify-between text-gray-700">
-                        <span>Selling Price</span>
+                        <span>
+                          Price ({safeQuantity} {safeQuantity === 1 ? 'item' : 'items'})
+                        </span>
                         <span className="font-semibold text-gray-900">₹{totals.originalTotal}</span>
                       </div>
                       {savingsAmount > 0 && (
@@ -1916,22 +2270,30 @@ export default function ProductDetails() {
                 {/* Sticky Step 2 Footer */}
                 <div className="theme-header sticky bottom-0 border-t px-4 py-3 flex items-center justify-between gap-4 shadow-sm">
                   <div className="tabular-nums">
-                    {totals.originalTotal > finalTotalPayable && (
-                      <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
-                        ₹{totals.originalTotal}
-                      </p>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {totals.originalTotal > finalTotalPayable && (
+                        <p className="text-[11px] text-[var(--text-muted)] line-through leading-none">
+                          ₹{totals.originalTotal}
+                        </p>
+                      )}
+                      {safeQuantity > 1 && (
+                        <span className="text-[10.5px] font-bold theme-accent-text leading-none">
+                          Qty {safeQuantity}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">
                       ₹{finalTotalPayable}
                     </p>
                   </div>
                   <button
                     type="button"
+                    disabled={isOutOfStock}
                     onClick={() => {
                       setOrderErrorMsg('');
                       setCheckoutStep(3);
                     }}
-                    className="theme-cta-btn h-11 px-8 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap"
+                    className="theme-cta-btn h-11 px-8 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Continue
                   </button>
@@ -1949,7 +2311,9 @@ export default function ProductDetails() {
                       className="w-full px-4 py-3 flex items-center justify-between text-left"
                     >
                       <span className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-700">
-                        <span>Total Amount</span>
+                        <span>
+                          Total Amount{safeQuantity > 1 ? ` (Qty ${safeQuantity})` : ''}
+                        </span>
                         <svg
                           className={`w-4 h-4 transition-transform ${showPriceBreakdown ? 'rotate-180' : ''}`}
                           viewBox="0 0 24 24"
@@ -1967,7 +2331,9 @@ export default function ProductDetails() {
                     {showPriceBreakdown && (
                       <div className="px-4 pb-3 pt-1 border-t border-blue-200/70 text-xs text-gray-700 space-y-1 tabular-nums">
                         <div className="flex justify-between">
-                          <span>Item Price</span>
+                          <span>
+                            Item Price ({safeQuantity} × ₹{unitBasePrice})
+                          </span>
                           <span>₹{itemBasePrice}</span>
                         </div>
                         {totals.gstPercent > 0 && (
@@ -2050,7 +2416,7 @@ export default function ProductDetails() {
                               <button
                                 type="button"
                                 onClick={() => triggerUpiPayment('PAY', finalTotalPayable)}
-                                className="w-full h-10 rounded-lg border border-blue-600 text-blue-700 font-bold text-xs hover:bg-blue-50 transition flex items-center justify-center gap-2"
+                                className="w-full h-10 rounded-lg border border-blue-600 text-blue-700 font-bold text-xs hover:bg-blue-50 transition flex items-center justify-center gap-2 cursor-pointer"
                               >
                                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                   <rect x="6" y="2" width="12" height="20" rx="2" />
@@ -2058,46 +2424,6 @@ export default function ProductDetails() {
                                 </svg>
                                 <span>Open UPI App (GPay / PhonePe / Paytm)</span>
                               </button>
-
-                              {/* Optional UPI receipt attachment */}
-                              <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2 bg-gray-50/70">
-                                <p className="text-[11px] font-semibold text-gray-700">
-                                  Attach payment screenshot (optional)
-                                </p>
-                                {uploadingScreenshot && (
-                                  <p className="text-[11px] font-semibold text-blue-700">
-                                    Optimizing screenshot...
-                                  </p>
-                                )}
-                                {screenshotPreview ? (
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-12 h-12 rounded-md overflow-hidden border border-gray-200 shrink-0">
-                                      <img
-                                        src={screenshotPreview}
-                                        alt="Payment screenshot"
-                                        className="w-full h-full object-cover object-center"
-                                      />
-                                    </div>
-                                    <span className="text-xs font-bold text-emerald-700 flex-1">
-                                      Receipt attached
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setScreenshotPreview(null)}
-                                      className="text-xs font-bold text-red-600 hover:underline"
-                                    >
-                                      Remove
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={handleScreenshotChange}
-                                    className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-gray-300 file:text-xs file:font-bold file:bg-white file:text-gray-800 hover:file:bg-gray-100 cursor-pointer"
-                                  />
-                                )}
-                              </div>
 
                               <button
                                 type="submit"

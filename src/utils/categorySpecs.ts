@@ -11,13 +11,34 @@ export interface ProductSpecDraft {
   // Apparel / Coats / Dresses / Shirts / Footwear
   availableSizes: string[];
   fabricMaterial: string;
+  fitDetails: string;
   color: string;
   // General extra highlights
   extraHighlights: string;
 }
 
-export const APPAREL_SIZES = ['S', 'M', 'L', 'XL', 'XXL'] as const;
+export const APPAREL_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'] as const;
 export const FOOTWEAR_SIZES = ['6', '7', '8', '9', '10', '11'] as const;
+
+export const APPAREL_FABRIC_PRESETS = [
+  'Cotton',
+  'Rayon',
+  'Linen',
+  'Cotton Blend',
+  'Silk Blend',
+  'Georgette',
+  'Heat-Reflective Poly',
+  'Ice-Silk',
+] as const;
+
+export const APPAREL_FIT_PRESETS = [
+  'Regular Fit',
+  'Relaxed Fit',
+  'Slim Fit',
+  'A-Line',
+  'Flared',
+  'Oversized',
+] as const;
 
 export const ELECTRONICS_PORTS = [
   'USB-C',
@@ -37,8 +58,9 @@ export const DEFAULT_PRODUCT_SPEC_DRAFT: ProductSpecDraft = {
   portType: 'USB-C',
   hasWarranty: true,
   warrantyPeriod: '1 Year',
-  availableSizes: ['M', 'L', 'XL'],
+  availableSizes: ['S', 'M', 'L', 'XL', 'XXL'],
   fabricMaterial: '',
+  fitDetails: 'Regular Fit',
   color: '',
   extraHighlights: '',
 };
@@ -150,6 +172,10 @@ export function isFootwearCategory(categoryName?: string): boolean {
   );
 }
 
+export function isDressOrApparelCategory(categoryName?: string): boolean {
+  return detectCategorySpecType(categoryName) === 'apparel';
+}
+
 export function resolveActiveSpecType(
   categoryName: string,
   templateMode: 'auto' | SpecTemplateType
@@ -196,6 +222,10 @@ export function buildFeaturesFromSpecs(
     if (fabric) {
       list.push(`Fabric / Material: ${fabric}`);
     }
+    const fit = specs.fitDetails.trim();
+    if (fit) {
+      list.push(`Fit: ${fit}`);
+    }
     const color = specs.color.trim();
     if (color) {
       list.push(`Color: ${color}`);
@@ -236,14 +266,15 @@ export function parseSpecsFromFeatures(
   const draft: ProductSpecDraft = {
     ...DEFAULT_PRODUCT_SPEC_DRAFT,
     templateMode: 'auto',
-    availableSizes: detected === 'apparel' ? [] : [],
+    fitDetails: '',
+    availableSizes: [],
   };
 
   if (!Array.isArray(features) || features.length === 0) {
     return {
       ...DEFAULT_PRODUCT_SPEC_DRAFT,
       templateMode: 'auto',
-      availableSizes: isFootwearCategory(categoryName) ? ['7', '8', '9'] : ['M', 'L', 'XL'],
+      availableSizes: isFootwearCategory(categoryName) ? ['7', '8', '9'] : ['S', 'M', 'L', 'XL', 'XXL'],
     };
   }
 
@@ -284,6 +315,9 @@ export function parseSpecsFromFeatures(
     } else if (lower.startsWith('fabric / material:') || lower.startsWith('fabric:') || lower.startsWith('material:')) {
       const idx = item.indexOf(':');
       draft.fabricMaterial = item.slice(idx + 1).trim();
+    } else if (lower.startsWith('fit:')) {
+      draft.fitDetails = item.slice(4).trim();
+      draft.templateMode = detected === 'apparel' ? 'auto' : 'apparel';
     } else if (lower.startsWith('color:')) {
       draft.color = item.slice(6).trim();
     } else {
