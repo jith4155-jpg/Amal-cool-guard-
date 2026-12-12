@@ -19,6 +19,7 @@ import {
   getLocalOrders,
   mergeRemoteCatalogProducts,
   resolveOrderProductImage,
+  resolveShipmentStageIndex,
   saveAllOrders,
   safeJsonParse,
 } from '../utils/storeSync';
@@ -50,6 +51,8 @@ export default function OrdersView() {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackFeedback, setTrackFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [refreshingGuest, setRefreshingGuest] = useState(false);
+  const [refreshingTrackingId, setRefreshingTrackingId] = useState<string | null>(null);
+  const [trackingRefreshedMsg, setTrackingRefreshedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const syncLocal = () => {
@@ -143,6 +146,57 @@ export default function OrdersView() {
       setRefreshingGuest(false);
     }
   }, []);
+
+  const handleRefreshSingleOrderTracking = useCallback(
+    async (order: any) => {
+      const targetKey = String(order.orderId || order.id || '');
+      if (!targetKey) return;
+      setRefreshingTrackingId(targetKey);
+      try {
+        let mapped: any = null;
+        const docKey = String(order.docId || order.id || '');
+        if (docKey && docKey !== order.orderId) {
+          try {
+            const snap = await getDoc(doc(db, 'bookings', docKey));
+            if (snap.exists()) mapped = mapBookingFromDb(snap.data(), snap.id);
+          } catch {
+            // fallback to orderId query
+          }
+        }
+        if (!mapped && order.orderId) {
+          try {
+            const q = query(collection(db, 'bookings'), where('orderId', '==', String(order.orderId)));
+            const snaps = await getDocs(q);
+            if (!snaps.empty) {
+              mapped = mapBookingFromDb(snaps.docs[0].data(), snaps.docs[0].id);
+            }
+          } catch {
+            // ignore
+          }
+        }
+
+        if (mapped) {
+          const existing = getLocalOrders();
+          const idx = existing.findIndex(
+            o => (o.orderId && o.orderId === mapped.orderId) || (o.id && o.id === mapped.id)
+          );
+          if (idx >= 0) existing[idx] = { ...existing[idx], ...mapped };
+          else existing.unshift(mapped);
+          saveAllOrders(existing);
+          setLocalOrdersState(existing);
+        }
+
+        if (user) {
+          await refreshMyOrders();
+        }
+        setTrackingRefreshedMsg(targetKey);
+        setTimeout(() => setTrackingRefreshedMsg(prev => (prev === targetKey ? null : prev)), 3000);
+      } finally {
+        setRefreshingTrackingId(null);
+      }
+    },
+    [user, refreshMyOrders]
+  );
 
   useEffect(() => {
     if (!authReady) return;
@@ -570,11 +624,23 @@ export default function OrdersView() {
                   const isDispatched =
                     order.deliveryStatus === 'shipped' || order.deliveryStatus === 'delivered';
                   const isDelivered = order.deliveryStatus === 'delivered';
+                  const stageIdx = resolveShipmentStageIndex(order);
+                  const liveStageLabel =
+                    order.shipmentStatus ||
+                    (isDelivered
+                      ? 'Delivered'
+                      : isDispatched
+                      ? 'Picked Up & In Transit'
+                      : isConfirmed
+                      ? 'Confirmed • Preparing Dispatch'
+                      : 'Awaiting Confirmation');
+                  const isRefreshingThis = refreshingTrackingId === targetId;
+
                   return (
-                    <div className="bg-sky-50/80 border border-sky-200 p-3 rounded-2xl mt-3 space-y-2">
+                    <div className="bg-sky-50/80 border border-sky-200 p-3.5 rounded-2xl mt-3 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-[11px] font-extrabold text-sky-950 flex items-center gap-1.5">
-                          <span>🚚</span> Delivery &amp; Courier Status (ഡെലിവറി സ്റ്റാറ്റസ്)
+                          <span>🚚</span> Live Delivery &amp; AWB Tracking
                         </span>
                         <span
                           className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
@@ -587,58 +653,87 @@ export default function OrdersView() {
                               : 'bg-white text-gray-600 border border-gray-200'
                           }`}
                         >
-                          {isDelivered
-                            ? '✓ Delivered (ഡെലിവറി ചെയ്തു)'
-                            : isDispatched
-                            ? '🚚 Courier Sent (കൊറിയർ അയച്ചു)'
-                            : isConfirmed
-                            ? 'Ready for Courier'
-                            : 'Awaiting Confirmation'}
+                          {liveStageLabel}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold">
+                      {/* 4-Step Live Shipment Timeline */}
+                      <div className="grid grid-cols-4 gap-1 text-center text-[9.5px] font-bold">
                         <div
-                          className={`p-2 rounded-xl border ${
-                            isConfirmed || isDispatched
+                          className={`p-1.5 rounded-lg border ${
+                            isConfirmed || stageIdx >= 0
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                               : 'bg-white border-gray-200 text-gray-500'
                           }`}
                         >
-                          <p>{isConfirmed || isDispatched ? '✓ Confirmed' : '1. Ordered'}</p>
+                          <p>{isConfirmed || stageIdx >= 0 ? '✓ Booked' : '1. Ordered'}</p>
                         </div>
                         <div
-                          className={`p-2 rounded-xl border ${
-                            isDispatched
+                          className={`p-1.5 rounded-lg border ${
+                            stageIdx >= 1 || isDispatched
                               ? 'bg-sky-600 border-sky-700 text-white'
                               : 'bg-white border-gray-200 text-gray-500'
                           }`}
                         >
-                          <p>🚚 Courier Sent</p>
-                          <p className="text-[9px] opacity-90 font-normal">കൊറിയർ അയച്ചു</p>
+                          <p>Picked Up</p>
                         </div>
                         <div
-                          className={`p-2 rounded-xl border ${
-                            isDelivered
+                          className={`p-1.5 rounded-lg border ${
+                            stageIdx >= 2 || isDelivered
+                              ? 'bg-indigo-600 border-indigo-700 text-white'
+                              : 'bg-white border-gray-200 text-gray-500'
+                          }`}
+                        >
+                          <p>{stageIdx === 3 ? 'Out for Del.' : 'In Transit'}</p>
+                        </div>
+                        <div
+                          className={`p-1.5 rounded-lg border ${
+                            isDelivered || stageIdx >= 4
                               ? 'bg-emerald-600 border-emerald-700 text-white'
                               : 'bg-white border-gray-200 text-gray-500'
                           }`}
                         >
-                          <p>📦 Delivered</p>
-                          <p className="text-[9px] opacity-90 font-normal">ഡെലിവറി ചെയ്തു</p>
+                          <p>Delivered</p>
                         </div>
                       </div>
 
-                      {(order.courierName || order.dispatchedAt || order.deliveredAt) && (
-                        <p className="text-[10px] text-sky-900 font-semibold flex flex-wrap gap-x-3 gap-y-0.5">
-                          {order.courierName && <span>Courier: {order.courierName}</span>}
-                          {order.dispatchedAt && (
-                            <span>Dispatched: {new Date(order.dispatchedAt).toLocaleDateString()}</span>
+                      {(order.currentLocation || order.courierName || order.dispatchedAt || order.lastTrackedAt) && (
+                        <div className="bg-white/90 border border-sky-200 rounded-xl p-2.5 text-[10.5px] text-sky-950 space-y-1">
+                          {order.currentLocation && (
+                            <p className="font-bold text-emerald-800">
+                              📍 Current Hub: {order.currentLocation}
+                            </p>
                           )}
-                          {order.deliveredAt && (
-                            <span>Delivered: {new Date(order.deliveredAt).toLocaleDateString()}</span>
-                          )}
-                        </p>
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sky-900 font-semibold">
+                            {order.courierName && <span>Courier: {order.courierName}</span>}
+                            {order.dispatchedAt && (
+                              <span>Booked: {new Date(order.dispatchedAt).toLocaleDateString()}</span>
+                            )}
+                            {order.lastTrackedAt && (
+                              <span>
+                                Synced: {new Date(order.lastTrackedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                            {order.deliveredAt && (
+                              <span>Delivered: {new Date(order.deliveredAt).toLocaleDateString()}</span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {(isConfirmed || order.trackingId) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRefreshSingleOrderTracking(order)}
+                          disabled={isRefreshingThis}
+                          className="w-full bg-white hover:bg-sky-100 text-sky-900 border border-sky-300 font-extrabold text-[11px] py-1.5 px-3 rounded-xl transition cursor-pointer disabled:opacity-60"
+                        >
+                          {isRefreshingThis
+                            ? '⏳ Refreshing Shipment Status...'
+                            : trackingRefreshedMsg === targetId
+                            ? '✓ Live Status Synced!'
+                            : '🔄 Refresh Live Tracking Status'}
+                        </button>
                       )}
                     </div>
                   );
@@ -656,13 +751,13 @@ export default function OrdersView() {
                   </div>
                 )}
 
-                {/* Live Tracking ID Card when added by Admin */}
+                {/* Live Tracking ID Card (Auto-assigned on approval) */}
                 {order.trackingId && (
                   <div className="bg-blue-50 border border-blue-200 p-3.5 rounded-2xl mt-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-[10px] font-extrabold text-blue-800 uppercase tracking-wider">
-                          🚚 Order Tracking ID {order.courierName ? `(${order.courierName})` : ''}
+                          🚚 AWB Tracking ID {order.courierName ? `(${order.courierName})` : ''}
                         </p>
                         <a
                           href={
@@ -688,7 +783,7 @@ export default function OrdersView() {
                         }}
                         className="bg-white hover:bg-blue-100 text-blue-800 border border-blue-300 font-extrabold text-[11px] px-3 py-1.5 rounded-xl shadow-xs shrink-0 transition"
                       >
-                        {copiedTrackingId === targetId ? '✓ Copied!' : '📋 Copy ID'}
+                        {copiedTrackingId === targetId ? '✓ Copied!' : '📋 Copy AWB'}
                       </button>
                     </div>
 
@@ -703,7 +798,7 @@ export default function OrdersView() {
                       className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition"
                     >
                       <span>🌐</span>
-                      <span>Track Order in Google / Browser</span>
+                      <span>Track on {order.courierName || 'Courier'} Website</span>
                     </a>
                   </div>
                 )}

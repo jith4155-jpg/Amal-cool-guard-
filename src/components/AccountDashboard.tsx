@@ -9,6 +9,7 @@ import {
   mergeRemoteCatalogProducts,
   catalogProductToLiveItem,
   getPromoterShareLink,
+  getLocalOrders,
   safeJsonParse,
   getLiveConfig,
   saveLiveConfig,
@@ -271,6 +272,54 @@ export default function AccountDashboard() {
             </div>
           </div>
 
+          {/* Guest Active Shipment & Tracking Preview in Profile */}
+          {(() => {
+            const guestActiveOrders = getLocalOrders().filter(
+              o =>
+                o.status?.toLowerCase() !== 'cancelled' &&
+                o.status?.toLowerCase() !== 'rejected' &&
+                (o.trackingId || o.status?.toLowerCase() === 'confirmed')
+            );
+            if (guestActiveOrders.length === 0) return null;
+            return (
+              <div className="mt-4 theme-card p-4 rounded-2xl border space-y-2.5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[var(--text-primary)] flex items-center gap-1.5">
+                    <span>🚚</span> Active Shipment &amp; AWB Tracking
+                  </span>
+                  <Link to="/orders" className="text-[11px] font-bold theme-accent-text hover:underline">
+                    View All →
+                  </Link>
+                </div>
+                {guestActiveOrders.slice(0, 2).map(ord => (
+                  <div
+                    key={ord.orderId || ord.id}
+                    className="theme-alt p-2.5 rounded-xl border text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold truncate">
+                        #{ord.orderId || ord.id} • {ord.productName || 'Order'}
+                      </span>
+                      <span className="text-[10px] font-extrabold bg-sky-600 text-white px-2 py-0.5 rounded-full shrink-0">
+                        {ord.shipmentStatus || (ord.deliveryStatus === 'delivered' ? 'Delivered' : 'Booked')}
+                      </span>
+                    </div>
+                    {ord.trackingId && (
+                      <p className="text-[11px] font-mono font-bold text-blue-700">
+                        {ord.courierName || 'Courier'} • AWB: {ord.trackingId}
+                      </p>
+                    )}
+                    {ord.currentLocation && (
+                      <p className="text-[10.5px] text-emerald-700 font-semibold">
+                        📍 {ord.currentLocation}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
           {/* Clean Promoter Page Link ONLY */}
           <div className="mt-4">
             <Link
@@ -452,16 +501,20 @@ export default function AccountDashboard() {
 
         {/* Live Courier & Delivery Section inside Customer Profile */}
         {myOrders.length > 0 && (
-          <button
-            type="button"
-            onClick={() => navigate('/orders')}
-            className="w-full text-left bg-sky-50 hover:bg-sky-100/80 border border-sky-200 p-3 rounded-xl space-y-1.5 transition"
-          >
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="w-full bg-sky-50 border border-sky-200 p-3 rounded-xl space-y-2">
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="w-full text-left flex items-center justify-between gap-2 flex-wrap cursor-pointer"
+            >
               <span className="text-[10px] font-extrabold text-sky-900 uppercase tracking-wider flex items-center gap-1">
-                <span>🚚</span> Delivery &amp; Courier Status (കൊറിയർ / ഡെലിവറി)
+                <span>🚚</span> Delivery &amp; Live AWB Tracking
               </span>
-              {latestActiveOrder?.deliveryStatus === 'delivered' ? (
+              {latestActiveOrder?.shipmentStatus ? (
+                <span className="text-[10px] font-black bg-sky-600 text-white px-2 py-0.5 rounded-full">
+                  {latestActiveOrder.shipmentStatus}
+                </span>
+              ) : latestActiveOrder?.deliveryStatus === 'delivered' ? (
                 <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-full">
                   📦 Delivered
                 </span>
@@ -474,13 +527,64 @@ export default function AccountDashboard() {
                   ⏳ Processing
                 </span>
               )}
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-sky-900 font-bold gap-2 flex-wrap">
+            </button>
+
+            {myOrders
+              .filter(
+                o =>
+                  o.status?.toLowerCase() !== 'cancelled' &&
+                  o.status?.toLowerCase() !== 'rejected' &&
+                  (o.trackingId || o.status?.toLowerCase() === 'confirmed')
+              )
+              .slice(0, 2)
+              .map(ord => (
+                <div
+                  key={ord.orderId || ord.id}
+                  className="bg-white border border-sky-200 rounded-lg p-2.5 text-[11px] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-slate-900 truncate">
+                      #{ord.orderId || ord.id} • {ord.productName || 'Coolguard Product'}
+                    </span>
+                    <span className="text-[10px] font-bold text-sky-700 shrink-0">
+                      {ord.courierName || 'Assigned Courier'}
+                    </span>
+                  </div>
+                  {ord.trackingId && (
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-mono font-black text-blue-700">
+                        AWB: {ord.trackingId}
+                      </span>
+                      {ord.trackingUrl && (
+                        <a
+                          href={ord.trackingUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] font-extrabold text-blue-600 underline"
+                        >
+                          Live Courier Link ↗
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {ord.currentLocation && (
+                    <p className="text-[10px] font-semibold text-emerald-800">
+                      📍 {ord.currentLocation}
+                    </p>
+                  )}
+                </div>
+              ))}
+
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="w-full flex items-center justify-between text-[11px] text-sky-900 font-bold gap-2 flex-wrap pt-0.5 cursor-pointer"
+            >
               <span>🚚 Courier Sent: {shippedOrdersCount}</span>
               <span>📦 Delivered: {deliveredOrdersCount}</span>
-              <span className="text-blue-700 underline ml-auto">Track →</span>
-            </div>
-          </button>
+              <span className="text-blue-700 underline ml-auto">Track All Orders →</span>
+            </button>
+          </div>
         )}
       </div>
 

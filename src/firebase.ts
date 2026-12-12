@@ -323,6 +323,9 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     deliveryStatus: (row.deliveryStatus ?? 'pending') as 'pending' | 'shipped' | 'delivered',
     dispatchedAt: String(row.dispatchedAt ?? ''),
     deliveredAt: String(row.deliveredAt ?? ''),
+    shipmentStatus: String(row.shipmentStatus ?? ''),
+    currentLocation: String(row.currentLocation ?? ''),
+    lastTrackedAt: normalizeTimestampValue(row.lastTrackedAt),
     status: String(row.status ?? 'pending_verification'),
     createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
   };

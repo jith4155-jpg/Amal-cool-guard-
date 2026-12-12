@@ -12,7 +12,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Product } from './data/mockProducts';
 import { useLanguage, LanguageSelector } from './context/LanguageContext';
-import { ThemeSwitcher } from './context/ThemeContext';
+import { ThemeSwitcher, useTheme } from './context/ThemeContext';
 import { useAuth } from './context/AuthContext';
 import LiveShowcaseSection from './components/LiveShowcaseSection';
 import LocationPickerModal from './components/LocationPickerModal';
@@ -69,7 +69,63 @@ export default function AppStorefront() {
   );
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [profileAvatarFailed, setProfileAvatarFailed] = useState(false);
+  const { theme } = useTheme();
+  const topbarRef = useRef<HTMLDivElement | null>(null);
+  const [topbarContrast, setTopbarContrast] = useState<{
+    text: string;
+    muted: string;
+    chipBg: string;
+    border: string;
+  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const syncTopbarContrast = () => {
+      const el = topbarRef.current;
+      if (!el) return;
+      const probe = document.createElement('span');
+      probe.style.cssText =
+        'position:absolute;width:0;height:0;opacity:0;pointer-events:none;transition:none;background-color:var(--bg-topbar, var(--accent));';
+      el.appendChild(probe);
+      const bgColor = window.getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const match = bgColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      if (!match) return;
+      const [r, g, b] = [Number(match[1]), Number(match[2]), Number(match[3])].map(channel => {
+        const srgb = channel / 255;
+        return srgb <= 0.03928 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+      });
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (luminance > 0.205) {
+        setTopbarContrast({
+          text: '#0f172a',
+          muted: 'rgba(15, 23, 42, 0.78)',
+          chipBg: 'rgba(15, 23, 42, 0.1)',
+          border: 'rgba(15, 23, 42, 0.22)',
+        });
+      } else {
+        setTopbarContrast({
+          text: '#ffffff',
+          muted: 'rgba(255, 255, 255, 0.86)',
+          chipBg: 'rgba(255, 255, 255, 0.18)',
+          border: 'rgba(255, 255, 255, 0.28)',
+        });
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(syncTopbarContrast);
+    const observer = new MutationObserver(() => {
+      window.requestAnimationFrame(syncTopbarContrast);
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'style', 'class'],
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [theme, paymentSettings.enableLocationBar]);
 
   useEffect(() => {
     if (!liveConfig.active) return;
@@ -476,9 +532,22 @@ export default function AppStorefront() {
 
   return (
     <div className="min-h-screen theme-page pb-20">
-      {/* Top Location Bar (Theme-Synchronized High-Contrast Utility Strip) */}
+      {/* Top Location Bar (Theme & Accent-Synchronized Auto-Contrast Utility Strip) */}
       {paymentSettings.enableLocationBar !== false && (
-        <div className="theme-topbar px-3 sm:px-6 lg:px-8 py-2 text-[11px] sm:text-xs font-medium">
+        <div
+          ref={topbarRef}
+          className="theme-topbar px-3 sm:px-6 lg:px-8 py-2 text-[11px] sm:text-xs font-medium"
+          style={
+            topbarContrast
+              ? ({
+                  '--text-topbar': topbarContrast.text,
+                  '--text-topbar-muted': topbarContrast.muted,
+                  '--bg-topbar-chip': topbarContrast.chipBg,
+                  '--border-topbar': topbarContrast.border,
+                } as React.CSSProperties)
+              : undefined
+          }
+        >
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
             <button
               type="button"
@@ -486,10 +555,10 @@ export default function AppStorefront() {
               className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
             >
               <span
-                className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
+                className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors duration-200"
                 style={{
                   backgroundColor: 'var(--bg-topbar-chip)',
-                  color: 'var(--accent-on-surface)',
+                  color: 'var(--text-topbar)',
                 }}
               >
                 <svg
@@ -513,7 +582,7 @@ export default function AppStorefront() {
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="theme-topbar-btn inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 transition cursor-pointer"
+              className="theme-topbar-btn inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
               <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <circle cx="12" cy="12" r="3" />
@@ -651,21 +720,26 @@ export default function AppStorefront() {
         </div>
       </header>
 
-      {/* Theme-Synchronized Category Strip */}
-      <div className="theme-rail border-b px-3 sm:px-6 lg:px-8 py-3 overflow-x-auto no-scrollbar">
-        <div className="max-w-7xl mx-auto flex items-stretch gap-2.5 sm:gap-3 min-w-max">
-          {/* For You / All Card */}
+      {/* Clean Static Circular Category Strip */}
+      <div className="theme-rail border-b px-3 sm:px-6 lg:px-8 py-3 overflow-x-auto no-scrollbar fk-card-shadow">
+        <div className="max-w-7xl mx-auto flex items-start gap-3 sm:gap-5 min-w-max">
+          {/* For You / All Round Icon */}
           <button
             type="button"
             onClick={() => setSelectedCategory('All')}
-            className={`w-[74px] sm:w-[84px] shrink-0 rounded-xl border p-2 flex flex-col items-center justify-start gap-1.5 transition cursor-pointer ${
-              selectedCategory === 'All' ? 'theme-rail-card-active' : 'theme-rail-card'
-            }`}
+            className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
           >
             <div
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center border shrink-0 transition ${
-                selectedCategory === 'All' ? 'theme-cta-btn border-transparent' : 'theme-alt'
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 transition ${
+                selectedCategory === 'All'
+                  ? 'theme-cta-btn shadow-sm'
+                  : 'theme-alt group-hover:scale-[1.03]'
               }`}
+              style={{
+                borderColor: selectedCategory === 'All' ? 'var(--accent)' : 'var(--border-subtle)',
+                boxShadow:
+                  selectedCategory === 'All' ? '0 4px 12px var(--accent-soft)' : undefined,
+              }}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -673,7 +747,13 @@ export default function AppStorefront() {
                 <path d="M16 10a4 4 0 0 1-8 0" />
               </svg>
             </div>
-            <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
+            <span
+              className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
+                selectedCategory === 'All'
+                  ? 'font-extrabold theme-accent-text'
+                  : 'font-semibold opacity-85 group-hover:opacity-100'
+              }`}
+            >
               For You
             </span>
           </button>
@@ -690,11 +770,17 @@ export default function AppStorefront() {
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.name)}
-                className={`w-[74px] sm:w-[84px] shrink-0 rounded-xl border p-2 flex flex-col items-center justify-start gap-1.5 transition cursor-pointer ${
-                  active ? 'theme-rail-card-active' : 'theme-rail-card'
-                }`}
+                className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
               >
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden theme-alt border shrink-0">
+                <div
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 transition ${
+                    active ? 'shadow-sm' : 'group-hover:scale-[1.03]'
+                  }`}
+                  style={{
+                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                    boxShadow: active ? '0 4px 12px var(--accent-soft)' : undefined,
+                  }}
+                >
                   <img
                     src={imgSrc}
                     alt={cat.name}
@@ -703,7 +789,13 @@ export default function AppStorefront() {
                     className="w-full h-full object-cover object-center"
                   />
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
+                <span
+                  className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
+                    active
+                      ? 'font-extrabold theme-accent-text'
+                      : 'font-semibold opacity-85 group-hover:opacity-100'
+                  }`}
+                >
                   {cat.name}
                 </span>
               </button>
@@ -713,14 +805,14 @@ export default function AppStorefront() {
       </div>
 
       {/* Main Store Container */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-7">
         {!isFilteredView && (sessionLiveActive || catalogLiveItems.length > 0) && (
           <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="home" />
         )}
 
         {visibleProducts.length === 0 ? (
           combinedLiveItems.length > 0 ? null : (
-            <div className="py-16 px-4 theme-card rounded-2xl border border-dashed text-center space-y-4 max-w-md mx-auto my-4 shadow-2xs">
+            <div className="py-16 px-4 theme-card rounded-2xl border border-dashed text-center space-y-4 max-w-md mx-auto my-4 fk-card-shadow">
               <div className="w-16 h-16 theme-accent-soft border rounded-full flex items-center justify-center mx-auto">
                 <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -742,9 +834,12 @@ export default function AppStorefront() {
           /* Filtered Category or Search View */
           <main className="space-y-4">
             {selectedCategoryObj && !searchQuery.trim() && (
-              <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-2xs">
+              <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 fk-card-shadow">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-12 rounded-xl overflow-hidden theme-alt border shrink-0">
+                  <div
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0"
+                    style={{ borderColor: 'var(--accent-border)' }}
+                  >
                     <img
                       src={
                         selectedCategoryObj.imageUrl ||
@@ -1177,7 +1272,7 @@ function StoreProductCard({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="theme-card rounded-2xl border shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex-1 flex flex-col justify-between overflow-hidden group">
+      <div className="theme-card rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex-1 flex flex-col justify-between overflow-hidden group">
         <div>
           <div className="relative">
             <MultiSlideCardMedia
@@ -1219,7 +1314,7 @@ function StoreProductCard({
             </MultiSlideCardMedia>
           </div>
 
-          <Link to={destLink} className="block p-3 sm:p-4 space-y-1.5">
+          <Link to={destLink} className="block p-3 sm:p-3.5 space-y-1.5">
             <div className="text-[10px] font-bold uppercase tracking-[0.08em] theme-accent-text truncate">
               {product.category}
             </div>
@@ -1228,13 +1323,13 @@ function StoreProductCard({
               {product.name}
             </h3>
 
-            <div className="flex items-center gap-1.5 text-[11px] opacity-75 flex-wrap tabular-nums">
-              <span className="inline-flex items-center gap-0.5 font-bold text-emerald-500">
+            <div className="flex items-center gap-1.5 text-[11px] flex-wrap tabular-nums">
+              <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[10px]">
                 {product.rating || 4.8} ★
               </span>
-              <span>({product.reviewsCount || 45})</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold truncate">
+              <span className="opacity-70 font-semibold">({product.reviewsCount || 45})</span>
+              <span aria-hidden="true" className="opacity-45">·</span>
+              <span className="font-semibold opacity-75 truncate">
                 {totals.deliveryFee > 0 ? `+₹${totals.deliveryFee} Del.` : t('freeDelivery')}
               </span>
             </div>
@@ -1263,7 +1358,7 @@ function StoreProductCard({
           </Link>
         </div>
 
-        <Link to={destLink} className="block px-3 pb-3 sm:px-4 sm:pb-4 pt-0">
+        <Link to={destLink} className="block px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0">
           <span className="h-9 sm:h-10 w-full theme-cta-btn font-extrabold text-xs rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap">
             {t('orderNow')}
           </span>

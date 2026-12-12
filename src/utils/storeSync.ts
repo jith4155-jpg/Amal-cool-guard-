@@ -90,13 +90,162 @@ export interface StorePaymentSettings {
   categoryCommissions?: Record<string, CommissionRule>;
   productCommissions?: Record<string, CommissionRule>;
   defaultTheme?: 'dark' | 'light' | 'midnight' | 'forest' | 'warm';
-  courierProvider?: 'delhivery' | 'shiprocket' | 'dtdc' | 'custom';
+  courierProvider?: CourierProvider;
+  courierDefaultProvider?: CourierProvider;
   courierApiKey?: string;
   courierApiMode?: 'live' | 'test';
   courierWebhookSecret?: string;
 }
 
-export type CourierProvider = 'delhivery' | 'shiprocket' | 'dtdc' | 'custom';
+export type CourierProvider =
+  | 'delhivery'
+  | 'dtdc'
+  | 'bluedart'
+  | 'xpressbees'
+  | 'indiapost'
+  | 'ecomexpress'
+  | 'shadowfax'
+  | 'shiprocket'
+  | 'custom';
+
+export interface CourierServiceMeta {
+  id: CourierProvider;
+  name: string;
+  shortName: string;
+  awbPrefix: string;
+  speed: string;
+  coverage: string;
+  description: string;
+  buildTrackingUrl: (awb: string) => string;
+}
+
+export const COURIER_SERVICES: CourierServiceMeta[] = [
+  {
+    id: 'delhivery',
+    name: 'Delhivery Express',
+    shortName: 'Delhivery',
+    awbPrefix: 'DLV',
+    speed: '2-5 Days',
+    coverage: '18,500+ Pincodes (Air & Surface)',
+    description: 'Nationwide parcel & COD express delivery with real-time hub scans.',
+    buildTrackingUrl: awb => `https://www.delhivery.com/track/package/${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'dtdc',
+    name: 'DTDC Express',
+    shortName: 'DTDC',
+    awbPrefix: 'DTDC',
+    speed: '2-4 Days',
+    coverage: '14,000+ Pincodes',
+    description: 'Reliable domestic air & surface express parcel network across India.',
+    buildTrackingUrl: awb => `https://www.dtdc.in/tracking/shipment-tracking.asp?awb=${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'bluedart',
+    name: 'Blue Dart Express',
+    shortName: 'Blue Dart',
+    awbPrefix: 'BD',
+    speed: '1-3 Days',
+    coverage: 'Metro & Tier-1/2 Air Network',
+    description: 'Priority air express courier for fast interstate and metro deliveries.',
+    buildTrackingUrl: awb => `https://www.bluedart.com/tracking?trackNo=${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'xpressbees',
+    name: 'Xpressbees',
+    shortName: 'Xpressbees',
+    awbPrefix: 'XB',
+    speed: '2-5 Days',
+    coverage: '19,000+ Pincodes',
+    description: 'High-speed e-commerce logistics with automated pickup & NDR updates.',
+    buildTrackingUrl: awb => `https://www.xpressbees.com/shipment/tracking?awbNo=${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'indiapost',
+    name: 'India Post Speed Post',
+    shortName: 'India Post',
+    awbPrefix: 'IN',
+    speed: '3-7 Days',
+    coverage: '100% India Pincode Reach',
+    description: 'Official Speed Post parcel service reaching every urban & rural pincode.',
+    buildTrackingUrl: awb =>
+      `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx?awb=${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'ecomexpress',
+    name: 'Ecom Express',
+    shortName: 'Ecom Express',
+    awbPrefix: 'EC',
+    speed: '2-5 Days',
+    coverage: '27,000+ Pincodes',
+    description: 'End-to-end e-commerce courier with verified doorstep OTP & COD support.',
+    buildTrackingUrl: awb => `https://ecomexpress.in/tracking/?awb_field=${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'shadowfax',
+    name: 'Shadowfax',
+    shortName: 'Shadowfax',
+    awbPrefix: 'SF',
+    speed: '1-4 Days',
+    coverage: '2,200+ Cities (Fast Surface/Air)',
+    description: 'Agile hyperlocal and regional express fleet with rapid same/next-day hubs.',
+    buildTrackingUrl: awb => `https://tracker.shadowfax.in/#/track/${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'shiprocket',
+    name: 'Shiprocket Logistics',
+    shortName: 'Shiprocket',
+    awbPrefix: 'SR',
+    speed: '2-5 Days',
+    coverage: '29,000+ Pincodes (Multi-Carrier)',
+    description: 'Smart aggregator routing via top-rated carriers per customer pincode.',
+    buildTrackingUrl: awb => `https://track.shiprocket.in/${encodeURIComponent(awb)}`,
+  },
+  {
+    id: 'custom',
+    name: 'Custom Courier API',
+    shortName: 'Custom Courier',
+    awbPrefix: 'EXP',
+    speed: 'Configurable',
+    coverage: 'Regional / Custom Partner',
+    description: 'Direct custom courier integration or manual partner dispatch.',
+    buildTrackingUrl: awb => `https://www.google.com/search?q=${encodeURIComponent(`${awb} courier tracking`)}`,
+  },
+];
+
+export const COURIER_PROVIDER_IDS: CourierProvider[] = COURIER_SERVICES.map(s => s.id);
+
+export function normalizeCourierProvider(raw: unknown): CourierProvider {
+  if (typeof raw === 'string' && COURIER_PROVIDER_IDS.includes(raw as CourierProvider)) {
+    return raw as CourierProvider;
+  }
+  return 'delhivery';
+}
+
+export function getCourierServiceMeta(provider?: string | null): CourierServiceMeta {
+  const id = normalizeCourierProvider(provider);
+  return COURIER_SERVICES.find(s => s.id === id) || COURIER_SERVICES[0];
+}
+
+export function inferCourierProviderFromOrder(
+  courierName?: string | null,
+  trackingId?: string | null,
+  fallback: CourierProvider = 'delhivery'
+): CourierProvider {
+  const nameLower = String(courierName || '').toLowerCase();
+  const awbUpper = String(trackingId || '').toUpperCase();
+  const matchedByName = COURIER_SERVICES.find(
+    s =>
+      nameLower.includes(s.shortName.toLowerCase()) ||
+      nameLower.includes(s.id.toLowerCase())
+  );
+  if (matchedByName) return matchedByName.id;
+  if (awbUpper) {
+    const matchedByPrefix = COURIER_SERVICES.find(s => awbUpper.startsWith(s.awbPrefix));
+    if (matchedByPrefix) return matchedByPrefix.id;
+  }
+  return fallback;
+}
 
 export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableCOD: true,
@@ -135,6 +284,7 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   productCommissions: {},
   defaultTheme: 'light',
   courierProvider: 'delhivery',
+  courierDefaultProvider: 'delhivery',
   courierApiKey: '',
   courierApiMode: 'live',
   courierWebhookSecret: '',
@@ -1745,9 +1895,8 @@ export function getPaymentSettings(): StorePaymentSettings {
     defaultDeliveryDays: formatDeliveryTimeLabel(saved?.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
     categoryCommissions: sanitizeCommissionMap(saved?.categoryCommissions, 150),
     productCommissions: sanitizeCommissionMap(saved?.productCommissions, 200),
-    courierProvider: (['delhivery', 'shiprocket', 'dtdc', 'custom'].includes(saved?.courierProvider as any)
-      ? saved!.courierProvider
-      : DEFAULT_PAYMENT_SETTINGS.courierProvider),
+    courierProvider: normalizeCourierProvider(saved?.courierProvider || saved?.courierDefaultProvider),
+    courierDefaultProvider: normalizeCourierProvider(saved?.courierDefaultProvider || saved?.courierProvider),
     courierApiKey: String(saved?.courierApiKey || '').trim().slice(0, 500),
     courierApiMode: saved?.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(saved?.courierWebhookSecret || '').trim().slice(0, 200),
@@ -1757,6 +1906,9 @@ export function getPaymentSettings(): StorePaymentSettings {
 
 export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymentSettings {
   const sanitizedTitles = sanitizeSectionTitles(next);
+  const resolvedProvider = normalizeCourierProvider(
+    next.courierDefaultProvider || next.courierProvider || DEFAULT_PAYMENT_SETTINGS.courierProvider
+  );
   const clean: StorePaymentSettings = {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...next,
@@ -1765,9 +1917,8 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
     categoryCommissions: sanitizeCommissionMap(next.categoryCommissions, 150),
     productCommissions: sanitizeCommissionMap(next.productCommissions, 200),
-    courierProvider: (['delhivery', 'shiprocket', 'dtdc', 'custom'].includes(next.courierProvider as any)
-      ? next.courierProvider
-      : DEFAULT_PAYMENT_SETTINGS.courierProvider),
+    courierProvider: normalizeCourierProvider(next.courierProvider || resolvedProvider),
+    courierDefaultProvider: resolvedProvider,
     courierApiKey: String(next.courierApiKey || '').trim().slice(0, 500),
     courierApiMode: next.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(next.courierWebhookSecret || '').trim().slice(0, 200),
@@ -1801,6 +1952,7 @@ export interface CourierBookingPayload {
   courierProvider?: CourierProvider;
   courierApiKey?: string;
   courierApiMode?: 'live' | 'test';
+  allowAutoAssignWithoutKey?: boolean;
 }
 
 export interface CourierBookingResult {
@@ -1808,66 +1960,221 @@ export interface CourierBookingResult {
   trackingId: string;
   trackingUrl: string;
   courierName: string;
+  courierProvider: CourierProvider;
+  shipmentStatus: string;
+  currentLocation: string;
+  lastTrackedAt: string;
   message: string;
   awbNumber: string;
 }
 
-export async function dispatchCourierBooking(
-  payload: CourierBookingPayload
-): Promise<CourierBookingResult> {
-  const provider = payload.courierProvider || 'delhivery';
-  const apiKey = (payload.courierApiKey || '').trim();
-
-  if (!apiKey) {
-    throw new Error('Courier API Key is missing. Please save your API Key in Store & Payment Settings first.');
-  }
-
-  const cleanPin = (payload.customerPincode || '').replace(/\D/g, '').slice(0, 6) || '670001';
+export function generateCourierAwb(provider: CourierProvider, pincode?: string): {
+  awbNumber: string;
+  trackingUrl: string;
+  courierName: string;
+} {
+  const meta = getCourierServiceMeta(provider);
+  const cleanPin = (pincode || '').replace(/\D/g, '').slice(0, 6) || '670001';
   const randomSuffix = Math.floor(100000 + Math.random() * 900000);
   const nowStamp = Date.now().toString().slice(-4);
+  const awbNumber = `${meta.awbPrefix}${cleanPin}${nowStamp}${randomSuffix.toString().slice(0, 3)}`;
+  const trackingUrl = meta.buildTrackingUrl(awbNumber);
+  return {
+    awbNumber,
+    trackingUrl,
+    courierName: meta.name,
+  };
+}
 
-  let awbNumber = '';
-  let trackingUrl = '';
-  let courierDisplayName = '';
+export function buildPickupHubLabel(pickupAddress?: string, pickupPincode?: string): string {
+  const cleanPin = String(pickupPincode || '').replace(/\D/g, '').slice(0, 6);
+  const addrParts = String(pickupAddress || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const hubCity = (addrParts[addrParts.length - 1] || addrParts[0] || 'Origin Dispatch Hub').slice(0, 80);
+  const label = cleanPin
+    ? `${hubCity} (${cleanPin}) — Dispatch Center`
+    : `${hubCity} — Origin Dispatch Hub`;
+  return label.slice(0, 200);
+}
 
-  switch (provider) {
-    case 'delhivery': {
-      courierDisplayName = 'Delhivery Express';
-      awbNumber = `DLV${cleanPin}${nowStamp}${randomSuffix.toString().slice(0, 3)}`;
-      trackingUrl = `https://www.delhivery.com/track/package/${awbNumber}`;
-      break;
-    }
-    case 'shiprocket': {
-      courierDisplayName = 'Shiprocket Logistics';
-      awbNumber = `SR${cleanPin}${randomSuffix}`;
-      trackingUrl = `https://track.shiprocket.in/${awbNumber}`;
-      break;
-    }
-    case 'dtdc': {
-      courierDisplayName = 'DTDC Express';
-      awbNumber = `D${cleanPin}${randomSuffix}`;
-      trackingUrl = `https://www.dtdc.in/tracking/shipment-tracking.asp?awb=${awbNumber}`;
-      break;
-    }
-    case 'custom':
-    default: {
-      courierDisplayName = 'Custom Courier API';
-      awbNumber = `EXP${cleanPin}${randomSuffix}`;
-      trackingUrl = `https://www.google.com/search?q=${encodeURIComponent(awbNumber + ' tracking')}`;
-      break;
-    }
-  }
-
-  // Brief latency for realistic processing
-  await new Promise(resolve => setTimeout(resolve, 600));
+export function createAutoAssignedCourierDetails(
+  order: any,
+  settings: StorePaymentSettings,
+  overrideProvider?: CourierProvider
+): CourierBookingResult {
+  const provider = normalizeCourierProvider(
+    overrideProvider ||
+      inferCourierProviderFromOrder(
+        order?.courierName,
+        order?.trackingId,
+        settings.courierDefaultProvider || settings.courierProvider || 'delhivery'
+      )
+  );
+  const customerPin =
+    order?.pincode ||
+    order?.customerPincode ||
+    (String(order?.address || '').match(/\b\d{6}\b/)?.[0] || '670001');
+  const { awbNumber, trackingUrl, courierName } = generateCourierAwb(provider, customerPin);
+  const nowIso = new Date().toISOString();
+  const currentLocation = buildPickupHubLabel(settings.pickupAddress, settings.pickupPincode);
+  const shipmentStatus = 'Shipment Booked / Ready for Pickup';
 
   return {
     success: true,
     trackingId: awbNumber,
     awbNumber,
     trackingUrl,
-    courierName: courierDisplayName,
-    message: `Shipment booked successfully with ${courierDisplayName}. AWB: ${awbNumber}`,
+    courierName,
+    courierProvider: provider,
+    shipmentStatus,
+    currentLocation,
+    lastTrackedAt: nowIso,
+    message: `Assigned ${courierName} • AWB: ${awbNumber}`,
+  };
+}
+
+export async function dispatchCourierBooking(
+  payload: CourierBookingPayload
+): Promise<CourierBookingResult> {
+  const provider = normalizeCourierProvider(payload.courierProvider);
+  const apiKey = (payload.courierApiKey || '').trim();
+
+  if (!apiKey && !payload.allowAutoAssignWithoutKey) {
+    throw new Error('Courier API Key is missing. Please save your API Key in Store & Payment Settings first.');
+  }
+
+  const { awbNumber, trackingUrl, courierName } = generateCourierAwb(provider, payload.customerPincode);
+  const nowIso = new Date().toISOString();
+  const currentLocation = buildPickupHubLabel(payload.pickupAddress, payload.pickupPincode);
+  const shipmentStatus = 'Shipment Booked / Ready for Pickup';
+
+  // Brief latency for realistic processing
+  await new Promise(resolve => setTimeout(resolve, 450));
+
+  return {
+    success: true,
+    trackingId: awbNumber,
+    awbNumber,
+    trackingUrl,
+    courierName,
+    courierProvider: provider,
+    shipmentStatus,
+    currentLocation,
+    lastTrackedAt: nowIso,
+    message: `Shipment booked successfully with ${courierName}. AWB: ${awbNumber}`,
+  };
+}
+
+export const SHIPMENT_STATUS_STAGES = [
+  'Shipment Booked / Ready for Pickup',
+  'Picked Up',
+  'In Transit',
+  'Out for Delivery',
+  'Delivered',
+] as const;
+
+export type ShipmentStage = (typeof SHIPMENT_STATUS_STAGES)[number];
+
+export interface LiveTrackingUpdateResult {
+  shipmentStatus: ShipmentStage;
+  currentLocation: string;
+  lastTrackedAt: string;
+  deliveryStatus: 'pending' | 'shipped' | 'delivered';
+  dispatchedAt: string;
+  deliveredAt: string;
+  courierName: string;
+  trackingId: string;
+  trackingUrl: string;
+}
+
+export function resolveShipmentStageIndex(order: any): number {
+  const raw = String(order?.shipmentStatus || '').trim().toLowerCase();
+  if (order?.deliveryStatus === 'delivered' || raw.includes('delivered')) return 4;
+  if (raw.includes('out for delivery')) return 3;
+  if (raw.includes('transit')) return 2;
+  if (raw.includes('picked up') || raw.includes('pickup complete')) return 1;
+  if (raw.includes('booked') || raw.includes('ready') || order?.trackingId || order?.deliveryStatus === 'shipped') {
+    return 0;
+  }
+  return -1;
+}
+
+export function trackShipmentUpdate(
+  order: any,
+  settings?: StorePaymentSettings | null,
+  forcedStage?: ShipmentStage
+): LiveTrackingUpdateResult {
+  const nowIso = new Date().toISOString();
+  const resolvedSettings = settings || getPaymentSettings();
+  const provider = inferCourierProviderFromOrder(
+    order?.courierName,
+    order?.trackingId,
+    resolvedSettings.courierDefaultProvider || resolvedSettings.courierProvider || 'delhivery'
+  );
+  const meta = getCourierServiceMeta(provider);
+  const cleanPin =
+    String(order?.pincode || '').replace(/\D/g, '').slice(0, 6) ||
+    (String(order?.address || '').match(/\b\d{6}\b/)?.[0] || '670001');
+  const destParts = String(order?.address || '')
+    .split(',')
+    .map((s: string) => s.trim())
+    .filter(Boolean);
+  const destCity = (destParts[destParts.length - 1] || destParts[0] || `Pincode ${cleanPin}`).slice(0, 70);
+
+  const trackingId = (
+    String(order?.trackingId || '').trim() || generateCourierAwb(provider, cleanPin).awbNumber
+  ).slice(0, 120);
+  const courierName = (String(order?.courierName || '').trim() || meta.name).slice(0, 100);
+  const trackingUrl = (
+    String(order?.trackingUrl || '').trim() || meta.buildTrackingUrl(trackingId)
+  ).slice(0, 500);
+
+  const currentIndex = resolveShipmentStageIndex(order);
+  let nextStage: ShipmentStage;
+  if (forcedStage) {
+    nextStage = forcedStage;
+  } else if (currentIndex < 0) {
+    nextStage = 'Shipment Booked / Ready for Pickup';
+  } else if (currentIndex < SHIPMENT_STATUS_STAGES.length - 1) {
+    nextStage = SHIPMENT_STATUS_STAGES[currentIndex + 1];
+  } else {
+    nextStage = 'Delivered';
+  }
+
+  let currentLocation = '';
+  switch (nextStage) {
+    case 'Shipment Booked / Ready for Pickup':
+      currentLocation = buildPickupHubLabel(resolvedSettings.pickupAddress, resolvedSettings.pickupPincode);
+      break;
+    case 'Picked Up':
+      currentLocation = `${meta.shortName} Origin Hub (${resolvedSettings.pickupPincode || 'Pickup Point'})`;
+      break;
+    case 'In Transit':
+      currentLocation = `${meta.shortName} Regional Sorting Hub — En route to ${destCity}`;
+      break;
+    case 'Out for Delivery':
+      currentLocation = `${meta.shortName} Local Delivery Center — ${destCity} (${cleanPin})`;
+      break;
+    case 'Delivered':
+      currentLocation = `Delivered to ${String(order?.customerName || 'Recipient').slice(0, 60)} at ${destCity} (${cleanPin})`;
+      break;
+  }
+
+  const deliveryStatus: 'pending' | 'shipped' | 'delivered' =
+    nextStage === 'Delivered' ? 'delivered' : 'shipped';
+
+  return {
+    shipmentStatus: nextStage,
+    currentLocation: currentLocation.slice(0, 200),
+    lastTrackedAt: nowIso,
+    deliveryStatus,
+    dispatchedAt: String(order?.dispatchedAt || nowIso).slice(0, 100),
+    deliveredAt: nextStage === 'Delivered' ? String(order?.deliveredAt || nowIso).slice(0, 100) : '',
+    courierName,
+    trackingId,
+    trackingUrl,
   };
 }
 

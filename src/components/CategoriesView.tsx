@@ -216,20 +216,11 @@ export default function CategoriesView() {
     });
   }, [trimmedQuery, visibleProducts, selectedCategory, selectedSubTag]);
 
-  const matchingCategoriesInSearch = useMemo(() => {
-    if (!trimmedQuery) return [];
-    return visibleCategories.filter(
-      c =>
-        c.name.toLowerCase().includes(trimmedQuery) ||
-        (c.subTags || []).some(st => st.toLowerCase().includes(trimmedQuery))
-    );
-  }, [trimmedQuery, visibleCategories]);
-
   return (
-    <div className="h-[calc(100vh-56px)] flex flex-col theme-page overflow-hidden">
-      {/* Split Categories Top Header */}
+    <div className="h-[calc(100dvh-56px)] flex flex-col theme-page overflow-hidden">
+      {/* Flipkart-Inspired Categories Top Header */}
       <header
-        className="theme-header border-b px-3 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-30"
+        className="theme-header border-b px-3 sm:px-5 h-14 flex items-center justify-between gap-2 shrink-0 z-30 fk-card-shadow"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -300,7 +291,7 @@ export default function CategoriesView() {
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 text-xs font-bold opacity-60 hover:opacity-100 px-1"
+                className="absolute right-2 text-xs font-bold opacity-60 hover:opacity-100 px-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -309,32 +300,45 @@ export default function CategoriesView() {
         </div>
       )}
 
-      {/* Split Left-Sidebar + Right-Panel Body */}
-      <div className="flex-1 flex min-h-0 overflow-hidden max-w-7xl w-full mx-auto">
-        {/* LEFT VERTICAL SCROLLABLE SIDEBAR — THEME-SYNCHRONIZED CATEGORY CARDS */}
+      {/* Strict Side-by-Side Split Layout (Left Category Rail + Right Content Grid) */}
+      <div className="flex-1 flex flex-row flex-nowrap min-h-0 overflow-hidden max-w-7xl w-full mx-auto">
+        {/* LEFT VERTICAL SMOOTH-SCROLLING CATEGORY RAIL */}
         <aside
           aria-label="Category list"
-          className="w-[90px] sm:w-28 md:w-36 theme-rail border-r overflow-y-auto no-scrollbar shrink-0 py-2.5 px-2 space-y-2"
+          className="w-[88px] sm:w-28 md:w-36 theme-rail border-r overflow-y-auto overscroll-contain scroll-smooth no-scrollbar shrink-0 py-2 px-1.5 sm:px-2 space-y-1.5"
         >
-          {/* "For You" Compact Small Card */}
+          {/* "For You" Rail Tile */}
           <button
             type="button"
             onClick={() => {
               handleSelectCategory(FOR_YOU_ID);
               setSearchQuery('');
             }}
-            className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-xl border transition cursor-pointer ${
+            className={`relative w-full flex flex-col items-center gap-1.5 py-2 px-1.5 rounded-xl border transition cursor-pointer ${
               selectedCategoryId === FOR_YOU_ID && !trimmedQuery
                 ? 'theme-rail-card-active font-extrabold'
                 : 'theme-rail-card font-semibold'
             }`}
           >
+            {selectedCategoryId === FOR_YOU_ID && !trimmedQuery && (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full"
+                style={{ backgroundColor: 'var(--accent)' }}
+              />
+            )}
             <div
-              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center border shrink-0 transition ${
+              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 transition ${
                 selectedCategoryId === FOR_YOU_ID && !trimmedQuery
-                  ? 'theme-cta-btn border-transparent'
+                  ? 'theme-cta-btn'
                   : 'theme-alt'
               }`}
+              style={{
+                borderColor:
+                  selectedCategoryId === FOR_YOU_ID && !trimmedQuery
+                    ? 'var(--accent)'
+                    : 'var(--border-subtle)',
+              }}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -342,12 +346,12 @@ export default function CategoriesView() {
                 <path d="M16 10a4 4 0 0 1-8 0" />
               </svg>
             </div>
-            <span className="text-[10.5px] sm:text-[11px] text-center leading-tight line-clamp-2">
+            <span className="text-[10px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
               For You
             </span>
           </button>
 
-          {/* Dynamic Visible Compact Small Category Cards */}
+          {/* Dynamic Visible Category Tiles */}
           {visibleCategories.map(cat => {
             const active = selectedCategoryId === cat.id && !trimmedQuery;
             const imgSrc = brokenImages[cat.id]
@@ -362,11 +366,21 @@ export default function CategoriesView() {
                   handleSelectCategory(cat.id);
                   setSearchQuery('');
                 }}
-                className={`w-full flex flex-col items-center gap-1.5 p-2 rounded-xl border transition cursor-pointer ${
+                className={`relative w-full flex flex-col items-center gap-1.5 py-2 px-1.5 rounded-xl border transition cursor-pointer ${
                   active ? 'theme-rail-card-active font-extrabold' : 'theme-rail-card font-semibold'
                 }`}
               >
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden theme-alt border shrink-0">
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
+                <div
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden theme-alt border-2 shrink-0 shadow-2xs"
+                  style={{ borderColor: active ? 'var(--accent)' : 'var(--border-subtle)' }}
+                >
                   <img
                     src={imgSrc}
                     alt={cat.name}
@@ -375,7 +389,7 @@ export default function CategoriesView() {
                     className="w-full h-full object-cover object-center"
                   />
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] text-center leading-tight line-clamp-2">
+                <span className="text-[10px] sm:text-[11px] text-center leading-tight line-clamp-2 w-full">
                   {cat.name}
                 </span>
               </button>
@@ -383,8 +397,8 @@ export default function CategoriesView() {
           })}
         </aside>
 
-        {/* RIGHT VERTICAL SCROLLABLE PANEL */}
-        <main className="flex-1 theme-page overflow-y-auto p-3 sm:p-5 space-y-6">
+        {/* RIGHT SCROLLABLE CATEGORY & PRODUCT CONTENT PANEL */}
+        <main className="flex-1 min-w-0 theme-page overflow-y-auto overscroll-contain scroll-smooth p-2.5 sm:p-5 space-y-5">
           {/* Case 1: Active Search Results */}
           {trimmedQuery ? (
             <div className="space-y-5">
@@ -392,54 +406,13 @@ export default function CategoriesView() {
                 className="flex items-center justify-between border-b pb-2"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
-                <h2 className="font-display text-sm sm:text-base font-extrabold">
+                <h2 className="font-display text-sm sm:text-base font-extrabold truncate">
                   Search: &ldquo;{searchQuery.trim()}&rdquo;
                 </h2>
-                <span className="text-xs opacity-70 font-semibold tabular-nums">
+                <span className="text-xs opacity-70 font-semibold tabular-nums shrink-0">
                   {categoryProducts.length} {t('productsCount')}
                 </span>
               </div>
-
-              {matchingCategoriesInSearch.length > 0 && (
-                <section className="space-y-2">
-                  <h3 className="text-[11px] font-bold opacity-65 uppercase tracking-wider">
-                    Matching Categories
-                  </h3>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
-                    {matchingCategoriesInSearch.map(cat => {
-                      const imgSrc = brokenImages[cat.id]
-                        ? getCategoryAutoImage(cat.name)
-                        : cat.imageUrl || getCategoryAutoImage(cat.name);
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => {
-                            handleSelectCategory(cat.id);
-                            setSearchQuery('');
-                          }}
-                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-xl theme-card border shadow-2xs transition text-center cursor-pointer hover:shadow-sm"
-                        >
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden theme-alt border shrink-0">
-                            <img
-                              src={imgSrc}
-                              alt={cat.name}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setBrokenImages(prev => ({ ...prev, [cat.id]: true }))
-                              }
-                              className="w-full h-full object-cover object-center"
-                            />
-                          </div>
-                          <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
-                            {cat.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
 
               <ProductResultGrid
                 products={categoryProducts}
@@ -450,34 +423,19 @@ export default function CategoriesView() {
               />
             </div>
           ) : selectedCategory ? (
-            /* Case 2: Specific Category Selected */
-            <div className="space-y-5">
-              {/* Single Selected Category Showcase Header */}
-              <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 shadow-2xs">
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl theme-alt border overflow-hidden shrink-0">
-                  <img
-                    src={
-                      brokenImages[selectedCategory.id]
-                        ? getCategoryAutoImage(selectedCategory.name)
-                        : selectedCategory.imageUrl || getCategoryAutoImage(selectedCategory.name)
-                    }
-                    alt={selectedCategory.name}
-                    referrerPolicy="no-referrer"
-                    onError={() =>
-                      setBrokenImages(prev => ({ ...prev, [selectedCategory.id]: true }))
-                    }
-                    className="w-full h-full object-cover object-center"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-base sm:text-xl font-extrabold truncate">
-                    {selectedCategory.name}
-                  </h2>
-                  <p className="text-xs theme-accent-text font-semibold tabular-nums mt-0.5">
-                    {categoryProducts.length}{' '}
-                    {categoryProducts.length === 1 ? 'Product' : 'Products'} available
-                  </p>
-                </div>
+            /* Case 2: Specific Category Selected — Clean Product Grid Only */
+            <div className="space-y-4">
+              <div
+                className="flex items-center justify-between gap-2 border-b pb-2"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <h2 className="font-display text-sm sm:text-base font-extrabold tracking-tight truncate">
+                  {selectedCategory.name}
+                </h2>
+                <span className="text-[11px] opacity-70 font-bold tabular-nums shrink-0">
+                  {categoryProducts.length}{' '}
+                  {categoryProducts.length === 1 ? 'Product' : 'Products'}
+                </span>
               </div>
 
               {/* Interactive Sub-Tag Filter Buttons */}
@@ -511,58 +469,14 @@ export default function CategoriesView() {
               />
             </div>
           ) : (
-            /* Case 3: "For You" Selected */
-            <div className="space-y-6">
-              {visibleCategories.length > 0 && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-display text-sm sm:text-base font-extrabold tracking-tight">
-                      Popular Categories
-                    </h2>
-                    <span className="text-xs opacity-65 font-semibold tabular-nums">
-                      {visibleCategories.length} Categories
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
-                    {visibleCategories.map(cat => {
-                      const imgSrc = brokenImages[cat.id]
-                        ? getCategoryAutoImage(cat.name)
-                        : cat.imageUrl || getCategoryAutoImage(cat.name);
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => handleSelectCategory(cat.id)}
-                          className="flex flex-col items-center gap-1.5 p-2.5 rounded-xl theme-card border shadow-2xs transition group cursor-pointer hover:shadow-sm"
-                        >
-                          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl theme-alt border overflow-hidden shrink-0">
-                            <img
-                              src={imgSrc}
-                              alt={cat.name}
-                              referrerPolicy="no-referrer"
-                              onError={() =>
-                                setBrokenImages(prev => ({ ...prev, [cat.id]: true }))
-                              }
-                              className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-200"
-                            />
-                          </div>
-                          <span className="text-[10.5px] sm:text-[11px] font-bold text-center leading-tight line-clamp-2">
-                            {cat.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
+            /* Case 3: "For You" Selected — Featured & Trending Products Directly (No Popular Categories Box) */
+            <div className="space-y-4">
               <section className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-sm sm:text-base font-extrabold tracking-tight">
                     Featured &amp; Trending
                   </h2>
-                  <span className="text-xs opacity-65 font-semibold tabular-nums">
+                  <span className="text-[11px] opacity-70 font-bold tabular-nums">
                     {visibleProducts.length} {t('productsCount')}
                   </span>
                 </div>
@@ -611,7 +525,7 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
 
   return (
     <div className="flex flex-col h-full">
-      <div className="theme-card rounded-xl border hover:shadow-md transition flex-1 flex flex-col justify-between overflow-hidden group">
+      <div className="theme-card rounded-xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition flex-1 flex flex-col justify-between overflow-hidden group">
         <div>
           <MultiSlideCardMedia
             images={slides}
@@ -631,7 +545,7 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
             )}
           </MultiSlideCardMedia>
 
-          <Link to={destLink} className="block p-3 space-y-1">
+          <Link to={destLink} className="block p-2.5 sm:p-3 space-y-1">
             <div className="flex items-center justify-between gap-1 text-[10px] font-bold opacity-65">
               <span className="uppercase tracking-wider truncate">
                 {product.sectionLabel ? `${product.category} · ${product.sectionLabel}` : product.category}
@@ -641,9 +555,16 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
               )}
             </div>
 
-            <h3 className="font-bold text-xs sm:text-sm leading-snug line-clamp-2 min-h-[2.1rem]">
+            <h3 className="font-bold text-xs sm:text-[13px] leading-snug line-clamp-2 min-h-[2.1rem]">
               {product.name}
             </h3>
+
+            <div className="flex items-center gap-1.5 text-[10.5px] tabular-nums">
+              <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[9.5px]">
+                {product.rating || 4.8} ★
+              </span>
+              <span className="opacity-65 font-semibold">({product.reviewsCount || 45})</span>
+            </div>
 
             <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap tabular-nums">
               <span className="font-display text-sm sm:text-base font-extrabold">₹{totalWithExtras}</span>
