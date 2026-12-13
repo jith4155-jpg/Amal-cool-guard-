@@ -91,7 +91,11 @@ import {
   getDeletedCategoryIds,
   syncDeletedCategoryIds,
   saveCatalogProducts,
+  DEFAULT_PAYMENT_SETTINGS,
   getPaymentSettings,
+  isPaymentSettingsDirty,
+  markPaymentSettingsDirty,
+  clearPaymentSettingsDirty,
   savePaymentSettingsSync,
   StorePaymentSettings,
   calculateProductTotals,
@@ -262,6 +266,9 @@ export default function AdminDashboard() {
 
   // Payment & store settings state
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() => getPaymentSettings());
+  const latestPaymentSettingsRef = useRef<StorePaymentSettings>(paymentSettings);
+  latestPaymentSettingsRef.current = paymentSettings;
+  const [savingPaymentKey, setSavingPaymentKey] = useState<string | null>(null);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
   const [savingSectionTitles, setSavingSectionTitles] = useState(false);
   const [sectionTitlesDirty, setSectionTitlesDirty] = useState(false);
@@ -481,6 +488,23 @@ export default function AdminDashboard() {
       }
     );
 
+    const unsubPayment = onSnapshot(
+      doc(db, 'settings', 'payment'),
+      snap => {
+        if (!snap.exists() || isPaymentSettingsDirty()) return;
+        const remote = snap.data() as Partial<StorePaymentSettings>;
+        const merged = savePaymentSettingsSync({
+          ...DEFAULT_PAYMENT_SETTINGS,
+          ...remote,
+        });
+        latestPaymentSettingsRef.current = merged;
+        setPaymentSettings(merged);
+      },
+      err => {
+        console.warn('Firestore payment settings listener warning:', err);
+      }
+    );
+
     const handleLocalSync = () => {
       setCustomerReviews(getAllCustomerReviews());
     };
@@ -492,6 +516,7 @@ export default function AdminDashboard() {
       unsubLiveConfig();
       unsubLiveItems();
       unsubReviews();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', handleLocalSync);
     };
   }, []);
@@ -501,7 +526,6 @@ export default function AdminDashboard() {
     fetchProducts();
     fetchPromoters();
     fetchCategories();
-    fetchPaymentSettings();
 
     if (localStorage.getItem('amal_catalog_dirty') === 'true') {
       syncCatalogToCloud();
@@ -819,22 +843,27 @@ export default function AdminDashboard() {
       const snap = await getDoc(doc(db, 'settings', 'payment'));
       if (snap.exists()) {
         const remote = snap.data() as Partial<StorePaymentSettings>;
-        const local = getPaymentSettings();
+        if (isPaymentSettingsDirty()) {
+          const local = getPaymentSettings();
+          latestPaymentSettingsRef.current = local;
+          setPaymentSettings(local);
+          await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local));
+          clearPaymentSettingsDirty();
+          return;
+        }
         const merged = savePaymentSettingsSync({
+          ...DEFAULT_PAYMENT_SETTINGS,
           ...remote,
-          ...local,
-          enableCOD: typeof local.enableCOD === 'boolean' ? local.enableCOD : remote.enableCOD !== false,
-          enableUPI: typeof local.enableUPI === 'boolean' ? local.enableUPI : remote.enableUPI !== false,
-          enableCard: typeof local.enableCard === 'boolean' ? local.enableCard : remote.enableCard !== false,
         });
+        latestPaymentSettingsRef.current = merged;
         setPaymentSettings(merged);
-        setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(merged)).catch(() => {});
       } else {
         const local = getPaymentSettings();
-        setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local)).catch(() => {});
+        await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local));
+        clearPaymentSettingsDirty();
       }
-    } catch {
-      // Local settings already initialized synchronously
+    } catch (err) {
+      console.warn('Fetch payment settings warning (using persisted local state):', err);
     }
   };
 
@@ -842,22 +871,35 @@ export default function AdminDashboard() {
     key: 'enableCOD' | 'enableUPI' | 'enableCard' | 'enablePaymentGateway',
     label: string
   ) => {
+    const base = latestPaymentSettingsRef.current || getPaymentSettings();
+    const nextVal = !base[key];
+    markPaymentSettingsDirty();
     const updated = savePaymentSettingsSync({
-      ...paymentSettings,
-      [key]: !paymentSettings[key],
+      ...base,
+      [key]: nextVal,
     });
+    latestPaymentSettingsRef.current = updated;
     setPaymentSettings(updated);
-    const isNowEnabled = updated[key];
-    showToast(
-      isNowEnabled
-        ? `✓ ${label} is now ACTIVE on Storefront!`
-        : `🚫 ${label} is now BLOCKED on Storefront!`
-    );
+    setSavingPaymentKey(key);
 
     try {
       await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(updated));
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
+      clearPaymentSettingsDirty();
+      setSettingsSavedMsg(true);
+      showToast(
+        nextVal
+          ? `✓ ${label} is now ACTIVE & saved to database!`
+          : `🚫 ${label} is now BLOCKED & saved to database!`
+      );
+      setTimeout(() => setSettingsSavedMsg(false), 3000);
+    } catch (err: any) {
+      console.error('Failed to save payment toggle to Firestore:', err);
+      showToast(
+        `Saved locally; database sync failed (${err?.message || 'retry'})`,
+        'error'
+      );
+    } finally {
+      setSavingPaymentKey(prev => (prev === key ? null : prev));
     }
   };
 
@@ -865,7 +907,9 @@ export default function AdminDashboard() {
     nextSettings: StorePaymentSettings,
     successToast = '✓ Store, theme & payment settings saved to Firebase!'
   ) => {
+    markPaymentSettingsDirty();
     const cleanSettings = savePaymentSettingsSync(nextSettings);
+    latestPaymentSettingsRef.current = cleanSettings;
     setPaymentSettings(cleanSettings);
     setSectionTitlesDirty(false);
     if (cleanSettings.defaultTheme) {
@@ -874,13 +918,18 @@ export default function AdminDashboard() {
 
     try {
       await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
+      clearPaymentSettingsDirty();
       setSettingsSavedMsg(true);
       if (successToast) {
         showToast(successToast);
       }
       setTimeout(() => setSettingsSavedMsg(false), 3000);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
+    } catch (err: any) {
+      console.error('Failed to save payment settings to Firestore:', err);
+      showToast(
+        `Saved locally; database sync failed (${err?.message || 'retry'})`,
+        'error'
+      );
     }
   };
 
@@ -5540,15 +5589,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       paymentSettings.enableCOD ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
-                    {paymentSettings.enableCOD ? 'ACTIVE ✓' : 'BLOCKED 🚫'}
+                    {savingPaymentKey === 'enableCOD'
+                      ? 'SAVING...'
+                      : paymentSettings.enableCOD
+                        ? 'ACTIVE ✓'
+                        : 'BLOCKED 🚫'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">Toggle off to immediately block & hide Cash on Delivery from website checkout.</p>
               </div>
               <button
                 type="button"
+                disabled={savingPaymentKey === 'enableCOD'}
                 onClick={() => togglePaymentGateway('enableCOD', 'Cash on Delivery (COD)')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 ${
+                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
                   paymentSettings.enableCOD ? 'bg-green-600' : 'bg-red-500'
                 }`}
               >
@@ -5570,15 +5624,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       paymentSettings.enableUPI ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
-                    {paymentSettings.enableUPI ? 'ACTIVE ✓' : 'BLOCKED 🚫'}
+                    {savingPaymentKey === 'enableUPI'
+                      ? 'SAVING...'
+                      : paymentSettings.enableUPI
+                        ? 'ACTIVE ✓'
+                        : 'BLOCKED 🚫'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">Toggle off to immediately block & hide UPI payments from website checkout.</p>
               </div>
               <button
                 type="button"
+                disabled={savingPaymentKey === 'enableUPI'}
                 onClick={() => togglePaymentGateway('enableUPI', 'UPI Payment')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 ${
+                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
                   paymentSettings.enableUPI ? 'bg-green-600' : 'bg-red-500'
                 }`}
               >
@@ -5600,15 +5659,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       paymentSettings.enableCard ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
-                    {paymentSettings.enableCard ? 'ACTIVE ✓' : 'BLOCKED 🚫'}
+                    {savingPaymentKey === 'enableCard'
+                      ? 'SAVING...'
+                      : paymentSettings.enableCard
+                        ? 'ACTIVE ✓'
+                        : 'BLOCKED 🚫'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">Toggle off to immediately block & hide Card payments from website checkout.</p>
               </div>
               <button
                 type="button"
+                disabled={savingPaymentKey === 'enableCard'}
                 onClick={() => togglePaymentGateway('enableCard', 'Credit / Debit Card')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 ${
+                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
                   paymentSettings.enableCard ? 'bg-green-600' : 'bg-red-500'
                 }`}
               >

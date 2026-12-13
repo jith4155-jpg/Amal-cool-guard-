@@ -6,6 +6,7 @@ import {
   getLiveConfig,
   saveLiveConfig,
   getPaymentSettings,
+  isPaymentSettingsDirty,
   savePaymentSettingsSync,
   type StorePaymentSettings,
 } from '../utils/storeSync';
@@ -45,7 +46,7 @@ export default function Layout() {
     const unsubPayment = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
-        if (!isMounted || !snap.exists()) return;
+        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
         const merged = savePaymentSettingsSync({
           ...getPaymentSettings(),
           ...(snap.data() as Partial<StorePaymentSettings>),

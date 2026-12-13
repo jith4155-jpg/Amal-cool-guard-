@@ -12,6 +12,7 @@ import {
   getCategoryItems,
   getPaymentSettings,
   getPromoterShareLink,
+  isPaymentSettingsDirty,
   mergeRemoteCatalogProducts,
   mergeRemoteCategoryItems,
   normalizeCommissionRule,
@@ -103,7 +104,7 @@ export default function PromoterPortal() {
           getDocs(collection(db, 'products')),
         ]);
         if (!isMounted) return;
-        if (paySnap.exists()) {
+        if (paySnap.exists() && !isPaymentSettingsDirty()) {
           setPaymentSettings(
             savePaymentSettingsSync({
               ...getPaymentSettings(),
@@ -143,7 +144,7 @@ export default function PromoterPortal() {
     loadInitial();
 
     const unsubPay = onSnapshot(doc(db, 'settings', 'payment'), snap => {
-      if (!isMounted || !snap.exists()) return;
+      if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
       setPaymentSettings(
         savePaymentSettingsSync({
           ...getPaymentSettings(),

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
-import { getPaymentSettings, savePaymentSettingsSync } from '../utils/storeSync';
+import { getPaymentSettings, isPaymentSettingsDirty, savePaymentSettingsSync } from '../utils/storeSync';
 
 export type AppTheme = 'dark' | 'light' | 'midnight' | 'forest' | 'warm';
 
@@ -137,10 +137,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const data = snap.data();
         if (!data) return;
         const remoteTheme = data.defaultTheme;
-        savePaymentSettingsSync({
-          ...getPaymentSettings(),
-          ...data,
-        });
+        if (!isPaymentSettingsDirty()) {
+          savePaymentSettingsSync({
+            ...getPaymentSettings(),
+            ...data,
+          });
+        }
         if (isValidTheme(remoteTheme)) {
           let lastSynced: string | null = null;
           let userSaved: string | null = null;

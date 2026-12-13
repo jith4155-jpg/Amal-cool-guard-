@@ -39,6 +39,7 @@ import {
   formatDeliveryTimeLabel,
   isProductDropEnabled,
   getPaymentSettings,
+  isPaymentSettingsDirty,
   savePaymentSettingsSync,
   type StorePaymentSettings,
   type LiveSaleConfig,
@@ -195,7 +196,7 @@ export default function AppStorefront() {
 
         if (!isMounted) return;
 
-        if (paymentSettingsSnap.exists()) {
+        if (paymentSettingsSnap.exists() && !isPaymentSettingsDirty()) {
           setPaymentSettings(
             savePaymentSettingsSync({
               ...getPaymentSettings(),
@@ -345,7 +346,7 @@ export default function AppStorefront() {
     const unsubPaymentSettings = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
-        if (!isMounted || !snap.exists()) return;
+        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
         setPaymentSettings(
           savePaymentSettingsSync({
             ...getPaymentSettings(),

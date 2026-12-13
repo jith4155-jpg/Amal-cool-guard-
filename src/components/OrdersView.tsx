@@ -824,7 +824,12 @@ export default function OrdersView() {
                 <div className="bg-gray-50 p-3 rounded-xl text-xs text-gray-600 space-y-1 mt-3">
                   <p><span className="font-bold">Phone:</span> {order.phoneNumber}</p>
                   {order.address && <p><span className="font-bold">Address:</span> {order.address}, {order.pincode}</p>}
-                  <p><span className="font-bold">Payment Mode:</span> {order.paymentMethod || 'Cash on Delivery'}</p>
+                  <p>
+                    <span className="font-bold">Payment Mode:</span>{' '}
+                    {order.paymentMethod === 'COD'
+                      ? 'Cash on Delivery (COD)'
+                      : order.paymentMethod || 'Cash on Delivery (COD)'}
+                  </p>
                   {Number(order.gstPercent || 0) > 0 && (
                     <p>
                       <span className="font-bold">GST ({order.gstPercent}%):</span> ₹{order.gstAmount || 0}
@@ -855,8 +860,19 @@ export default function OrdersView() {
 
                 {(!order.status || order.status === 'pending' || order.status === 'pending_verification') && (
                   <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 text-center mt-3">
-                    <p className="font-bold">⏳ Verification Pending</p>
-                    <p className="text-[11px] text-amber-800">Admin is verifying your order & payment screenshot.</p>
+                    {order.paymentMethod === 'COD' ? (
+                      <>
+                        <p className="font-bold">💵 Cash on Delivery (COD) Order Placed</p>
+                        <p className="text-[11px] text-amber-800">
+                          Pay ₹{order.price || 0} in cash or UPI when your order arrives.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-bold">⏳ Verification Pending</p>
+                        <p className="text-[11px] text-amber-800">Admin is verifying your order & payment screenshot.</p>
+                      </>
+                    )}
                   </div>
                 )}
 

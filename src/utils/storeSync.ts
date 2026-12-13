@@ -33,6 +33,7 @@ export const STORAGE_KEYS = {
   DELETED_PROMOTER_IDS: 'amal_deleted_promoter_ids',
   PROMOTER_SESSION: 'amal_promoter_session',
   PAYMENT_SETTINGS: 'amal_payment_settings',
+  PAYMENT_SETTINGS_DIRTY: 'amal_payment_settings_dirty',
   WISHLIST: 'amal_wishlist',
   SESSION_REFERRAL: 'amal_session_referral_code',
   LEGACY_REFERRAL: 'amal_active_referral_code',
@@ -1925,6 +1926,30 @@ export function normalizeAppTheme(
   return 'light';
 }
 
+export function isPaymentSettingsDirty(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markPaymentSettingsDirty(): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY, 'true');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearPaymentSettingsDirty(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function getPaymentSettings(): StorePaymentSettings {
   const saved = safeJsonParse<Partial<StorePaymentSettings> | null>(
     localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS),
@@ -1935,6 +1960,13 @@ export function getPaymentSettings(): StorePaymentSettings {
     ...DEFAULT_PAYMENT_SETTINGS,
     ...(saved || {}),
     ...sanitizedTitles,
+    enableCOD: typeof saved?.enableCOD === 'boolean' ? saved.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
+    enableUPI: typeof saved?.enableUPI === 'boolean' ? saved.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
+    enableCard: typeof saved?.enableCard === 'boolean' ? saved.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
+    enablePaymentGateway:
+      typeof saved?.enablePaymentGateway === 'boolean'
+        ? saved.enablePaymentGateway
+        : Boolean(DEFAULT_PAYMENT_SETTINGS.enablePaymentGateway),
     defaultTheme: normalizeAppTheme(saved?.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
     defaultDeliveryDays: formatDeliveryTimeLabel(saved?.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
     categoryCommissions: sanitizeCommissionMap(saved?.categoryCommissions, 150),
@@ -1960,6 +1992,10 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     ...DEFAULT_PAYMENT_SETTINGS,
     ...next,
     ...sanitizedTitles,
+    enableCOD: typeof next.enableCOD === 'boolean' ? next.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
+    enableUPI: typeof next.enableUPI === 'boolean' ? next.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
+    enableCard: typeof next.enableCard === 'boolean' ? next.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
+    enablePaymentGateway: Boolean(next.enablePaymentGateway),
     defaultTheme: normalizeAppTheme(next.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
     defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
     categoryCommissions: sanitizeCommissionMap(next.categoryCommissions, 150),
