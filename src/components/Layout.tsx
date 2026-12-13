@@ -92,9 +92,24 @@ export default function Layout() {
       ),
     },
     {
+      name: t('grocery') || 'Grocery',
+      path: '/grocery',
+      isLive: false,
+      isGrocery: true,
+      icon: (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+          <path d="M5 10h14l-1.5 9h-11L5 10Z" />
+          <path d="M9 10V7a3 3 0 0 1 6 0v3" />
+          <path d="M9 14v2" />
+          <path d="M15 14v2" />
+        </svg>
+      ),
+    },
+    {
       name: t('live') || 'Live',
       path: '/live',
       isLive: true,
+      isGrocery: false,
       icon: (
         <span className="relative inline-flex items-center justify-center">
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
@@ -117,6 +132,7 @@ export default function Layout() {
       name: t('account'),
       path: '/account',
       isLive: false,
+      isGrocery: false,
       icon: (
         <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -128,6 +144,7 @@ export default function Layout() {
       name: t('orders'),
       path: '/orders',
       isLive: false,
+      isGrocery: false,
       icon: (
         <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
           <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
@@ -141,7 +158,20 @@ export default function Layout() {
   const showLiveTab =
     paymentSettings.enableStorefrontButtons !== false &&
     paymentSettings.enableLiveShowcase !== false;
-  const visibleTabs = showLiveTab ? tabs : tabs.filter(tab => !tab.isLive);
+  const showGroceryTab = paymentSettings.enableGroceryTab !== false;
+
+  const visibleTabs = tabs.filter(tab => {
+    if (tab.isLive && !showLiveTab) return false;
+    if ((tab as { isGrocery?: boolean }).isGrocery && !showGroceryTab) return false;
+    return true;
+  });
+
+  const navGridColsClass =
+    visibleTabs.length === 4
+      ? 'grid-cols-4'
+      : visibleTabs.length === 5
+        ? 'grid-cols-5'
+        : 'grid-cols-6';
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -155,12 +185,11 @@ export default function Layout() {
       >
         <nav
           aria-label="Bottom Navigation"
-          className={`max-w-3xl mx-auto h-full grid ${
-            visibleTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
-          }`}
+          className={`max-w-3xl mx-auto h-full grid ${navGridColsClass}`}
         >
           {visibleTabs.map(tab => {
             const active = location.pathname === tab.path;
+            const isGrocery = Boolean((tab as { isGrocery?: boolean }).isGrocery);
             const inactiveColor =
               tab.isLive && isLiveActive
                 ? 'text-rose-500 hover:text-rose-600'
@@ -175,7 +204,9 @@ export default function Layout() {
                   color: active
                     ? tab.isLive
                       ? '#e11d48'
-                      : 'var(--accent-on-surface)'
+                      : isGrocery
+                        ? '#059669'
+                        : 'var(--accent-on-surface)'
                     : tab.isLive && isLiveActive
                       ? undefined
                       : 'var(--text-muted)',
@@ -188,7 +219,11 @@ export default function Layout() {
                   <span
                     className="absolute top-0 left-1/4 right-1/4 h-[2.5px] rounded-b-full"
                     style={{
-                      backgroundColor: tab.isLive ? '#e11d48' : 'var(--accent-on-surface)',
+                      backgroundColor: tab.isLive
+                        ? '#e11d48'
+                        : isGrocery
+                          ? '#059669'
+                          : 'var(--accent-on-surface)',
                     }}
                   />
                 )}

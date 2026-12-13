@@ -1019,6 +1019,8 @@ export default function AppStorefront() {
               </div>
             )}
 
+
+
             {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid with Adaptive Sizing) */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
               <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4 transition" style={{ backgroundColor: paymentSettings.drop2Color || undefined }}>

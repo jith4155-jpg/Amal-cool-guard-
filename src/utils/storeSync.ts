@@ -12,9 +12,13 @@ import {
   type LiveSaleConfig,
   type LiveSaleItem,
 } from './liveTypes';
+import {
+  DEFAULT_LOCAL_DELIVERY_BOYS,
+  type LocalDeliveryBoy,
+} from './groceryStore';
 
 export * from './liveTypes';
-export type { ProductReview };
+export type { ProductReview, LocalDeliveryBoy };
 
 export const STORAGE_KEYS = {
   CATALOG: 'amal_products_catalog',
@@ -83,6 +87,14 @@ export interface StorePaymentSettings {
   enableOrderNowButton?: boolean;
   enableLiveShowcase?: boolean;
   enableCardActionButtons?: boolean;
+  enableGroceryTab?: boolean;
+  enableBundleBuilder?: boolean;
+  enableQuickList?: boolean;
+  bundleDiscountType?: 'percent' | 'amount';
+  bundleDiscountValue?: number;
+  bundleMinItems?: number;
+  localDeliveryBoys?: LocalDeliveryBoy[];
+  deletedGroceryIds?: string[];
   enablePaymentGateway?: boolean;
   paymentGatewayName?: string;
   paymentGatewayMode?: 'test' | 'live';
@@ -283,6 +295,14 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableOrderNowButton: true,
   enableLiveShowcase: true,
   enableCardActionButtons: true,
+  enableGroceryTab: true,
+  enableBundleBuilder: true,
+  enableQuickList: true,
+  bundleDiscountType: 'percent',
+  bundleDiscountValue: 15,
+  bundleMinItems: 3,
+  localDeliveryBoys: DEFAULT_LOCAL_DELIVERY_BOYS,
+  deletedGroceryIds: [],
   enablePaymentGateway: false,
   paymentGatewayName: 'Razorpay / Custom Gateway',
   paymentGatewayMode: 'test',
@@ -1974,6 +1994,33 @@ export function getPaymentSettings(): StorePaymentSettings {
     enableCOD: typeof saved?.enableCOD === 'boolean' ? saved.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
     enableUPI: typeof saved?.enableUPI === 'boolean' ? saved.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
     enableCard: typeof saved?.enableCard === 'boolean' ? saved.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
+    enableGroceryTab:
+      typeof saved?.enableGroceryTab === 'boolean'
+        ? saved.enableGroceryTab
+        : DEFAULT_PAYMENT_SETTINGS.enableGroceryTab,
+    enableBundleBuilder:
+      typeof saved?.enableBundleBuilder === 'boolean'
+        ? saved.enableBundleBuilder
+        : DEFAULT_PAYMENT_SETTINGS.enableBundleBuilder,
+    enableQuickList:
+      typeof saved?.enableQuickList === 'boolean'
+        ? saved.enableQuickList
+        : DEFAULT_PAYMENT_SETTINGS.enableQuickList,
+    bundleDiscountType: saved?.bundleDiscountType === 'amount' ? 'amount' : 'percent',
+    bundleDiscountValue: Math.max(0, Number(saved?.bundleDiscountValue ?? 15)),
+    bundleMinItems: Math.max(1, Number(saved?.bundleMinItems ?? 3)),
+    localDeliveryBoys:
+      Array.isArray(saved?.localDeliveryBoys)
+        ? saved.localDeliveryBoys
+            .filter((b: any) => b && b.name)
+            .slice(0, 30)
+            .map((b: any, i: number) => ({
+              id: String(b.id || `dboy_${i + 1}`).slice(0, 64),
+              name: String(b.name || '').trim().slice(0, 80),
+              phone: String(b.phone || '').trim().slice(0, 30),
+              vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
+            }))
+        : DEFAULT_LOCAL_DELIVERY_BOYS,
     enablePaymentGateway:
       typeof saved?.enablePaymentGateway === 'boolean'
         ? saved.enablePaymentGateway
@@ -2006,6 +2053,33 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     enableCOD: typeof next.enableCOD === 'boolean' ? next.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
     enableUPI: typeof next.enableUPI === 'boolean' ? next.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
     enableCard: typeof next.enableCard === 'boolean' ? next.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
+    enableGroceryTab:
+      typeof next.enableGroceryTab === 'boolean'
+        ? next.enableGroceryTab
+        : DEFAULT_PAYMENT_SETTINGS.enableGroceryTab,
+    enableBundleBuilder:
+      typeof next.enableBundleBuilder === 'boolean'
+        ? next.enableBundleBuilder
+        : DEFAULT_PAYMENT_SETTINGS.enableBundleBuilder,
+    enableQuickList:
+      typeof next.enableQuickList === 'boolean'
+        ? next.enableQuickList
+        : DEFAULT_PAYMENT_SETTINGS.enableQuickList,
+    bundleDiscountType: next.bundleDiscountType === 'amount' ? 'amount' : 'percent',
+    bundleDiscountValue: Math.max(0, Number(next.bundleDiscountValue ?? 15)),
+    bundleMinItems: Math.max(1, Number(next.bundleMinItems ?? 3)),
+    localDeliveryBoys:
+      Array.isArray(next.localDeliveryBoys)
+        ? next.localDeliveryBoys
+            .filter(b => b && b.name)
+            .slice(0, 30)
+            .map((b, i) => ({
+              id: String(b.id || `dboy_${i + 1}`).slice(0, 64),
+              name: String(b.name || '').trim().slice(0, 80),
+              phone: String(b.phone || '').trim().slice(0, 30),
+              vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
+            }))
+        : DEFAULT_LOCAL_DELIVERY_BOYS,
     enablePaymentGateway: Boolean(next.enablePaymentGateway),
     defaultTheme: normalizeAppTheme(next.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
     defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),

@@ -50,6 +50,24 @@ service cloud.firestore {
         isOptString(data, 'updatedAt', 100);
     }
 
+    function isValidGroceryItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'price']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'malayalamName', 'category', 'description', 'unit',
+          'unitOptions', 'price', 'discountPrice', 'stock', 'imageUrl',
+          'deliveryEta', 'visible', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.price is number && data.price >= 0 &&
+        isOptNumber(data, 'discountPrice') &&
+        isOptNumber(data, 'stock') &&
+        isOptString(data, 'imageUrl', 950000) &&
+        isOptBool(data, 'visible') &&
+        (!('unitOptions' in data) || (data.unitOptions is list && data.unitOptions.size() <= 10));
+    }
+
     function isValidProduct(data) {
       return data.keys().hasAll(['name', 'price']) &&
         data.keys().hasOnly([
@@ -97,11 +115,13 @@ service cloud.firestore {
           'orderId', 'userId', 'userEmail', 'userName', 'userPhoto', 'customerName',
           'phoneNumber', 'address', 'pincode', 'productId', 'productName', 'productCategory', 'productImage',
           'productPrice', 'quantity', 'selectedColor', 'selectedSize', 'gstPercent', 'gstAmount', 'gstNumber', 'deliveryCharge',
-          'estimatedDeliveryDays', 'price', 'paymentMethod', 'paymentScreenshot',
+          'estimatedDeliveryDays', 'price', 'paymentMethod', 'paymentStatus', 'payment_id', 'paymentScreenshot',
           'referralCode', 'promoterId', 'promoterUserId', 'promoterEmail',
           'promoterCommission', 'trackingId', 'trackingUrl', 'courierName',
           'deliveryStatus', 'dispatchedAt', 'deliveredAt', 'status', 'createdAt',
-          'shipmentStatus', 'currentLocation', 'lastTrackedAt'
+          'shipmentStatus', 'currentLocation', 'lastTrackedAt',
+          'isLocalGroceryOrder', 'orderType', 'groceryItemsSummary', 'bundleItemsSummary', 'quickListText', 'unitLabel',
+          'deliveryPartnerName', 'deliveryPartnerPhone', 'deliveryBoyStatus'
         ]) &&
         data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 64 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -113,8 +133,19 @@ service cloud.firestore {
         isOptString(data, 'address', 500) &&
         isOptString(data, 'productImage', 950000) &&
         isOptString(data, 'paymentMethod', 50) &&
+        (!('paymentStatus' in data) || data.paymentStatus == null || data.paymentStatus in ['Paid', 'Pending', 'Unpaid', 'Failed', 'COD Pending', 'Awaiting Delivery Payment', 'COD Collected / Paid']) &&
+        isOptString(data, 'payment_id', 128) &&
         isOptString(data, 'paymentScreenshot', 950000) &&
         isOptNumber(data, 'price') &&
+        isOptBool(data, 'isLocalGroceryOrder') &&
+        isOptString(data, 'orderType', 40) &&
+        isOptString(data, 'groceryItemsSummary', 2000) &&
+        isOptString(data, 'bundleItemsSummary', 2000) &&
+        isOptString(data, 'quickListText', 2000) &&
+        isOptString(data, 'unitLabel', 80) &&
+        isOptString(data, 'deliveryPartnerName', 120) &&
+        isOptString(data, 'deliveryPartnerPhone', 30) &&
+        (!('deliveryBoyStatus' in data) || data.deliveryBoyStatus == null || data.deliveryBoyStatus in ['unassigned', 'assigned', 'out_for_delivery', 'delivered']) &&
         (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 1));
     }
 
@@ -202,6 +233,7 @@ service cloud.firestore {
           'enableLocationBar', 'enableLoginButton', 'enableWhatsAppWidget',
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
+          'enableGroceryTab', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deletedGroceryIds',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
           'sectionTitlesCustomized', 'drop1Color', 'drop2Color', 'drop3Color',
@@ -212,6 +244,14 @@ service cloud.firestore {
         isOptBool(data, 'enableCOD') &&
         isOptBool(data, 'enableUPI') &&
         isOptBool(data, 'enableCard') &&
+        isOptBool(data, 'enableGroceryTab') &&
+        isOptBool(data, 'enableBundleBuilder') &&
+        isOptBool(data, 'enableQuickList') &&
+        (!('bundleDiscountType' in data) || data.bundleDiscountType == null || data.bundleDiscountType in ['percent', 'amount']) &&
+        isOptNumber(data, 'bundleDiscountValue') &&
+        isOptNumber(data, 'bundleMinItems') &&
+        (!('localDeliveryBoys' in data) || (data.localDeliveryBoys is list && data.localDeliveryBoys.size() <= 30)) &&
+        (!('deletedGroceryIds' in data) || (data.deletedGroceryIds is list && data.deletedGroceryIds.size() <= 200)) &&
         isOptString(data, 'merchantUpiId', 120) &&
         isOptString(data, 'whatsappNumber', 30) &&
         isOptBool(data, 'enablePaymentGateway') &&
@@ -336,7 +376,12 @@ service cloud.firestore {
         ) &&
         (
           incoming().status in ['pending', 'pending_verification'] ||
-          (incoming().status == 'confirmed' && incoming().paymentMethod == 'Gateway')
+          (
+            incoming().status == 'confirmed' &&
+            incoming().paymentStatus == 'Paid' &&
+            incoming().payment_id is string &&
+            incoming().payment_id.size() >= 1
+          )
         ) &&
         (incoming().createdAt is timestamp || incoming().createdAt is string);
       allow update: if isValidId(bookingId) && isValidBooking(incoming());
@@ -380,6 +425,12 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(reviewId) && isValidReview(incoming());
       allow delete: if isValidId(reviewId);
+    }
+
+    match /grocery_items/{itemId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(itemId) && isValidGroceryItem(incoming());
+      allow delete: if isValidId(itemId);
     }
   }
 }

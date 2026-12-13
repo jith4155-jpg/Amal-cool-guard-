@@ -6,6 +6,9 @@ import AdminDashboard from './components/AdminDashboard';
 import CustomerLogin from './components/CustomerLogin';
 import AccountDashboard from './components/AccountDashboard';
 import CategoriesView from './components/CategoriesView';
+import GroceryView from './components/GroceryView';
+import BundleBuilderView from './components/BundleBuilderView';
+import QuickListView from './components/QuickListView';
 import LiveView from './components/LiveView';
 import ProductDetails from './components/ProductDetails';
 import OrdersView from './components/OrdersView';
@@ -77,6 +80,9 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<AppStorefront />} />
                 <Route path="/categories" element={<CategoriesView />} />
+                <Route path="/grocery" element={<GroceryView />} />
+                <Route path="/bundles" element={<BundleBuilderView />} />
+                <Route path="/quick-list" element={<QuickListView />} />
                 <Route path="/live" element={<LiveView />} />
                 <Route path="/account" element={<AccountDashboard />} />
                 <Route path="/orders" element={<OrdersView />} />

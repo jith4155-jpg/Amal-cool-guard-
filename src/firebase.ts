@@ -24,6 +24,12 @@ import {
   type LiveSaleConfig,
   type LiveSaleItem,
 } from './utils/liveTypes';
+import {
+  getGroceryCategoryImage,
+  type GroceryCategory,
+  type GroceryItem,
+  type GroceryUnitOption,
+} from './utils/groceryStore';
 
 const app = initializeApp(firebaseConfig);
 let dbInstance: Firestore;
@@ -397,6 +403,8 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     estimatedDeliveryDays: String(row.estimatedDeliveryDays ?? ''),
     price: Number(row.price ?? 0),
     paymentMethod: String(row.paymentMethod ?? 'UPI'),
+    paymentStatus: String(row.paymentStatus ?? ''),
+    payment_id: String(row.payment_id ?? ''),
     paymentScreenshot: row.paymentScreenshot ?? null,
     screenshot: row.paymentScreenshot ?? row.screenshot ?? null,
     referralCode: row.referralCode ?? null,
@@ -413,6 +421,17 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     shipmentStatus: String(row.shipmentStatus ?? ''),
     currentLocation: String(row.currentLocation ?? ''),
     lastTrackedAt: normalizeTimestampValue(row.lastTrackedAt),
+    isLocalGroceryOrder: Boolean(row.isLocalGroceryOrder) || row.orderType === 'grocery',
+    orderType: String(row.orderType ?? 'standard'),
+    groceryItemsSummary: String(row.groceryItemsSummary ?? ''),
+    unitLabel: String(row.unitLabel ?? ''),
+    deliveryPartnerName: String(row.deliveryPartnerName ?? ''),
+    deliveryPartnerPhone: String(row.deliveryPartnerPhone ?? ''),
+    deliveryBoyStatus: (row.deliveryBoyStatus ?? 'unassigned') as
+      | 'unassigned'
+      | 'assigned'
+      | 'out_for_delivery'
+      | 'delivered',
     status: String(row.status ?? 'pending_verification'),
     createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
   };
@@ -649,3 +668,92 @@ export function mapReviewToDb(rev: ProductReview) {
     updatedAt: new Date().toISOString(),
   };
 }
+
+const VALID_GROCERY_CATEGORIES: GroceryCategory[] = [
+  'Vegetables & Fruits',
+  'Fresh Fish & Meat',
+  'Rice, Grains & Staples',
+  'Household & Daily Essentials',
+];
+
+function normalizeGroceryCategory(raw: unknown): GroceryCategory {
+  const s = String(raw || '').trim();
+  const matched = VALID_GROCERY_CATEGORIES.find(c => c.toLowerCase() === s.toLowerCase());
+  return matched || 'Vegetables & Fruits';
+}
+
+export function mapGroceryItemFromDb(row: Record<string, any>, docId?: string): GroceryItem {
+  const category = normalizeGroceryCategory(row.category);
+  const price = Math.max(0, Number(row.price ?? 0));
+  const discountPrice = Math.max(0, Number(row.discountPrice ?? price));
+  const rawUnits = Array.isArray(row.unitOptions) ? row.unitOptions : [];
+  const unitOptions: GroceryUnitOption[] =
+    rawUnits.length > 0
+      ? rawUnits
+          .filter((u: any) => u && u.label)
+          .slice(0, 10)
+          .map((u: any) => {
+            const p = Math.max(0, Number(u.price ?? price));
+            const dp = Math.max(0, Number(u.discountPrice ?? p));
+            return {
+              label: String(u.label).trim().slice(0, 40),
+              price: p,
+              discountPrice: dp,
+            };
+          })
+      : [{ label: String(row.unit || '1kg').trim() || '1kg', price, discountPrice }];
+
+  return {
+    id: String(docId || row.id || ''),
+    name: String(row.name || 'Fresh Grocery Item'),
+    malayalamName: row.malayalamName ? String(row.malayalamName) : '',
+    category,
+    description: String(row.description || ''),
+    unit: String(row.unit || unitOptions[0]?.label || '1kg'),
+    unitOptions,
+    price,
+    discountPrice,
+    stock: Math.max(0, Number(row.stock ?? 25)),
+    imageUrl: String(row.imageUrl || '').trim() || getGroceryCategoryImage(category),
+    deliveryEta: String(row.deliveryEta || '30–45 Mins Local Delivery'),
+    visible: row.visible !== false,
+    sortOrder: Number(row.sortOrder ?? 99),
+    createdAt: normalizeTimestampValue(row.createdAt),
+    updatedAt: normalizeTimestampValue(row.updatedAt),
+  };
+}
+
+export function mapGroceryItemToDb(item: GroceryItem) {
+  const cleanId = String(item.id || `groc_${Date.now()}`).slice(0, 128);
+  const category = normalizeGroceryCategory(item.category);
+  const basePrice = Math.max(0, Number(item.price || 0));
+  const baseDiscount = Math.max(0, Number(item.discountPrice ?? basePrice));
+  const unitLabel = (String(item.unit || '1kg').trim() || '1kg').slice(0, 40);
+  const rawOpts = Array.isArray(item.unitOptions) && item.unitOptions.length > 0
+    ? item.unitOptions
+    : [{ label: unitLabel, price: basePrice, discountPrice: baseDiscount }];
+
+  return {
+    id: cleanId,
+    name: (String(item.name || 'Grocery Item').trim() || 'Grocery Item').slice(0, 200),
+    malayalamName: String(item.malayalamName || '').trim().slice(0, 200),
+    category,
+    description: String(item.description || '').trim().slice(0, 1000),
+    unit: unitLabel,
+    unitOptions: rawOpts.slice(0, 10).map(u => ({
+      label: (String(u.label || '1kg').trim() || '1kg').slice(0, 40),
+      price: Math.max(0, Number(u.price || 0)),
+      discountPrice: Math.max(0, Number(u.discountPrice ?? u.price ?? 0)),
+    })),
+    price: basePrice,
+    discountPrice: baseDiscount,
+    stock: Math.max(0, Number(item.stock ?? 25)),
+    imageUrl: String(item.imageUrl || getGroceryCategoryImage(category)).slice(0, 950000),
+    deliveryEta: (String(item.deliveryEta || '30–45 Mins Local Delivery').trim() || '30–45 Mins Local Delivery').slice(0, 80),
+    visible: item.visible !== false,
+    sortOrder: Number(item.sortOrder ?? 99),
+    createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 100),
+    updatedAt: new Date().toISOString(),
+  };
+}
+

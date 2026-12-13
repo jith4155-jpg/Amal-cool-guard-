@@ -32,6 +32,9 @@ import {
   uploadDataUrlToStorage,
 } from '../firebase';
 import AdminLiveTab from './AdminLiveTab';
+import AdminGroceryTab from './AdminGroceryTab';
+import AdminBundleTab from './AdminBundleTab';
+import AdminQuickListTab from './AdminQuickListTab';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -171,6 +174,13 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     enableOrderNowButton: settings.enableOrderNowButton !== false,
     enableLiveShowcase: settings.enableLiveShowcase !== false,
     enableCardActionButtons: settings.enableCardActionButtons !== false,
+    enableGroceryTab: settings.enableGroceryTab !== false,
+    localDeliveryBoys: Array.isArray(settings.localDeliveryBoys)
+      ? settings.localDeliveryBoys.slice(0, 30)
+      : [],
+    deletedGroceryIds: Array.isArray(settings.deletedGroceryIds)
+      ? settings.deletedGroceryIds.slice(0, 200)
+      : [],
     enablePaymentGateway: Boolean(settings.enablePaymentGateway),
     paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
     paymentGatewayMode: settings.paymentGatewayMode === 'live' ? 'live' : 'test',
@@ -205,7 +215,9 @@ export default function AdminDashboard() {
     }
   }, [navigate]);
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'customers' | 'products' | 'reviews' | 'live' | 'promoters' | 'payments'>('orders');
+  const [activeTab, setActiveTab] = useState<
+    'orders' | 'customers' | 'products' | 'reviews' | 'live' | 'grocery' | 'bundles' | 'quicklist' | 'promoters' | 'payments'
+  >('orders');
 
   // Toast feedback state (replaces blocked window.alert)
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -2455,6 +2467,57 @@ export default function AdminDashboard() {
     }
   };
 
+  const updateOrderPaymentStatus = async (
+    order: any,
+    nextPaymentStatus: 'COD Pending' | 'COD Collected / Paid'
+  ) => {
+    const orderKey = String(order.orderId || order.id);
+    const cleanOrderId = String(order.orderId || order.id || '').trim();
+    const applyLocalPaymentPatch = (resolvedDocId?: string) => {
+      const nextOrders = orders.map(o =>
+        o.orderId === order.orderId || o.id === order.id || (order.docId && o.docId === order.docId)
+          ? {
+              ...o,
+              ...(resolvedDocId ? { docId: resolvedDocId } : {}),
+              paymentStatus: nextPaymentStatus,
+            }
+          : o
+      );
+      setOrders(nextOrders);
+      saveAllOrders(nextOrders);
+    };
+
+    setUpdatingOrderKey(orderKey);
+    try {
+      const docIds = await resolveBookingDocIds(cleanOrderId, order.docId || order.id);
+      if (docIds.length === 0) {
+        applyLocalPaymentPatch();
+        showToast(`⚠️ Updated locally, but Order #${orderKey} was not found in Firestore.`, 'error');
+        return;
+      }
+
+      await Promise.all(
+        docIds.map(id => updateDoc(doc(db, 'bookings', id), { paymentStatus: nextPaymentStatus }))
+      );
+
+      applyLocalPaymentPatch(docIds[0]);
+      showToast(
+        nextPaymentStatus === 'COD Collected / Paid'
+          ? `✓ Order #${orderKey} marked as COD Collected / Paid (₹${order.price})!`
+          : `Order #${orderKey} updated to COD Pending.`
+      );
+    } catch (err: any) {
+      console.error('[Admin Orders] Failed updating paymentStatus on collection "bookings":', {
+        orderId: cleanOrderId,
+        code: err?.code,
+        message: err?.message,
+      });
+      showToast('❌ Could not update COD payment status in Firestore.', 'error');
+    } finally {
+      setUpdatingOrderKey(null);
+    }
+  };
+
   const handleSaveOrderDeliveryDays = async (order: any) => {
     const orderKey = String(order.orderId || order.id);
     const cleanDays = formatDeliveryTimeLabel(
@@ -2840,6 +2903,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             label: '🔴 Live Sale & Offers',
             badge: liveConfig.active ? `${liveItems.length} LIVE` : `OFF (${liveItems.length})`,
           },
+          {
+            id: 'grocery',
+            label: '🛒 Grocery & Fresh',
+            badge: paymentSettings.enableGroceryTab !== false ? 'SHOWN' : 'HIDDEN',
+          },
+          {
+            id: 'bundles',
+            label: '🎁 Custom Bundles',
+            badge: paymentSettings.enableBundleBuilder !== false ? 'SHOWN' : 'HIDDEN',
+          },
+          {
+            id: 'quicklist',
+            label: '📝 Quick List Orders',
+            badge: paymentSettings.enableQuickList !== false ? 'SHOWN' : 'HIDDEN',
+          },
           { id: 'promoters', label: '🤝 Affiliates & Promoters', badge: `${Object.keys(promotersMap).length}` },
           { id: 'payments', label: '💳 Store & Payment Settings', badge: 'Controls' },
         ].map(tab => (
@@ -2920,6 +2998,17 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         <p className="font-extrabold text-sm text-gray-900">{order.orderId || order.id}</p>
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {order.paymentMethod === 'COD' && (
+                          order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid' ? (
+                            <span className="text-[10px] font-black px-2.5 py-1 rounded-full uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              ✓ COD COLLECTED / PAID
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-black px-2.5 py-1 rounded-full uppercase bg-amber-100 text-amber-900 border border-amber-300">
+                              💵 COD • COLLECT ₹{order.price}
+                            </span>
+                          )
+                        )}
                         {order.deliveryStatus === 'delivered' ? (
                           <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase bg-emerald-600 text-white">
                             📦 DELIVERED
@@ -3022,15 +3111,73 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       </div>
                       <div className="bg-gray-50 p-2.5 rounded-xl">
                         <p className="text-[10px] text-gray-400 font-bold uppercase">Amount & Payment Mode</p>
-                        <p className="font-extrabold text-blue-700 text-sm">
-                          ₹{order.price} ({order.paymentMethod || 'UPI'})
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-extrabold text-blue-700 text-sm">
+                            ₹{order.price} ({order.paymentMethod || 'UPI'})
+                          </p>
+                          {order.paymentStatus === 'Paid' ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              ✓ PAID
+                            </span>
+                          ) : order.paymentStatus === 'COD Collected / Paid' ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              ✓ COD COLLECTED / PAID
+                            </span>
+                          ) : order.paymentMethod === 'COD' ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">
+                              💵 {order.paymentStatus || 'COD Pending'}
+                            </span>
+                          ) : null}
+                        </div>
+                        {order.paymentMethod === 'COD' && (
+                          <p className={`text-[10.5px] font-extrabold mt-0.5 ${
+                            order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid'
+                              ? 'text-emerald-700'
+                              : 'text-amber-800'
+                          }`}>
+                            {order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid'
+                              ? `Collected on Delivery: ₹${order.price}`
+                              : `Amount to Collect: ₹${order.price}`}
+                          </p>
+                        )}
+                        {order.payment_id && (
+                          <p className="text-[10px] font-mono text-gray-700 truncate mt-0.5">
+                            Pay ID: {order.payment_id}
+                          </p>
+                        )}
                         <p className="text-[10px] text-gray-500 font-semibold">
                           Item ₹{order.productPrice || (Number(order.price) - Number(order.deliveryCharge || 0) - Number(order.gstAmount || 0))}
                           {Number(order.gstPercent || 0) > 0 ? ` + ${order.gstPercent}% GST (₹${order.gstAmount || 0})` : ''}
                           {Number(order.deliveryCharge || 0) > 0 ? ` + Del ₹${order.deliveryCharge}` : ' • Free Del'}
                         </p>
                       </div>
+                      {order.isLocalGroceryOrder && (
+                        <div className="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl col-span-2 space-y-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[10px] font-black text-emerald-800 uppercase">
+                              🛒 Local Grocery Order (30–45 Mins)
+                            </span>
+                            {order.deliveryPartnerName ? (
+                              <span className="text-[10px] font-extrabold text-emerald-900">
+                                Rider: {order.deliveryPartnerName} ({order.deliveryPartnerPhone})
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('grocery')}
+                                className="text-[10px] font-black text-emerald-700 underline cursor-pointer"
+                              >
+                                Assign Local Delivery Boy →
+                              </button>
+                            )}
+                          </div>
+                          {order.groceryItemsSummary && (
+                            <p className="text-[11px] text-emerald-950 font-semibold">
+                              {order.groceryItemsSummary}
+                            </p>
+                          )}
+                        </div>
+                      )}
                       {order.referralCode && (
                         <div className="bg-purple-50 border border-purple-200 p-2.5 rounded-xl col-span-2 flex items-center justify-between">
                           <div>
@@ -3404,8 +3551,96 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       );
                     })()}
 
-                    {/* Payment Screenshot Section */}
-                    {order.screenshot || order.paymentScreenshot ? (
+                    {/* Payment Gateway / COD Collection / Screenshot Verification Section */}
+                    {order.paymentMethod === 'COD' ? (
+                      (() => {
+                        const isCodCollected =
+                          order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
+                        const orderKey = String(order.orderId || order.id);
+                        const isUpdating = updatingOrderKey === orderKey;
+                        return (
+                          <div
+                            className={`p-3.5 rounded-2xl border mb-3 space-y-2.5 ${
+                              isCodCollected
+                                ? 'bg-emerald-50 border-emerald-200'
+                                : 'bg-amber-50 border-amber-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div>
+                                <p
+                                  className={`text-xs font-extrabold ${
+                                    isCodCollected ? 'text-emerald-900' : 'text-amber-950'
+                                  }`}
+                                >
+                                  {isCodCollected
+                                    ? '✓ Cash on Delivery Settled'
+                                    : '💵 Cash on Delivery (COD)'}
+                                </p>
+                                <p
+                                  className={`text-[11px] font-bold mt-0.5 tabular-nums ${
+                                    isCodCollected ? 'text-emerald-800' : 'text-amber-900'
+                                  }`}
+                                >
+                                  {isCodCollected
+                                    ? `Amount Collected: ₹${order.price}`
+                                    : `Amount to Collect on Delivery: ₹${order.price}`}
+                                </p>
+                              </div>
+                              <span
+                                className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase ${
+                                  isCodCollected
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-amber-500 text-white'
+                                }`}
+                              >
+                                {isCodCollected
+                                  ? 'COD Collected / Paid'
+                                  : order.paymentStatus || 'COD Pending'}
+                              </span>
+                            </div>
+
+                            {isCodCollected ? (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => updateOrderPaymentStatus(order, 'COD Pending')}
+                                className="w-full py-2 px-3 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900 font-bold text-[11px] transition disabled:opacity-50 cursor-pointer"
+                              >
+                                {isUpdating ? 'Updating...' : '↩ Revert to COD Pending'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => updateOrderPaymentStatus(order, 'COD Collected / Paid')}
+                                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs transition disabled:opacity-50 cursor-pointer tabular-nums"
+                              >
+                                {isUpdating
+                                  ? 'Updating...'
+                                  : `✓ Mark COD Collected / Paid (₹${order.price})`}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()
+                    ) : order.paymentStatus === 'Paid' || order.payment_id ? (
+                      <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 mb-3 flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                          <p className="text-xs font-extrabold text-emerald-900">
+                            ✓ Online Payment Verified ({order.paymentMethod || 'Gateway'})
+                          </p>
+                          {order.payment_id && (
+                            <p className="text-[11px] font-mono font-bold text-emerald-800 mt-0.5">
+                              Payment ID: {order.payment_id}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[10px] bg-emerald-600 text-white font-black px-2.5 py-1 rounded-lg uppercase">
+                          Paid
+                        </span>
+                      </div>
+                    ) : order.screenshot || order.paymentScreenshot ? (
                       <div className="bg-amber-50 p-3 rounded-2xl border border-amber-200 space-y-2 mb-3">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
@@ -6254,6 +6489,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   { key: 'enableLocationBar' as const, label: '📍 Location / GPS Bar', isThreeBtnChild: false },
                   { key: 'enableLoginButton' as const, label: '👤 Customer Login Button', isThreeBtnChild: false },
                   { key: 'enableWhatsAppWidget' as const, label: '💬 WhatsApp Support Widget', isThreeBtnChild: false },
+                  { key: 'enableGroceryTab' as const, label: '🛒 Enable Grocery & Daily Essentials Tab', isThreeBtnChild: false },
                   {
                     key: 'enableHeroBanner' as const,
                     label: paymentSettings.sectionTitleBanner?.trim()
@@ -7134,6 +7370,40 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         />
       )}
 
+      {/* TAB 7: HYPERLOCAL GROCERY & LOCAL DELIVERY PARTNERS */}
+      {activeTab === 'grocery' && (
+        <AdminGroceryTab
+          orders={orders}
+          setOrders={setOrders}
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+          requestConfirm={setConfirmDialog}
+        />
+      )}
+
+      {/* TAB 8: CUSTOM BUNDLE / VALUE BOX BUILDER */}
+      {activeTab === 'bundles' && (
+        <AdminBundleTab
+          orders={orders}
+          setOrders={setOrders}
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+        />
+      )}
+
+      {/* TAB 9: QUICK LIST ORDERS */}
+      {activeTab === 'quicklist' && (
+        <AdminQuickListTab
+          orders={orders}
+          setOrders={setOrders}
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+        />
+      )}
+
       {/* EDIT PRODUCT MODAL */}
       {editingProduct && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[200] p-4">
@@ -7954,6 +8224,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </p>
                 <p>
                   <span className="font-bold">TOTAL AMOUNT:</span> ₹{printLabelOrder.price || 2499}
+                </p>
+                <p>
+                  <span className="font-bold">PAYMENT:</span>{' '}
+                  {printLabelOrder.paymentMethod === 'COD'
+                    ? printLabelOrder.paymentStatus === 'COD Collected / Paid' || printLabelOrder.paymentStatus === 'Paid'
+                      ? 'COD (Collected / Paid)'
+                      : `Cash on Delivery (Collect ₹${printLabelOrder.price || 2499})`
+                    : `${printLabelOrder.paymentMethod || 'Prepaid'} (${printLabelOrder.paymentStatus || 'Paid'})`}
                 </p>
                 {(printLabelOrder.estimatedDeliveryDays || paymentSettings.defaultDeliveryDays) && (
                   <p>

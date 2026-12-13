@@ -574,6 +574,15 @@ export default function OrdersView() {
                         </span>
                       ) : null
                     )}
+                    {order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid' ? (
+                      <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black px-2 py-1 rounded-md">
+                        ✓ {order.paymentStatus === 'COD Collected / Paid' ? 'COD COLLECTED / PAID' : 'PAID'}
+                      </span>
+                    ) : order.paymentMethod === 'COD' ? (
+                      <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black px-2 py-1 rounded-md">
+                        💵 {order.paymentStatus || 'COD PENDING'}
+                      </span>
+                    ) : null}
                     {getStatusBadge(order.status)}
                   </div>
                 </div>
@@ -632,6 +641,41 @@ export default function OrdersView() {
                     </p>
                   </div>
                 </div>
+
+                {order.isLocalGroceryOrder && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 mt-3 text-xs text-emerald-950 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-extrabold text-emerald-800">
+                        🛒 Local Grocery Delivery · 30–45 Mins
+                      </span>
+                      {order.deliveryBoyStatus && order.deliveryBoyStatus !== 'unassigned' && (
+                        <span className="text-[10px] font-black uppercase bg-emerald-600 text-white px-2 py-0.5 rounded">
+                          {String(order.deliveryBoyStatus).replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+                    {order.groceryItemsSummary && (
+                      <p className="text-[11px] font-semibold text-emerald-900">
+                        {order.groceryItemsSummary}
+                      </p>
+                    )}
+                    {order.deliveryPartnerName && (
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-200 flex-wrap">
+                        <span className="text-[11px] font-extrabold text-emerald-900">
+                          🛵 Delivery Partner: {order.deliveryPartnerName} ({order.deliveryPartnerPhone})
+                        </span>
+                        {order.deliveryPartnerPhone && (
+                          <a
+                            href={`tel:${order.deliveryPartnerPhone}`}
+                            className="text-[11px] font-extrabold text-emerald-700 underline"
+                          >
+                            📞 Call Rider
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Live Courier & Delivery Progress Section */}
                 {!isCancelled && order.status?.toLowerCase() !== 'rejected' && (() => {
@@ -830,6 +874,26 @@ export default function OrdersView() {
                       ? 'Cash on Delivery (COD)'
                       : order.paymentMethod || 'Cash on Delivery (COD)'}
                   </p>
+                  {(order.paymentStatus || order.paymentMethod === 'COD') && (
+                    <p>
+                      <span className="font-bold">Payment Status:</span>{' '}
+                      <span
+                        className={
+                          order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid'
+                            ? 'font-extrabold text-emerald-700'
+                            : 'font-bold text-amber-700'
+                        }
+                      >
+                        {order.paymentStatus || (order.paymentMethod === 'COD' ? 'COD Pending' : 'Pending')}
+                      </span>
+                    </p>
+                  )}
+                  {order.payment_id && (
+                    <p>
+                      <span className="font-bold">Payment ID:</span>{' '}
+                      <span className="font-mono font-semibold text-gray-800">{order.payment_id}</span>
+                    </p>
+                  )}
                   {Number(order.gstPercent || 0) > 0 && (
                     <p>
                       <span className="font-bold">GST ({order.gstPercent}%):</span> ₹{order.gstAmount || 0}
@@ -858,21 +922,28 @@ export default function OrdersView() {
                   </div>
                 )}
 
-                {(!order.status || order.status === 'pending' || order.status === 'pending_verification') && (
-                  <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 text-center mt-3">
-                    {order.paymentMethod === 'COD' ? (
-                      <>
-                        <p className="font-bold">💵 Cash on Delivery (COD) Order Placed</p>
-                        <p className="text-[11px] text-amber-800">
-                          Pay ₹{order.price || 0} in cash or UPI when your order arrives.
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-bold">⏳ Verification Pending</p>
-                        <p className="text-[11px] text-amber-800">Admin is verifying your order & payment screenshot.</p>
-                      </>
+                {order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid' ? (
+                  <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 text-center mt-3">
+                    <p className="font-bold">
+                      ✓ {order.paymentStatus === 'COD Collected / Paid' ? 'COD Collected / Paid' : 'Payment Verified (Paid)'}
+                    </p>
+                    {order.payment_id && (
+                      <p className="text-[11px] font-mono text-emerald-800 mt-0.5">
+                        Payment ID: {order.payment_id}
+                      </p>
                     )}
+                  </div>
+                ) : order.paymentMethod === 'COD' && !isCancelled && order.status?.toLowerCase() !== 'rejected' ? (
+                  <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 text-center mt-3">
+                    <p className="font-bold">💵 Cash on Delivery (COD) — Pay on Delivery</p>
+                    <p className="text-[11px] text-amber-800">
+                      Pay ₹{order.price || 0} in cash or UPI when your order is delivered.
+                    </p>
+                  </div>
+                ) : (!order.status || order.status === 'pending' || order.status === 'pending_verification') && (
+                  <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 text-center mt-3">
+                    <p className="font-bold">⏳ Verification Pending</p>
+                    <p className="text-[11px] text-amber-800">Admin is verifying your order & payment.</p>
                   </div>
                 )}
 

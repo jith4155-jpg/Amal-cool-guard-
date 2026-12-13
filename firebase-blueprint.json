@@ -29,6 +29,11 @@
         "estimatedDeliveryDays": { "type": "string", "maxLength": 100 },
         "price": { "type": "number" },
         "paymentMethod": { "type": "string", "maxLength": 50 },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Paid", "Pending", "Unpaid", "Failed", "COD Pending", "Awaiting Delivery Payment", "COD Collected / Paid"]
+        },
+        "payment_id": { "type": "string", "maxLength": 128 },
         "paymentScreenshot": { "type": "string", "maxLength": 950000 },
         "referralCode": { "type": "string", "maxLength": 64 },
         "promoterId": { "type": "string", "maxLength": 64 },
@@ -47,6 +52,18 @@
         "shipmentStatus": { "type": "string", "maxLength": 100 },
         "currentLocation": { "type": "string", "maxLength": 200 },
         "lastTrackedAt": { "type": "string", "maxLength": 100 },
+        "isLocalGroceryOrder": { "type": "boolean" },
+        "orderType": { "type": "string", "maxLength": 40 },
+        "groceryItemsSummary": { "type": "string", "maxLength": 2000 },
+        "bundleItemsSummary": { "type": "string", "maxLength": 2000 },
+        "quickListText": { "type": "string", "maxLength": 2000 },
+        "unitLabel": { "type": "string", "maxLength": 80 },
+        "deliveryPartnerName": { "type": "string", "maxLength": 120 },
+        "deliveryPartnerPhone": { "type": "string", "maxLength": 30 },
+        "deliveryBoyStatus": {
+          "type": "string",
+          "enum": ["unassigned", "assigned", "out_for_delivery", "delivered"]
+        },
         "status": {
           "type": "string",
           "enum": ["pending", "pending_verification", "confirmed", "rejected", "cancelled", "completed"]
@@ -235,6 +252,14 @@
         "enableOrderNowButton": { "type": "boolean" },
         "enableLiveShowcase": { "type": "boolean" },
         "enableCardActionButtons": { "type": "boolean" },
+        "enableGroceryTab": { "type": "boolean" },
+        "enableBundleBuilder": { "type": "boolean" },
+        "enableQuickList": { "type": "boolean" },
+        "bundleDiscountType": { "type": "string", "enum": ["percent", "amount"] },
+        "bundleDiscountValue": { "type": "number" },
+        "bundleMinItems": { "type": "number" },
+        "localDeliveryBoys": { "type": "array" },
+        "deletedGroceryIds": { "type": "array" },
         "enablePaymentGateway": { "type": "boolean" },
         "paymentGatewayName": { "type": "string", "maxLength": 100 },
         "paymentGatewayMode": { "type": "string", "enum": ["test", "live"] },
@@ -316,6 +341,30 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["productId", "rating", "comment", "createdAt"]
+    },
+    "groceryItem": {
+      "title": "GroceryItem",
+      "description": "Hyperlocal quick-delivery grocery or daily essential item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "malayalamName": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "unitOptions": { "type": "array" },
+        "price": { "type": "number" },
+        "discountPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 950000 },
+        "deliveryEta": { "type": "string", "maxLength": 80 },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "price"]
     }
   },
   "firestore": {
@@ -358,6 +407,10 @@
     "/reviews/{reviewId}": {
       "schema": "review",
       "description": "Customer ratings and reviews collection accessible by customers and admin."
+    },
+    "/grocery_items/{itemId}": {
+      "schema": "groceryItem",
+      "description": "Hyperlocal Grocery & Daily Essentials items delivered by local delivery partners."
     }
   }
 }
