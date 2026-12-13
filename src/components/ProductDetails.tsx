@@ -100,6 +100,9 @@ export default function ProductDetails() {
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [upiStage, setUpiStage] = useState<'idle' | 'processing_gateway' | 'awaiting_upi_confirmation'>('idle');
+  const [upiPaymentRef, setUpiPaymentRef] = useState('');
+  const [upiUtrInput, setUpiUtrInput] = useState('');
   const [showPriceBreakdown, setShowPriceBreakdown] = useState(false);
   const [cardPreview, setCardPreview] = useState({ number: '', expiry: '', cvv: '' });
   const [selectedLocation, setSelectedLocation] = useState<string>(() =>
@@ -128,6 +131,9 @@ export default function ProductDetails() {
     setOrderErrorMsg('');
     setSubmittedOrderId(null);
     setSubmittedDocId(null);
+    setUpiStage('idle');
+    setUpiPaymentRef('');
+    setUpiUtrInput('');
     setCheckoutStep(1);
     setShowPriceBreakdown(false);
     setShowOrderModal(true);
@@ -137,6 +143,9 @@ export default function ProductDetails() {
     setShowOrderModal(false);
     setSubmittedOrderId(null);
     setSubmittedDocId(null);
+    setUpiStage('idle');
+    setUpiPaymentRef('');
+    setUpiUtrInput('');
     setCheckoutStep(1);
     setOrderErrorMsg('');
     setShowPriceBreakdown(false);
@@ -538,15 +547,163 @@ export default function ProductDetails() {
     setTimeout(() => setReviewSubmittedNotice(false), 3500);
   };
 
-  const triggerUpiPayment = (orderId: string, amount: number) => {
-    const upiId = formData.merchantUpiId || 'amalcoolguard@upi';
-    const note = `Order ${orderId} - ${product?.name || 'Amal Coolguard'}`;
-    const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Amal Coolguard')}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
-    window.location.href = upiUrl;
+  const buildUpiIntentUrl = (refCode: string, amount: number) => {
+    const upiId = (formData.merchantUpiId || 'amalcoolguard@upi').trim();
+    const note = `Payment ${refCode} - ${product?.name || 'Amal Coolguard'}`;
+    return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Amal Coolguard')}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(refCode)}`;
+  };
+
+  const getConfiguredGatewayMeta = () => {
+    const raw = (paymentSettings.paymentGatewayCode || '').trim();
+    const enabled = Boolean(paymentSettings.enablePaymentGateway && raw);
+    const rzpMatch = raw.match(/rzp_(?:test|live)_[A-Za-z0-9]+/);
+    const urlMatch = raw.match(/https:\/\/[^\s"'<>]+/i);
+    const urlCandidate =
+      urlMatch && !urlMatch[0].includes('checkout.razorpay.com') ? urlMatch[0] : null;
+    return {
+      enabled,
+      raw,
+      razorpayKey: rzpMatch ? rzpMatch[0] : null,
+      gatewayUrl: urlCandidate,
+    };
+  };
+
+  const loadRazorpayCheckoutScript = (): Promise<boolean> => {
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    if ((window as any).Razorpay) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      );
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve(true), { once: true });
+        existingScript.addEventListener('error', () => resolve(false), { once: true });
+        setTimeout(() => resolve(Boolean((window as any).Razorpay)), 3500);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const triggerUpiPayment = (refCode: string, amount: number) => {
+    const upiUrl = buildUpiIntentUrl(refCode, amount);
+    try {
+      const link = document.createElement('a');
+      link.href = upiUrl;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      window.location.href = upiUrl;
+    }
+  };
+
+  const handleInitiateUpiPayment = async () => {
+    if (!product || submitting || upiStage === 'processing_gateway') return;
+    if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
+      setOrderErrorMsg('This product is currently out of stock.');
+      return;
+    }
+    if (paymentSettings.enableUPI === false || product?.enableUPI === false) {
+      setOrderErrorMsg('UPI payment is currently disabled.');
+      return;
+    }
+
+    setOrderErrorMsg('');
+    const refCode = `UPI${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+    setUpiPaymentRef(refCode);
+
+    const payableAmount = calculateProductTotals(
+      Array.isArray(product.colorVariants) && product.colorVariants.length > 0
+        ? (() => {
+            const vars = product.colorVariants.filter(v => v && (v.colorName || v.imageUrl));
+            const v = vars[selectedColorIndex < vars.length ? selectedColorIndex : 0];
+            if (!v) return product;
+            return {
+              ...product,
+              price: v.price > 0 ? v.price : product.price,
+              discountPrice: v.discountPrice > 0 ? v.discountPrice : v.price > 0 ? v.price : product.discountPrice,
+            };
+          })()
+        : product,
+      Math.max(1, Math.floor(quantity) || 1)
+    ).finalTotal;
+
+    const gw = getConfiguredGatewayMeta();
+    if (gw.enabled && gw.razorpayKey) {
+      setUpiStage('processing_gateway');
+      const loaded = await loadRazorpayCheckoutScript();
+      if (loaded && (window as any).Razorpay) {
+        try {
+          const rzp = new (window as any).Razorpay({
+            key: gw.razorpayKey,
+            amount: Math.max(100, Math.round(payableAmount * 100)),
+            currency: 'INR',
+            name: 'Amal Coolguard',
+            description: `${product.name} (${refCode})`,
+            prefill: {
+              name: (formData.customerName || 'Customer').trim(),
+              contact: (formData.phoneNumber || '').trim(),
+              email: user?.email || '',
+            },
+            method: {
+              upi: true,
+              card: false,
+              netbanking: false,
+              wallet: false,
+              emi: false,
+              paylater: false,
+            },
+            theme: { color: '#2563eb' },
+            handler: async () => {
+              setUpiStage('idle');
+              await executeOrderSubmission('UPI');
+            },
+            modal: {
+              ondismiss: () => {
+                setUpiStage('idle');
+                setOrderErrorMsg('UPI payment was cancelled before completion. Your order was not confirmed.');
+              },
+            },
+          });
+          rzp.on('payment.failed', (failEvent: any) => {
+            setUpiStage('idle');
+            setOrderErrorMsg(
+              failEvent?.error?.description || 'UPI payment failed. Please try again or choose another method.'
+            );
+          });
+          rzp.open();
+          return;
+        } catch (gwErr) {
+          console.warn('Gateway SDK launch fallback to UPI intent:', gwErr);
+        }
+      }
+    }
+
+    setUpiStage('awaiting_upi_confirmation');
+    triggerUpiPayment(refCode, payableAmount);
   };
 
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.paymentMethod === 'UPI') {
+      if (upiStage === 'idle') {
+        await handleInitiateUpiPayment();
+      } else if (upiStage === 'awaiting_upi_confirmation') {
+        await executeOrderSubmission('UPI');
+      }
+      return;
+    }
+    await executeOrderSubmission();
+  };
+
+  const executeOrderSubmission = async (forcedMethod?: string) => {
     if (!product || submitting) return;
     if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
       setOrderErrorMsg('This product is currently out of stock.');
@@ -562,8 +719,9 @@ export default function ProductDetails() {
       setOrderErrorMsg('All payment methods are temporarily unavailable. Please contact WhatsApp support.');
       return;
     }
-    const chosenMethod = currentlyAllowed.includes(formData.paymentMethod)
-      ? formData.paymentMethod
+    const requestedMethod = forcedMethod || formData.paymentMethod;
+    const chosenMethod = currentlyAllowed.includes(requestedMethod)
+      ? requestedMethod
       : currentlyAllowed[0];
     setOrderErrorMsg('');
     setSubmitting(true);
@@ -923,6 +1081,9 @@ export default function ProductDetails() {
     }
 
     setFormData(prev => (prev.paymentMethod === chosenMethod ? prev : { ...prev, paymentMethod: chosenMethod }));
+    setUpiStage('idle');
+    setUpiPaymentRef('');
+    setUpiUtrInput('');
     setSubmitting(false);
     setSubmittedOrderId(orderId);
     setSubmittedDocId(createdDocId);
@@ -1867,6 +2028,7 @@ export default function ProductDetails() {
                       closeCheckout();
                     } else if (checkoutStep > 1) {
                       setOrderErrorMsg('');
+                      setUpiStage('idle');
                       setCheckoutStep((checkoutStep - 1) as 1 | 2 | 3);
                     } else {
                       closeCheckout();
@@ -2532,7 +2694,10 @@ export default function ProductDetails() {
                         >
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, paymentMethod: 'UPI' })}
+                            onClick={() => {
+                              setOrderErrorMsg('');
+                              setFormData({ ...formData, paymentMethod: 'UPI' });
+                            }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
                           >
                             <div className="flex items-start gap-3 min-w-0">
@@ -2561,41 +2726,140 @@ export default function ProductDetails() {
 
                           {formData.paymentMethod === 'UPI' && (
                             <div className="px-4 pb-4 pt-2 border-t border-gray-100 space-y-3">
-                              <div className="bg-gray-50 rounded-lg border border-gray-200 p-3 flex items-center justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="text-[11px] font-semibold text-gray-500">Merchant UPI ID</p>
-                                  <p className="text-xs sm:text-sm font-mono font-bold text-gray-900 truncate">
-                                    {formData.merchantUpiId}
+                              {upiStage === 'idle' ? (
+                                <>
+                                  <div className="bg-gray-50 rounded-lg border border-gray-200 p-3 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-[11px] font-semibold text-gray-500">Merchant UPI ID</p>
+                                      <p className="text-xs sm:text-sm font-mono font-bold text-gray-900 truncate">
+                                        {formData.merchantUpiId}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={handleCopyUpi}
+                                      className="px-3 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-bold text-gray-800 hover:bg-gray-100 transition shrink-0 whitespace-nowrap"
+                                    >
+                                      {copiedUpi ? 'Copied' : 'Copy'}
+                                    </button>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleInitiateUpiPayment}
+                                    className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                  >
+                                    {`Pay ₹${finalTotalPayable}`}
+                                  </button>
+                                </>
+                              ) : upiStage === 'processing_gateway' ? (
+                                <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-2.5">
+                                  <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+                                  <p className="text-xs font-extrabold text-blue-900 tabular-nums">
+                                    Completing UPI payment of ₹{finalTotalPayable}...
                                   </p>
+                                  <p className="text-[11px] text-blue-700">
+                                    Complete the payment in the secure gateway popup. Your order will confirm automatically once payment succeeds.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUpiStage('idle');
+                                      setOrderErrorMsg('UPI payment was cancelled before completion.');
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg border border-blue-300 bg-white text-xs font-bold text-blue-800 hover:bg-blue-100 transition"
+                                  >
+                                    Cancel
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={handleCopyUpi}
-                                  className="px-3 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-bold text-gray-800 hover:bg-gray-100 transition shrink-0 whitespace-nowrap"
-                                >
-                                  {copiedUpi ? 'Copied' : 'Copy'}
-                                </button>
-                              </div>
+                              ) : (
+                                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-3">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div>
+                                      <p className="text-xs font-extrabold text-blue-950 tabular-nums">
+                                        Complete UPI Payment • ₹{finalTotalPayable}
+                                      </p>
+                                      <p className="text-[11px] text-blue-800 mt-0.5 leading-relaxed">
+                                        Finish paying ₹{finalTotalPayable} in your UPI app (GPay / PhonePe / Paytm), then tap below once payment succeeds.
+                                      </p>
+                                    </div>
+                                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-blue-200 text-blue-800 shrink-0">
+                                      {upiPaymentRef}
+                                    </span>
+                                  </div>
 
-                              <button
-                                type="button"
-                                onClick={() => triggerUpiPayment('PAY', finalTotalPayable)}
-                                className="w-full h-10 rounded-lg border border-blue-600 text-blue-700 font-bold text-xs hover:bg-blue-50 transition flex items-center justify-center gap-2 cursor-pointer"
-                              >
-                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                  <rect x="6" y="2" width="12" height="20" rx="2" />
-                                  <path d="M12 18h.01" />
-                                </svg>
-                                <span>Open UPI App (GPay / PhonePe / Paytm)</span>
-                              </button>
+                                  <div className="bg-white rounded-lg border border-blue-200 p-2.5 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-[10px] font-semibold text-gray-500">Pay to UPI ID</p>
+                                      <p className="text-xs font-mono font-bold text-gray-900 truncate">
+                                        {formData.merchantUpiId}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={handleCopyUpi}
+                                      className="px-2.5 py-1 rounded-md bg-gray-50 border border-gray-300 text-[11px] font-bold text-gray-800 hover:bg-gray-100 transition shrink-0"
+                                    >
+                                      {copiedUpi ? 'Copied' : 'Copy'}
+                                    </button>
+                                  </div>
 
-                              <button
-                                type="submit"
-                                disabled={submitting}
-                                className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
-                              >
-                                {submitting ? 'Confirming Order...' : `Pay & Confirm Order • ₹${finalTotalPayable}`}
-                              </button>
+                                  <div className="flex flex-wrap gap-2">
+                                    <a
+                                      href={buildUpiIntentUrl(upiPaymentRef || 'PAY', finalTotalPayable)}
+                                      className="flex-1 min-w-[140px] h-9 px-3 rounded-lg bg-white border border-blue-400 text-blue-700 font-bold text-xs hover:bg-blue-100/60 transition flex items-center justify-center gap-1.5"
+                                    >
+                                      Open UPI App
+                                    </a>
+                                    {getConfiguredGatewayMeta().gatewayUrl && (
+                                      <a
+                                        href={getConfiguredGatewayMeta().gatewayUrl!}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex-1 min-w-[140px] h-9 px-3 rounded-lg bg-amber-50 border border-amber-400 text-amber-900 font-bold text-xs hover:bg-amber-100 transition flex items-center justify-center gap-1.5"
+                                      >
+                                        Open Payment Link
+                                      </a>
+                                    )}
+                                  </div>
+
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-blue-950 mb-1">
+                                      UPI Transaction / UTR ID (Optional)
+                                    </label>
+                                    <input
+                                      type="text"
+                                      maxLength={36}
+                                      placeholder="e.g. 412345678901"
+                                      value={upiUtrInput}
+                                      onChange={e => setUpiUtrInput(e.target.value)}
+                                      className="w-full h-9 px-3 text-xs border border-blue-200 rounded-lg bg-white outline-none focus:ring-2 focus:ring-blue-500 font-mono tabular-nums"
+                                    />
+                                  </div>
+
+                                  <div className="flex items-center gap-2 pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setUpiStage('idle');
+                                        setOrderErrorMsg('');
+                                      }}
+                                      className="h-10 px-4 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition cursor-pointer shrink-0"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={submitting}
+                                      onClick={() => executeOrderSubmission('UPI')}
+                                      className="theme-cta-btn flex-1 h-10 font-extrabold text-xs sm:text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                    >
+                                      {submitting ? 'Saving Order...' : `I Have Completed Payment • ₹${finalTotalPayable}`}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2612,7 +2876,11 @@ export default function ProductDetails() {
                         >
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, paymentMethod: 'Card' })}
+                            onClick={() => {
+                              setOrderErrorMsg('');
+                              setUpiStage('idle');
+                              setFormData({ ...formData, paymentMethod: 'Card' });
+                            }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
                           >
                             <div className="flex items-start gap-3 min-w-0">
@@ -2697,7 +2965,11 @@ export default function ProductDetails() {
                         >
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, paymentMethod: 'COD' })}
+                            onClick={() => {
+                              setOrderErrorMsg('');
+                              setUpiStage('idle');
+                              setFormData({ ...formData, paymentMethod: 'COD' });
+                            }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
                           >
                             <div className="flex items-start gap-3 min-w-0">
@@ -2755,7 +3027,11 @@ export default function ProductDetails() {
                         >
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, paymentMethod: 'Gateway' })}
+                            onClick={() => {
+                              setOrderErrorMsg('');
+                              setUpiStage('idle');
+                              setFormData({ ...formData, paymentMethod: 'Gateway' });
+                            }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
                           >
                             <div className="flex items-start gap-3 min-w-0">
