@@ -100,15 +100,30 @@ export default function ProductDetails() {
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
-  const [upiStage, setUpiStage] = useState<'idle' | 'processing_gateway' | 'awaiting_upi_confirmation'>('idle');
+  const [upiStage, setUpiStage] = useState<'idle' | 'processing_gateway' | 'awaiting_upi_confirmation' | 'failed'>('idle');
   const [upiPaymentRef, setUpiPaymentRef] = useState('');
   const [upiUtrInput, setUpiUtrInput] = useState('');
+  const [upiFailure, setUpiFailure] = useState<{ code?: string; reason?: string; message: string; at: string } | null>(null);
+  const [gatewayStage, setGatewayStage] = useState<'idle' | 'processing' | 'failed'>('idle');
+  const [gatewayFailure, setGatewayFailure] = useState<{ code?: string; reason?: string; message: string; at: string } | null>(null);
+  const [cardStage, setCardStage] = useState<'idle' | 'processing_gateway' | 'failed'>('idle');
+  const [cardFailure, setCardFailure] = useState<{ code?: string; reason?: string; message: string; at: string } | null>(null);
   const [showPriceBreakdown, setShowPriceBreakdown] = useState(false);
   const [cardPreview, setCardPreview] = useState({ number: '', expiry: '', cvv: '' });
   const [selectedLocation, setSelectedLocation] = useState<string>(() =>
     getSavedLocationDisplayLabel()
   );
   const [showLocationModal, setShowLocationModal] = useState(false);
+
+  const resetPaymentFlowStates = () => {
+    setOrderErrorMsg('');
+    setUpiStage('idle');
+    setUpiFailure(null);
+    setGatewayStage('idle');
+    setGatewayFailure(null);
+    setCardStage('idle');
+    setCardFailure(null);
+  };
 
   useEffect(() => {
     setQuantity(1);
@@ -128,10 +143,9 @@ export default function ProductDetails() {
   const galleryTouchStartXRef = useRef<number | null>(null);
 
   const openCheckout = () => {
-    setOrderErrorMsg('');
+    resetPaymentFlowStates();
     setSubmittedOrderId(null);
     setSubmittedDocId(null);
-    setUpiStage('idle');
     setUpiPaymentRef('');
     setUpiUtrInput('');
     setCheckoutStep(1);
@@ -143,11 +157,10 @@ export default function ProductDetails() {
     setShowOrderModal(false);
     setSubmittedOrderId(null);
     setSubmittedDocId(null);
-    setUpiStage('idle');
+    resetPaymentFlowStates();
     setUpiPaymentRef('');
     setUpiUtrInput('');
     setCheckoutStep(1);
-    setOrderErrorMsg('');
     setShowPriceBreakdown(false);
   };
 
@@ -557,15 +570,56 @@ export default function ProductDetails() {
     const raw = (paymentSettings.paymentGatewayCode || '').trim();
     const enabled = Boolean(paymentSettings.enablePaymentGateway && raw);
     const rzpMatch = raw.match(/rzp_(?:test|live)_[A-Za-z0-9]+/);
+    const razorpayKey = rzpMatch ? rzpMatch[0] : null;
+    const isRazorpayKeyValid = Boolean(razorpayKey && /^rzp_(?:test|live)_[A-Za-z0-9]{10,}$/.test(razorpayKey));
+
+    let apiEndpoint: string | null = null;
+    try {
+      if (raw.startsWith('{') && raw.endsWith('}')) {
+        const parsed = JSON.parse(raw);
+        const candidate = parsed?.apiUrl || parsed?.endpoint || parsed?.paymentUrl || parsed?.url;
+        if (typeof candidate === 'string' && /^https:\/\//i.test(candidate.trim())) {
+          apiEndpoint = candidate.trim();
+        }
+      }
+    } catch {
+      // ignore non-JSON gateway config
+    }
+
     const urlMatch = raw.match(/https:\/\/[^\s"'<>]+/i);
     const urlCandidate =
       urlMatch && !urlMatch[0].includes('checkout.razorpay.com') ? urlMatch[0] : null;
+    if (!apiEndpoint && urlCandidate && !/<script/i.test(raw)) {
+      apiEndpoint = urlCandidate;
+    }
+
     return {
       enabled,
       raw,
-      razorpayKey: rzpMatch ? rzpMatch[0] : null,
+      razorpayKey,
+      isRazorpayKeyValid,
+      apiEndpoint,
       gatewayUrl: urlCandidate,
     };
+  };
+
+  const computeCurrentPayableAmount = () => {
+    if (!product) return 0;
+    return calculateProductTotals(
+      Array.isArray(product.colorVariants) && product.colorVariants.length > 0
+        ? (() => {
+            const vars = product.colorVariants.filter(v => v && (v.colorName || v.imageUrl));
+            const v = vars[selectedColorIndex < vars.length ? selectedColorIndex : 0];
+            if (!v) return product;
+            return {
+              ...product,
+              price: v.price > 0 ? v.price : product.price,
+              discountPrice: v.discountPrice > 0 ? v.discountPrice : v.price > 0 ? v.price : product.discountPrice,
+            };
+          })()
+        : product,
+      Math.max(1, Math.floor(quantity) || 1)
+    ).finalTotal;
   };
 
   const loadRazorpayCheckoutScript = (): Promise<boolean> => {
@@ -616,73 +670,116 @@ export default function ProductDetails() {
     }
 
     setOrderErrorMsg('');
+    setUpiFailure(null);
     const refCode = `UPI${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
     setUpiPaymentRef(refCode);
 
-    const payableAmount = calculateProductTotals(
-      Array.isArray(product.colorVariants) && product.colorVariants.length > 0
-        ? (() => {
-            const vars = product.colorVariants.filter(v => v && (v.colorName || v.imageUrl));
-            const v = vars[selectedColorIndex < vars.length ? selectedColorIndex : 0];
-            if (!v) return product;
-            return {
-              ...product,
-              price: v.price > 0 ? v.price : product.price,
-              discountPrice: v.discountPrice > 0 ? v.discountPrice : v.price > 0 ? v.price : product.discountPrice,
-            };
-          })()
-        : product,
-      Math.max(1, Math.floor(quantity) || 1)
-    ).finalTotal;
-
+    const payableAmount = computeCurrentPayableAmount();
     const gw = getConfiguredGatewayMeta();
+
     if (gw.enabled && gw.razorpayKey) {
+      if (!gw.isRazorpayKeyValid) {
+        setUpiStage('failed');
+        setUpiFailure({
+          code: 'INVALID_GATEWAY_KEY',
+          message: 'UPI payment failed: Configured Payment Gateway key is invalid. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+
       setUpiStage('processing_gateway');
       const loaded = await loadRazorpayCheckoutScript();
-      if (loaded && (window as any).Razorpay) {
-        try {
-          const rzp = new (window as any).Razorpay({
-            key: gw.razorpayKey,
-            amount: Math.max(100, Math.round(payableAmount * 100)),
-            currency: 'INR',
-            name: 'Amal Coolguard',
-            description: `${product.name} (${refCode})`,
-            prefill: {
-              name: (formData.customerName || 'Customer').trim(),
-              contact: (formData.phoneNumber || '').trim(),
-              email: user?.email || '',
-            },
-            method: {
-              upi: true,
-              card: false,
-              netbanking: false,
-              wallet: false,
-              emi: false,
-              paylater: false,
-            },
-            theme: { color: '#2563eb' },
-            handler: async () => {
-              setUpiStage('idle');
-              await executeOrderSubmission('UPI');
-            },
-            modal: {
-              ondismiss: () => {
-                setUpiStage('idle');
-                setOrderErrorMsg('UPI payment was cancelled before completion. Your order was not confirmed.');
-              },
-            },
-          });
-          rzp.on('payment.failed', (failEvent: any) => {
+      if (!loaded || !(window as any).Razorpay) {
+        setUpiStage('failed');
+        setUpiFailure({
+          code: 'GATEWAY_SDK_ERROR',
+          message: 'UPI payment failed: Unable to load the payment gateway. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+
+      try {
+        let settled = false;
+        let failed = false;
+        const rzp = new (window as any).Razorpay({
+          key: gw.razorpayKey,
+          amount: Math.max(100, Math.round(payableAmount * 100)),
+          currency: 'INR',
+          name: 'Amal Coolguard',
+          description: `${product.name} (${refCode})`,
+          prefill: {
+            name: (formData.customerName || 'Customer').trim(),
+            contact: (formData.phoneNumber || '').trim(),
+            email: user?.email || '',
+          },
+          method: {
+            upi: true,
+            card: false,
+            netbanking: false,
+            wallet: false,
+            emi: false,
+            paylater: false,
+          },
+          theme: { color: '#2563eb' },
+          handler: async (response: any) => {
+            const txId = String(response?.razorpay_payment_id || '').trim();
+            if (!txId) {
+              failed = true;
+              setUpiStage('failed');
+              setUpiFailure({
+                code: 'MISSING_PAYMENT_ID',
+                message: 'UPI payment failed: Gateway did not return a payment confirmation ID. No order was placed.',
+                at: new Date().toLocaleTimeString(),
+              });
+              return;
+            }
+            settled = true;
             setUpiStage('idle');
-            setOrderErrorMsg(
-              failEvent?.error?.description || 'UPI payment failed. Please try again or choose another method.'
-            );
+            setUpiFailure(null);
+            await executeOrderSubmission('UPI', { gatewayVerified: true, transactionId: txId });
+          },
+          modal: {
+            ondismiss: () => {
+              if (!settled && !failed) {
+                setUpiStage('failed');
+                setUpiFailure({
+                  code: 'PAYMENT_CANCELLED',
+                  reason: 'cancelled_or_incomplete',
+                  message: 'UPI payment was cancelled or failed in the payment gateway. No order was placed.',
+                  at: new Date().toLocaleTimeString(),
+                });
+              }
+            },
+          },
+        });
+        rzp.on('payment.failed', (failEvent: any) => {
+          failed = true;
+          const errCode = failEvent?.error?.code || 'PAYMENT_FAILED';
+          const errReason = failEvent?.error?.reason || '';
+          const errDesc =
+            failEvent?.error?.description || 'UPI transaction failed in the payment gateway.';
+          setUpiStage('failed');
+          setUpiFailure({
+            code: errCode,
+            reason: errReason,
+            message: `${errDesc} No order was placed.`,
+            at: new Date().toLocaleTimeString(),
           });
-          rzp.open();
-          return;
-        } catch (gwErr) {
-          console.warn('Gateway SDK launch fallback to UPI intent:', gwErr);
-        }
+        });
+        rzp.open();
+        return;
+      } catch (gwErr: any) {
+        setUpiStage('failed');
+        setUpiFailure({
+          code: 'GATEWAY_LAUNCH_FAILED',
+          message: gwErr?.message
+            ? `UPI payment failed: ${gwErr.message}. No order was placed.`
+            : 'UPI payment failed to launch in the payment gateway. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
       }
     }
 
@@ -690,20 +787,354 @@ export default function ProductDetails() {
     triggerUpiPayment(refCode, payableAmount);
   };
 
+  const handleInitiateGatewayPayment = async () => {
+    if (!product || submitting || gatewayStage === 'processing') return;
+    if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
+      setOrderErrorMsg('This product is currently out of stock.');
+      return;
+    }
+
+    const gw = getConfiguredGatewayMeta();
+    if (!gw.enabled) {
+      setGatewayStage('failed');
+      setGatewayFailure({
+        code: 'GATEWAY_DISABLED',
+        message: 'Automated Payment Gateway is currently disabled or unconfigured. No order was placed.',
+        at: new Date().toLocaleTimeString(),
+      });
+      return;
+    }
+
+    setOrderErrorMsg('');
+    setGatewayFailure(null);
+    const payableAmount = computeCurrentPayableAmount();
+    const refCode = `GW${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+
+    if (gw.razorpayKey) {
+      if (!gw.isRazorpayKeyValid) {
+        setGatewayStage('failed');
+        setGatewayFailure({
+          code: 'INVALID_GATEWAY_KEY',
+          message: 'Payment Failed: The configured Razorpay key is invalid or incomplete. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+
+      setGatewayStage('processing');
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !(window as any).Razorpay) {
+        setGatewayStage('failed');
+        setGatewayFailure({
+          code: 'GATEWAY_SDK_ERROR',
+          message: 'Payment Failed: Unable to reach the Payment Gateway SDK. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+
+      try {
+        let settled = false;
+        let failed = false;
+        const rzp = new (window as any).Razorpay({
+          key: gw.razorpayKey,
+          amount: Math.max(100, Math.round(payableAmount * 100)),
+          currency: 'INR',
+          name: 'Amal Coolguard',
+          description: `${product.name} (${refCode})`,
+          prefill: {
+            name: (formData.customerName || 'Customer').trim(),
+            contact: (formData.phoneNumber || '').trim(),
+            email: user?.email || '',
+          },
+          method: {
+            upi: true,
+            card: true,
+            netbanking: true,
+            wallet: true,
+          },
+          theme: { color: '#d97706' },
+          handler: async (response: any) => {
+            const txId = String(response?.razorpay_payment_id || '').trim();
+            if (!txId) {
+              failed = true;
+              setGatewayStage('failed');
+              setGatewayFailure({
+                code: 'MISSING_PAYMENT_ID',
+                message: 'Payment Failed: Gateway did not return a payment transaction ID. No order was placed.',
+                at: new Date().toLocaleTimeString(),
+              });
+              return;
+            }
+            settled = true;
+            setGatewayStage('idle');
+            setGatewayFailure(null);
+            await executeOrderSubmission('Gateway', { gatewayVerified: true, transactionId: txId });
+          },
+          modal: {
+            ondismiss: () => {
+              if (!settled && !failed) {
+                setGatewayStage('failed');
+                setGatewayFailure({
+                  code: 'PAYMENT_CANCELLED',
+                  reason: 'cancelled_or_incomplete',
+                  message: 'Payment was cancelled or could not be completed in the gateway. No order was placed.',
+                  at: new Date().toLocaleTimeString(),
+                });
+              }
+            },
+          },
+        });
+        rzp.on('payment.failed', (failEvent: any) => {
+          failed = true;
+          const errCode = failEvent?.error?.code || 'PAYMENT_FAILED';
+          const errReason = failEvent?.error?.reason || '';
+          const errDesc =
+            failEvent?.error?.description ||
+            'The payment was declined or failed by the automated payment gateway.';
+          setGatewayStage('failed');
+          setGatewayFailure({
+            code: errCode,
+            reason: errReason,
+            message: `${errDesc} No order was placed.`,
+            at: new Date().toLocaleTimeString(),
+          });
+        });
+        rzp.open();
+        return;
+      } catch (gwErr: any) {
+        setGatewayStage('failed');
+        setGatewayFailure({
+          code: 'GATEWAY_LAUNCH_FAILED',
+          message: gwErr?.message
+            ? `Payment Failed: ${gwErr.message}. No order was placed.`
+            : 'Payment Failed: Gateway checkout failed to initialize. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+    }
+
+    if (gw.apiEndpoint) {
+      setGatewayStage('processing');
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(gw.apiEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            refCode,
+            amount: payableAmount,
+            currency: 'INR',
+            productId: product.id,
+            productName: product.name,
+            customerName: formData.customerName,
+            phoneNumber: formData.phoneNumber,
+            mode: paymentSettings.paymentGatewayMode || 'test',
+          }),
+        });
+        window.clearTimeout(timeoutId);
+        let data: any = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        const statusStr = String(data?.status || '').toLowerCase();
+        const txId = String(
+          data?.paymentId || data?.transactionId || data?.razorpay_payment_id || ''
+        ).trim();
+        const isPaid =
+          res.ok &&
+          Boolean(txId) &&
+          (data?.success === true ||
+            data?.paid === true ||
+            ['paid', 'captured', 'succeeded', 'success'].includes(statusStr));
+
+        if (isPaid) {
+          setGatewayStage('idle');
+          setGatewayFailure(null);
+          await executeOrderSubmission('Gateway', { gatewayVerified: true, transactionId: txId });
+          return;
+        }
+
+        setGatewayStage('failed');
+        setGatewayFailure({
+          code: String(data?.code || (res.ok ? 'PAYMENT_DECLINED' : `HTTP_${res.status}`)),
+          message:
+            data?.error ||
+            data?.message ||
+            `Payment Failed: Gateway returned unsuccessful status (${res.status}). No order was placed.`,
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      } catch (fetchErr: any) {
+        window.clearTimeout(timeoutId);
+        setGatewayStage('failed');
+        setGatewayFailure({
+          code: fetchErr?.name === 'AbortError' ? 'GATEWAY_TIMEOUT' : 'GATEWAY_NETWORK_ERROR',
+          message:
+            fetchErr?.name === 'AbortError'
+              ? 'Payment Failed: Payment gateway request timed out. No order was placed.'
+              : 'Payment Failed: Automated payment gateway request failed or could not verify transaction. No order was placed.',
+          at: new Date().toLocaleTimeString(),
+        });
+        return;
+      }
+    }
+
+    setGatewayStage('processing');
+    await new Promise(resolve => setTimeout(resolve, 450));
+    setGatewayStage('failed');
+    setGatewayFailure({
+      code: 'GATEWAY_VERIFICATION_FAILED',
+      message:
+        'Payment Failed: Automated gateway could not complete payment verification with the configured gateway key/script. No order was placed.',
+      at: new Date().toLocaleTimeString(),
+    });
+  };
+
+  const handleInitiateCardGatewayPayment = async () => {
+    if (!product || submitting || cardStage === 'processing_gateway') return;
+    const gw = getConfiguredGatewayMeta();
+    if (!gw.enabled || !gw.razorpayKey) {
+      await executeOrderSubmission('Card');
+      return;
+    }
+
+    if (!gw.isRazorpayKeyValid) {
+      setCardStage('failed');
+      setCardFailure({
+        code: 'INVALID_GATEWAY_KEY',
+        message: 'Card payment failed: Configured Payment Gateway key is invalid. No order was placed.',
+        at: new Date().toLocaleTimeString(),
+      });
+      return;
+    }
+
+    setOrderErrorMsg('');
+    setCardFailure(null);
+    setCardStage('processing_gateway');
+    const payableAmount = computeCurrentPayableAmount();
+    const refCode = `CARD${String(Date.now()).slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+
+    const loaded = await loadRazorpayCheckoutScript();
+    if (!loaded || !(window as any).Razorpay) {
+      setCardStage('failed');
+      setCardFailure({
+        code: 'GATEWAY_SDK_ERROR',
+        message: 'Card payment failed: Could not connect to Payment Gateway SDK. No order was placed.',
+        at: new Date().toLocaleTimeString(),
+      });
+      return;
+    }
+
+    try {
+      let settled = false;
+      let failed = false;
+      const rzp = new (window as any).Razorpay({
+        key: gw.razorpayKey,
+        amount: Math.max(100, Math.round(payableAmount * 100)),
+        currency: 'INR',
+        name: 'Amal Coolguard',
+        description: `${product.name} (${refCode})`,
+        prefill: {
+          name: (formData.customerName || 'Customer').trim(),
+          contact: (formData.phoneNumber || '').trim(),
+          email: user?.email || '',
+        },
+        method: {
+          upi: false,
+          card: true,
+          netbanking: true,
+          wallet: false,
+          emi: false,
+          paylater: false,
+        },
+        theme: { color: '#2563eb' },
+        handler: async (response: any) => {
+          const txId = String(response?.razorpay_payment_id || '').trim();
+          if (!txId) {
+            failed = true;
+            setCardStage('failed');
+            setCardFailure({
+              code: 'MISSING_PAYMENT_ID',
+              message: 'Card payment failed: Gateway did not return a payment ID. No order was placed.',
+              at: new Date().toLocaleTimeString(),
+            });
+            return;
+          }
+          settled = true;
+          setCardStage('idle');
+          setCardFailure(null);
+          await executeOrderSubmission('Card', { gatewayVerified: true, transactionId: txId });
+        },
+        modal: {
+          ondismiss: () => {
+            if (!settled && !failed) {
+              setCardStage('failed');
+              setCardFailure({
+                code: 'PAYMENT_CANCELLED',
+                message: 'Card payment was cancelled or failed in the gateway. No order was placed.',
+                at: new Date().toLocaleTimeString(),
+              });
+            }
+          },
+        },
+      });
+      rzp.on('payment.failed', (failEvent: any) => {
+        failed = true;
+        setCardStage('failed');
+        setCardFailure({
+          code: failEvent?.error?.code || 'CARD_PAYMENT_FAILED',
+          reason: failEvent?.error?.reason || '',
+          message: `${failEvent?.error?.description || 'Card payment failed in the gateway.'} No order was placed.`,
+          at: new Date().toLocaleTimeString(),
+        });
+      });
+      rzp.open();
+    } catch (err: any) {
+      setCardStage('failed');
+      setCardFailure({
+        code: 'GATEWAY_LAUNCH_FAILED',
+        message: err?.message
+          ? `Card payment failed: ${err.message}. No order was placed.`
+          : 'Card payment failed to initialize in the gateway. No order was placed.',
+        at: new Date().toLocaleTimeString(),
+      });
+    }
+  };
+
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formData.paymentMethod === 'UPI') {
-      if (upiStage === 'idle') {
+      if (upiStage === 'idle' || upiStage === 'failed') {
         await handleInitiateUpiPayment();
       } else if (upiStage === 'awaiting_upi_confirmation') {
         await executeOrderSubmission('UPI');
       }
       return;
     }
+    if (formData.paymentMethod === 'Gateway') {
+      await handleInitiateGatewayPayment();
+      return;
+    }
+    if (formData.paymentMethod === 'Card') {
+      const gw = getConfiguredGatewayMeta();
+      if (gw.enabled && gw.razorpayKey) {
+        await handleInitiateCardGatewayPayment();
+        return;
+      }
+    }
     await executeOrderSubmission();
   };
 
-  const executeOrderSubmission = async (forcedMethod?: string) => {
+  const executeOrderSubmission = async (
+    forcedMethod?: string,
+    options?: { gatewayVerified?: boolean; transactionId?: string }
+  ) => {
     if (!product || submitting) return;
     if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
       setOrderErrorMsg('This product is currently out of stock.');
@@ -723,6 +1154,18 @@ export default function ProductDetails() {
     const chosenMethod = currentlyAllowed.includes(requestedMethod)
       ? requestedMethod
       : currentlyAllowed[0];
+
+    if (chosenMethod === 'Gateway' && !options?.gatewayVerified) {
+      setGatewayStage('failed');
+      setGatewayFailure({
+        code: 'UNVERIFIED_PAYMENT',
+        message: 'Payment Failed: Gateway transaction was not verified. No order was placed.',
+        at: new Date().toLocaleTimeString(),
+      });
+      setOrderErrorMsg('Automated payment failed. No order was placed.');
+      return;
+    }
+
     setOrderErrorMsg('');
     setSubmitting(true);
 
@@ -1081,7 +1524,7 @@ export default function ProductDetails() {
     }
 
     setFormData(prev => (prev.paymentMethod === chosenMethod ? prev : { ...prev, paymentMethod: chosenMethod }));
-    setUpiStage('idle');
+    resetPaymentFlowStates();
     setUpiPaymentRef('');
     setUpiUtrInput('');
     setSubmitting(false);
@@ -2027,8 +2470,7 @@ export default function ProductDetails() {
                     if (submittedOrderId) {
                       closeCheckout();
                     } else if (checkoutStep > 1) {
-                      setOrderErrorMsg('');
-                      setUpiStage('idle');
+                      resetPaymentFlowStates();
                       setCheckoutStep((checkoutStep - 1) as 1 | 2 | 3);
                     } else {
                       closeCheckout();
@@ -2695,7 +3137,7 @@ export default function ProductDetails() {
                           <button
                             type="button"
                             onClick={() => {
-                              setOrderErrorMsg('');
+                              resetPaymentFlowStates();
                               setFormData({ ...formData, paymentMethod: 'UPI' });
                             }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
@@ -2765,12 +3207,48 @@ export default function ProductDetails() {
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setUpiStage('idle');
-                                      setOrderErrorMsg('UPI payment was cancelled before completion.');
+                                      setUpiStage('failed');
+                                      setUpiFailure({
+                                        code: 'PAYMENT_CANCELLED',
+                                        message: 'UPI payment was cancelled before completion. No order was placed.',
+                                        at: new Date().toLocaleTimeString(),
+                                      });
                                     }}
                                     className="px-3 py-1.5 rounded-lg border border-blue-300 bg-white text-xs font-bold text-blue-800 hover:bg-blue-100 transition"
                                   >
                                     Cancel
+                                  </button>
+                                </div>
+                              ) : upiStage === 'failed' ? (
+                                <div className="p-4 rounded-xl bg-red-50 border border-red-300 space-y-3">
+                                  <div className="flex items-start gap-2.5">
+                                    <span className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
+                                      ✕
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-sm font-extrabold text-red-900">Payment Failed</p>
+                                        <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase tracking-wide shrink-0">
+                                          FAILED
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-red-800 mt-1 leading-relaxed">
+                                        {upiFailure?.message || 'UPI payment failed. No order was placed.'}
+                                      </p>
+                                      {upiFailure?.code && (
+                                        <p className="text-[10px] font-mono text-red-700 mt-1">
+                                          Code: {upiFailure.code}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleInitiateUpiPayment}
+                                    className="w-full h-10 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                  >
+                                    {`Retry Payment • ₹${finalTotalPayable}`}
                                   </button>
                                 </div>
                               ) : (
@@ -2843,6 +3321,7 @@ export default function ProductDetails() {
                                       type="button"
                                       onClick={() => {
                                         setUpiStage('idle');
+                                        setUpiFailure(null);
                                         setOrderErrorMsg('');
                                       }}
                                       className="h-10 px-4 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition cursor-pointer shrink-0"
@@ -2877,8 +3356,7 @@ export default function ProductDetails() {
                           <button
                             type="button"
                             onClick={() => {
-                              setOrderErrorMsg('');
-                              setUpiStage('idle');
+                              resetPaymentFlowStates();
                               setFormData({ ...formData, paymentMethod: 'Card' });
                             }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
@@ -2912,43 +3390,91 @@ export default function ProductDetails() {
 
                           {formData.paymentMethod === 'Card' && (
                             <div className="px-4 pb-4 pt-2 border-t border-gray-100 space-y-3">
-                              <div className="space-y-2.5">
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  maxLength={19}
-                                  placeholder="Card Number (XXXX XXXX XXXX XXXX)"
-                                  value={cardPreview.number}
-                                  onChange={e => setCardPreview({ ...cardPreview, number: e.target.value })}
-                                  className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
-                                />
-                                <div className="grid grid-cols-2 gap-2.5">
-                                  <input
-                                    type="text"
-                                    maxLength={5}
-                                    placeholder="Valid Thru (MM/YY)"
-                                    value={cardPreview.expiry}
-                                    onChange={e => setCardPreview({ ...cardPreview, expiry: e.target.value })}
-                                    className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
-                                  />
-                                  <input
-                                    type="password"
-                                    inputMode="numeric"
-                                    maxLength={4}
-                                    placeholder="CVV"
-                                    value={cardPreview.cvv}
-                                    onChange={e => setCardPreview({ ...cardPreview, cvv: e.target.value })}
-                                    className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
-                                  />
+                              {cardStage === 'processing_gateway' ? (
+                                <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center space-y-2.5">
+                                  <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+                                  <p className="text-xs font-extrabold text-blue-900 tabular-nums">
+                                    Processing Card Payment of ₹{finalTotalPayable}...
+                                  </p>
+                                  <p className="text-[11px] text-blue-700">
+                                    Complete card verification in the gateway popup. Order confirms only after payment succeeds.
+                                  </p>
                                 </div>
-                              </div>
-                              <button
-                                type="submit"
-                                disabled={submitting}
-                                className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
-                              >
-                                {submitting ? 'Confirming Order...' : `Pay & Confirm Order • ₹${finalTotalPayable}`}
-                              </button>
+                              ) : cardStage === 'failed' ? (
+                                <div className="p-4 rounded-xl bg-red-50 border border-red-300 space-y-3">
+                                  <div className="flex items-start gap-2.5">
+                                    <span className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
+                                      ✕
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-sm font-extrabold text-red-900">Payment Failed</p>
+                                        <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase tracking-wide shrink-0">
+                                          FAILED
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-red-800 mt-1 leading-relaxed">
+                                        {cardFailure?.message || 'Card payment failed. No order was placed.'}
+                                      </p>
+                                      {cardFailure?.code && (
+                                        <p className="text-[10px] font-mono text-red-700 mt-1">
+                                          Code: {cardFailure.code}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleInitiateCardGatewayPayment}
+                                    className="w-full h-10 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                  >
+                                    {`Retry Payment • ₹${finalTotalPayable}`}
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  {!(getConfiguredGatewayMeta().enabled && getConfiguredGatewayMeta().razorpayKey) && (
+                                    <div className="space-y-2.5">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={19}
+                                        placeholder="Card Number (XXXX XXXX XXXX XXXX)"
+                                        value={cardPreview.number}
+                                        onChange={e => setCardPreview({ ...cardPreview, number: e.target.value })}
+                                        className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
+                                      />
+                                      <div className="grid grid-cols-2 gap-2.5">
+                                        <input
+                                          type="text"
+                                          maxLength={5}
+                                          placeholder="Valid Thru (MM/YY)"
+                                          value={cardPreview.expiry}
+                                          onChange={e => setCardPreview({ ...cardPreview, expiry: e.target.value })}
+                                          className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
+                                        />
+                                        <input
+                                          type="password"
+                                          inputMode="numeric"
+                                          maxLength={4}
+                                          placeholder="CVV"
+                                          value={cardPreview.cvv}
+                                          onChange={e => setCardPreview({ ...cardPreview, cvv: e.target.value })}
+                                          className="w-full h-10 px-3 text-xs sm:text-sm border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white tabular-nums"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                  <button
+                                    type="submit"
+                                    disabled={submitting}
+                                    className="theme-cta-btn w-full h-11 font-extrabold text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                  >
+                                    {submitting ? 'Confirming Order...' : `Pay ₹${finalTotalPayable}`}
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2966,8 +3492,7 @@ export default function ProductDetails() {
                           <button
                             type="button"
                             onClick={() => {
-                              setOrderErrorMsg('');
-                              setUpiStage('idle');
+                              resetPaymentFlowStates();
                               setFormData({ ...formData, paymentMethod: 'COD' });
                             }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
@@ -3028,8 +3553,7 @@ export default function ProductDetails() {
                           <button
                             type="button"
                             onClick={() => {
-                              setOrderErrorMsg('');
-                              setUpiStage('idle');
+                              resetPaymentFlowStates();
                               setFormData({ ...formData, paymentMethod: 'Gateway' });
                             }}
                             className="w-full p-4 flex items-center justify-between gap-3 text-left"
@@ -3067,25 +3591,84 @@ export default function ProductDetails() {
 
                           {formData.paymentMethod === 'Gateway' && (
                             <div className="px-4 pb-4 pt-2 border-t border-gray-100 space-y-3">
-                              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-950 space-y-1">
-                                <p className="font-extrabold">⚡ Instant Auto-Payment Gateway Active</p>
-                                <p className="text-[11px] text-amber-900">
-                                  Using configured gateway code / key. Clicking below will securely process payment and confirm your order instantly without manual screenshot uploads.
-                                </p>
-                              </div>
-                              <button
-                                type="submit"
-                                disabled={submitting}
-                                className="flipkart-cta-btn w-full h-11 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-sm rounded-lg shadow-md transition cursor-pointer disabled:opacity-50 tabular-nums flex items-center justify-center gap-2"
-                              >
-                                {submitting ? (
-                                  'Processing Auto-Payment...'
-                                ) : (
-                                  <>
-                                    <span>⚡ Pay ₹{finalTotalPayable} via {paymentSettings.paymentGatewayName || 'Gateway'}</span>
-                                  </>
-                                )}
-                              </button>
+                              {gatewayStage === 'processing' ? (
+                                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-center space-y-2.5">
+                                  <div className="w-6 h-6 border-2 border-amber-600 border-t-transparent rounded-full animate-spin mx-auto" />
+                                  <p className="text-xs font-extrabold text-amber-950 tabular-nums">
+                                    Processing ₹{finalTotalPayable} via {paymentSettings.paymentGatewayName || 'Gateway'}...
+                                  </p>
+                                  <p className="text-[11px] text-amber-900">
+                                    Waiting for payment confirmation from the gateway. If payment fails or is cancelled, no order will be placed.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setGatewayStage('failed');
+                                      setGatewayFailure({
+                                        code: 'PAYMENT_CANCELLED',
+                                        message: 'Payment was cancelled before completion. No order was placed.',
+                                        at: new Date().toLocaleTimeString(),
+                                      });
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : gatewayStage === 'failed' ? (
+                                <div className="p-4 rounded-xl bg-red-50 border border-red-300 space-y-3">
+                                  <div className="flex items-start gap-2.5">
+                                    <span className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs font-black shrink-0 mt-0.5">
+                                      ✕
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-sm font-extrabold text-red-900">Payment Failed</p>
+                                        <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase tracking-wide shrink-0">
+                                          FAILED
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-red-800 mt-1 leading-relaxed">
+                                        {gatewayFailure?.message || 'Automated gateway payment failed. No order was placed.'}
+                                      </p>
+                                      {gatewayFailure?.code && (
+                                        <p className="text-[10px] font-mono text-red-700 mt-1">
+                                          Code: {gatewayFailure.code}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleInitiateGatewayPayment}
+                                    className="w-full h-10 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 tabular-nums"
+                                  >
+                                    {`Retry Payment • ₹${finalTotalPayable}`}
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-950 space-y-1">
+                                    <p className="font-extrabold">⚡ Instant Auto-Payment Gateway Active</p>
+                                    <p className="text-[11px] text-amber-900">
+                                      Your order will only be confirmed once payment succeeds in the gateway. Failed or cancelled payments will not create an order.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={handleInitiateGatewayPayment}
+                                    className="flipkart-cta-btn w-full h-11 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-sm rounded-lg shadow-md transition cursor-pointer disabled:opacity-50 tabular-nums flex items-center justify-center gap-2"
+                                  >
+                                    {submitting ? (
+                                      'Saving Order...'
+                                    ) : (
+                                      <span>⚡ Pay ₹{finalTotalPayable} via {paymentSettings.paymentGatewayName || 'Gateway'}</span>
+                                    )}
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
