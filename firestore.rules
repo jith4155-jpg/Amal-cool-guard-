@@ -19,6 +19,10 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isOptString(data, field, maxLen) {
       return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -41,7 +45,9 @@ service cloud.firestore {
         isOptString(data, 'photoURL', 1000) &&
         isOptString(data, 'mobile', 30) &&
         isOptString(data, 'address', 500) &&
-        isOptString(data, 'pincode', 20);
+        isOptString(data, 'pincode', 20) &&
+        isOptString(data, 'createdAt', 100) &&
+        isOptString(data, 'updatedAt', 100);
     }
 
     function isValidProduct(data) {
@@ -58,28 +64,12 @@ service cloud.firestore {
         isOptNumber(data, 'discountPrice') &&
         isOptString(data, 'description', 2000) &&
         isOptString(data, 'imageUrl', 950000) &&
-        isOptString(data, 'category', 100) &&
-        isOptString(data, 'tag', 60) &&
         (!('placement' in data) || data.placement == null || data.placement in ['grid', 'banner', 'deals', 'spotlight']) &&
-        isOptBool(data, 'drop1') &&
-        isOptBool(data, 'drop2') &&
-        isOptBool(data, 'drop3') &&
         isOptBool(data, 'enableCOD') &&
         isOptBool(data, 'enableUPI') &&
         isOptBool(data, 'enableCard') &&
-        isOptString(data, 'sectionLabel', 80) &&
         isOptBool(data, 'visible') &&
-        isOptBool(data, 'isLive') &&
-        isOptBool(data, 'isDemo') &&
-        isOptNumber(data, 'rating') &&
-        isOptNumber(data, 'reviewsCount') &&
         isOptNumber(data, 'stock') &&
-        isOptNumber(data, 'gstPercent') &&
-        isOptNumber(data, 'deliveryCharge') &&
-        isOptString(data, 'estimatedDeliveryDays', 100) &&
-        isOptString(data, 'fabricMaterial', 120) &&
-        isOptString(data, 'apparelBrand', 120) &&
-        isOptString(data, 'apparelFit', 80) &&
         (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 15 && (data.galleryImages.size() == 0 || (data.galleryImages[0] is string && data.galleryImages[0].size() <= 950000)))) &&
         (!('features' in data) || (data.features is list && data.features.size() <= 20 && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 200)))) &&
         (!('availableSizes' in data) || (data.availableSizes is list && data.availableSizes.size() <= 15 && (data.availableSizes.size() == 0 || (data.availableSizes[0] is string && data.availableSizes[0].size() <= 30)))) &&
@@ -120,40 +110,12 @@ service cloud.firestore {
         data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
         data.status in ['pending', 'pending_verification', 'confirmed', 'rejected', 'cancelled', 'completed'] &&
         (!('deliveryStatus' in data) || data.deliveryStatus == null || data.deliveryStatus in ['pending', 'shipped', 'delivered']) &&
-        isOptString(data, 'userEmail', 200) &&
-        isOptString(data, 'userName', 120) &&
-        isOptString(data, 'userPhoto', 1000) &&
         isOptString(data, 'address', 500) &&
-        isOptString(data, 'pincode', 20) &&
-        isOptString(data, 'productName', 200) &&
-        isOptString(data, 'productCategory', 100) &&
         isOptString(data, 'productImage', 950000) &&
-        isOptNumber(data, 'productPrice') &&
-        isOptNumber(data, 'quantity') &&
-        (!('quantity' in data) || data.quantity == null || data.quantity >= 1) &&
-        isOptString(data, 'selectedColor', 60) &&
-        isOptString(data, 'selectedSize', 30) &&
-        isOptNumber(data, 'gstPercent') &&
-        isOptNumber(data, 'gstAmount') &&
-        isOptString(data, 'gstNumber', 64) &&
-        isOptNumber(data, 'deliveryCharge') &&
-        isOptString(data, 'estimatedDeliveryDays', 100) &&
-        isOptNumber(data, 'price') &&
         isOptString(data, 'paymentMethod', 50) &&
         isOptString(data, 'paymentScreenshot', 950000) &&
-        isOptString(data, 'referralCode', 64) &&
-        isOptString(data, 'promoterId', 64) &&
-        isOptString(data, 'promoterUserId', 128) &&
-        isOptString(data, 'promoterEmail', 200) &&
-        isOptNumber(data, 'promoterCommission') &&
-        isOptString(data, 'trackingId', 120) &&
-        isOptString(data, 'trackingUrl', 500) &&
-        isOptString(data, 'courierName', 100) &&
-        isOptString(data, 'dispatchedAt', 100) &&
-        isOptString(data, 'deliveredAt', 100) &&
-        isOptString(data, 'shipmentStatus', 100) &&
-        isOptString(data, 'currentLocation', 200) &&
-        isOptString(data, 'lastTrackedAt', 100);
+        isOptNumber(data, 'price') &&
+        (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 1));
     }
 
     function isValidPromoter(data) {
@@ -202,21 +164,9 @@ service cloud.firestore {
         data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
         data.status in ['pending', 'pending_verification', 'confirmed', 'rejected', 'cancelled', 'completed'] &&
         (!('deliveryStatus' in data) || data.deliveryStatus == null || data.deliveryStatus in ['pending', 'shipped', 'delivered']) &&
-        isOptString(data, 'bookingDocId', 128) &&
-        isOptString(data, 'promoterUserId', 128) &&
-        isOptString(data, 'promoterEmail', 200) &&
-        isOptString(data, 'productName', 200) &&
-        isOptString(data, 'productCategory', 100) &&
         isOptNumber(data, 'price') &&
-        isOptNumber(data, 'quantity') &&
-        (!('quantity' in data) || data.quantity == null || data.quantity >= 1) &&
-        isOptString(data, 'selectedColor', 60) &&
-        isOptString(data, 'selectedSize', 30) &&
         isOptNumber(data, 'commission') &&
-        isOptString(data, 'courierName', 100) &&
-        isOptString(data, 'trackingId', 120) &&
-        isOptString(data, 'dispatchedAt', 100) &&
-        isOptString(data, 'deliveredAt', 100);
+        (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 1));
     }
 
     function isValidCatalogSetting(data) {
@@ -264,48 +214,13 @@ service cloud.firestore {
         isOptBool(data, 'enableCard') &&
         isOptString(data, 'merchantUpiId', 120) &&
         isOptString(data, 'whatsappNumber', 30) &&
-        isOptString(data, 'storeBaseUrl', 300) &&
-        isOptString(data, 'gstNumber', 64) &&
-        isOptString(data, 'pickupName', 120) &&
-        isOptString(data, 'pickupPhone', 30) &&
-        isOptString(data, 'pickupAddress', 500) &&
-        isOptString(data, 'pickupPincode', 20) &&
-        isOptString(data, 'defaultDeliveryDays', 100) &&
-        isOptBool(data, 'blockAccountOrders') &&
-        isOptBool(data, 'blockAccountWishlist') &&
-        isOptBool(data, 'blockAccountCoupons') &&
-        isOptBool(data, 'blockAccountHelp') &&
-        isOptBool(data, 'enableLocationBar') &&
-        isOptBool(data, 'enableLoginButton') &&
-        isOptBool(data, 'enableWhatsAppWidget') &&
-        isOptBool(data, 'enableHeroBanner') &&
-        isOptBool(data, 'enableValueDeals') &&
-        isOptBool(data, 'enableSpotlight') &&
-        isOptBool(data, 'enableSuggestedGrid') &&
-        isOptBool(data, 'enableStorefrontButtons') &&
-        isOptBool(data, 'enableOrderNowButton') &&
-        isOptBool(data, 'enableLiveShowcase') &&
-        isOptBool(data, 'enableCardActionButtons') &&
         isOptBool(data, 'enablePaymentGateway') &&
-        isOptString(data, 'paymentGatewayName', 100) &&
         (!('paymentGatewayMode' in data) || data.paymentGatewayMode == null || data.paymentGatewayMode in ['test', 'live']) &&
         isOptString(data, 'paymentGatewayCode', 10000) &&
-        isOptString(data, 'sectionTitleBanner', 80) &&
-        isOptString(data, 'sectionTitleDeals', 80) &&
-        isOptString(data, 'sectionTitleSpotlight', 80) &&
-        isOptString(data, 'sectionTitleGrid', 80) &&
-        isOptBool(data, 'sectionTitlesCustomized') &&
-        isOptString(data, 'drop1Color', 30) &&
-        isOptString(data, 'drop2Color', 30) &&
-        isOptString(data, 'drop3Color', 30) &&
         (!('defaultTheme' in data) || data.defaultTheme == null || data.defaultTheme in ['dark', 'light', 'midnight', 'forest', 'warm']) &&
         (!('categoryCommissions' in data) || data.categoryCommissions == null || (data.categoryCommissions is map && data.categoryCommissions.size() <= 150)) &&
         (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200)) &&
-        isOptString(data, 'courierProvider', 50) &&
-        isOptString(data, 'courierDefaultProvider', 50) &&
-        isOptString(data, 'courierApiKey', 500) &&
-        (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']) &&
-        isOptString(data, 'courierWebhookSecret', 200);
+        (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']);
     }
 
     function isValidLiveSetting(data) {
@@ -402,9 +317,13 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get, list: if true;
-      allow create, update: if isValidId(userId) && isValidUserProfile(incoming());
-      allow delete: if isValidId(userId);
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid;
+      allow delete: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
     }
 
     match /bookings/{bookingId} {
@@ -412,10 +331,14 @@ service cloud.firestore {
       allow create: if isValidId(bookingId) &&
         isValidBooking(incoming()) &&
         (
+          (isSignedIn() && incoming().userId == request.auth.uid) ||
+          (!isSignedIn() && incoming().userId.matches('^guest_[a-zA-Z0-9_]+$'))
+        ) &&
+        (
           incoming().status in ['pending', 'pending_verification'] ||
           (incoming().status == 'confirmed' && incoming().paymentMethod == 'Gateway')
         ) &&
-        incoming().createdAt == request.time;
+        (incoming().createdAt is timestamp || incoming().createdAt is string);
       allow update: if isValidId(bookingId) && isValidBooking(incoming());
       allow delete: if isValidId(bookingId);
     }
@@ -448,7 +371,7 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if isValidId(saleId) && isValidPromoterSale(incoming()) &&
         incoming().status in ['pending', 'pending_verification', 'confirmed'] &&
-        incoming().createdAt == request.time;
+        (incoming().createdAt is timestamp || incoming().createdAt is string);
       allow update: if isValidId(saleId) && isValidPromoterSale(incoming());
       allow delete: if isValidId(saleId);
     }

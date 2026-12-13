@@ -221,10 +221,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       syncLocalProfileCache(mergedProfile);
       setProfile(mergedProfile);
 
-      if (!remoteData && appUser.emailVerified) {
+      if (!remoteData && (appUser.emailVerified || auth.currentUser?.uid === appUser.uid)) {
         try {
+          if (auth.currentUser) {
+            await auth.currentUser.getIdToken().catch(() => {});
+          }
           await setDoc(doc(db, 'users', appUser.uid), mapUserProfileToDb(mergedProfile));
         } catch (err) {
+          console.error('[AuthContext] Firestore permission/write error on collection "users":', {
+            collection: 'users',
+            docId: appUser.uid,
+            operation: 'write',
+            err,
+          });
           handleFirestoreError(err, OperationType.WRITE, userPath);
         }
       }
@@ -656,13 +665,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(nextProfile);
       syncLocalProfileCache(nextProfile);
 
-      if (current.emailVerified) {
+      if (current.emailVerified || auth.currentUser?.uid === current.uid) {
         const path = `users/${current.uid}`;
         try {
+          if (auth.currentUser) {
+            await auth.currentUser.getIdToken().catch(() => {});
+          }
           await setDoc(doc(db, 'users', current.uid), mapUserProfileToDb(nextProfile), {
             merge: true,
           });
         } catch (err) {
+          console.error('[AuthContext] Firestore permission/write error on collection "users":', {
+            collection: 'users',
+            docId: current.uid,
+            operation: 'write',
+            err,
+          });
           handleFirestoreError(err, OperationType.WRITE, path);
         }
       }

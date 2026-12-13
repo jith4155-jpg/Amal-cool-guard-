@@ -490,13 +490,19 @@ export function calculateProductTotals(
   },
   quantity = 1
 ) {
-  const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
-  const unitBasePrice = Math.max(0, Number(input.discountPrice || input.price || 0));
-  const unitOriginalBase = Math.max(unitBasePrice, Number(input.price || unitBasePrice));
+  const safeNum = (val: unknown, fallback = 0): number => {
+    const n = typeof val === 'number' ? val : Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const safeQty = Math.max(1, Math.floor(safeNum(quantity, 1)) || 1);
+  const parsedDiscount = safeNum(input.discountPrice, 0);
+  const parsedPrice = safeNum(input.price, 0);
+  const unitBasePrice = Math.max(0, parsedDiscount > 0 ? parsedDiscount : parsedPrice);
+  const unitOriginalBase = Math.max(unitBasePrice, parsedPrice || unitBasePrice);
   const basePrice = unitBasePrice * safeQty;
-  const originalBase = unitOriginalBase * safeQty;
-  const gstPercent = Math.max(0, Number(input.gstPercent || 0));
-  const deliveryFee = Math.max(0, Number(input.deliveryCharge || 0));
+  const originalBase = originalBaseSafe(unitOriginalBase, safeQty);
+  const gstPercent = Math.max(0, safeNum(input.gstPercent, 0));
+  const deliveryFee = Math.max(0, safeNum(input.deliveryCharge, 0));
 
   const gstAmount = Math.round((basePrice * gstPercent) / 100);
   const originalGstAmount = Math.round((originalBase * gstPercent) / 100);
@@ -517,6 +523,11 @@ export function calculateProductTotals(
     finalTotal,
     originalTotal,
   };
+}
+
+function originalBaseSafe(unitOriginalBase: number, qty: number): number {
+  const val = unitOriginalBase * qty;
+  return Number.isFinite(val) ? val : 0;
 }
 
 export const DEFAULT_STORE_BASE_URL = 'https://amalcoolguard.in';

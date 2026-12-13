@@ -566,16 +566,35 @@ export default function ProductDetails() {
       ? formData.paymentMethod
       : currentlyAllowed[0];
     setOrderErrorMsg('');
+    setSubmitting(true);
+
+    const safeFinite = (val: unknown, fallback = 0): number => {
+      const n = typeof val === 'number' ? val : Number(val);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    try {
+      await auth.authStateReady();
+    } catch {
+      // ignore if authStateReady rejects offline
+    }
 
     const fbUser = auth.currentUser;
+    if (fbUser) {
+      try {
+        await fbUser.getIdToken();
+      } catch (tokenErr) {
+        console.warn('[Order Submit] Firebase Auth ID token check warning:', tokenErr);
+      }
+    }
     const currentUser = toAppUser(fbUser) || user;
 
     let guestUid = localStorage.getItem('amal_guest_uid');
-    if (!guestUid) {
+    if (!guestUid || !/^guest_[a-zA-Z0-9_]+$/.test(guestUid)) {
       guestUid = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       localStorage.setItem('amal_guest_uid', guestUid);
     }
-    const currentUid = currentUser?.uid || guestUid;
+    const currentUid = (fbUser?.uid || guestUid).slice(0, 128);
     const cleanCustomerName = (formData.customerName || 'Customer').trim().slice(0, 120) || 'Customer';
     const cleanPhone = (formData.phoneNumber || '0000000000').trim().slice(0, 30) || '0000000000';
     const cleanAddress = (formData.address || '').trim().slice(0, 500);
@@ -587,8 +606,7 @@ export default function ProductDetails() {
         : 'guest@amalcoolguard.in');
     const currentDisplayName = currentUser?.displayName || cleanCustomerName;
     const currentPhoto = currentUser?.photoURL || '';
-
-    setSubmitting(true);
+    const safeProductId = (String(product.id || id || 'product').trim() || 'product').slice(0, 128);
 
     // Generate sequential Order ID atomically via Firestore transaction, or unique fallback ID
     const makeUniqueFallbackOrderId = () => {
@@ -602,13 +620,26 @@ export default function ProductDetails() {
       const nextNum = await runTransaction(db, async tx => {
         const counterRef = doc(db, 'settings', 'order_counter');
         const counterSnap = await tx.get(counterRef);
-        const currentVal = counterSnap.exists() ? Number(counterSnap.data()?.nextVal || 1) : 1;
+        const rawNext = counterSnap.exists() ? safeFinite(counterSnap.data()?.nextVal, 1) : 1;
+        const currentVal = Math.max(1, Math.floor(rawNext));
         tx.set(counterRef, { nextVal: currentVal + 1 });
         return currentVal;
       });
       orderId = 'A' + String(nextNum).padStart(6, '0');
       localStorage.setItem('amal_order_sequence_counter', String(nextNum + 1));
-    } catch {
+    } catch (counterErr: any) {
+      console.error(
+        `[Order Submit] Firestore permission/write error on collection "settings" (doc "order_counter"):`,
+        {
+          collection: 'settings',
+          docId: 'order_counter',
+          operation: 'write',
+          uid: fbUser?.uid || null,
+          isSignedIn: Boolean(fbUser),
+          code: counterErr?.code,
+          message: counterErr?.message,
+        }
+      );
       orderId = makeUniqueFallbackOrderId();
     }
 
@@ -616,7 +647,7 @@ export default function ProductDetails() {
       typeof product.stock === 'number' && Number.isFinite(product.stock) && product.stock > 0
         ? Math.floor(product.stock)
         : 99;
-    const orderQuantity = Math.max(1, Math.min(maxAllowedQty, Math.floor(quantity) || 1));
+    const orderQuantity = Math.max(1, Math.min(maxAllowedQty, Math.floor(safeFinite(quantity, 1)) || 1));
 
     const orderVariants = Array.isArray(product.colorVariants)
       ? product.colorVariants.filter(v => v && (v.colorName || v.imageUrl))
@@ -639,11 +670,11 @@ export default function ProductDetails() {
     const pricingProduct = orderVariant
       ? {
           ...product,
-          price: orderVariant.price > 0 ? orderVariant.price : product.price,
+          price: safeFinite(orderVariant.price, 0) > 0 ? orderVariant.price : product.price,
           discountPrice:
-            orderVariant.discountPrice > 0
+            safeFinite(orderVariant.discountPrice, 0) > 0
               ? orderVariant.discountPrice
-              : orderVariant.price > 0
+              : safeFinite(orderVariant.price, 0) > 0
                 ? orderVariant.price
                 : product.discountPrice,
           imageUrl: orderVariant.imageUrl || product.imageUrl,
@@ -651,7 +682,7 @@ export default function ProductDetails() {
       : product;
 
     const totals = calculateProductTotals(pricingProduct, orderQuantity);
-    const amount = totals.finalTotal;
+    const amount = Math.max(0, safeFinite(totals.finalTotal, 0));
     const estDelivery = formatDeliveryTimeLabel(
       (product.estimatedDeliveryDays || '').trim() ||
         (paymentSettings.defaultDeliveryDays || '').trim() ||
@@ -669,11 +700,20 @@ export default function ProductDetails() {
         const refSnap = await getDoc(doc(db, 'promoter_refs', activeRefCode));
         if (refSnap.exists()) {
           const refData = refSnap.data();
-          commissionAmt = Number(refData?.commissionPerSale ?? 100);
+          commissionAmt = Math.max(0, safeFinite(refData?.commissionPerSale, 100));
           promoterUserId = String(refData?.promoterUserId || '');
         }
-      } catch {
-        // Fallback to local promoters dictionary
+      } catch (refErr: any) {
+        console.error(
+          `[Order Submit] Firestore error on collection "promoter_refs" (doc "${activeRefCode}"):`,
+          {
+            collection: 'promoter_refs',
+            docId: activeRefCode,
+            operation: 'get',
+            code: refErr?.code,
+            message: refErr?.message,
+          }
+        );
       }
       const promotersList = safeJsonParse<Record<string, any>>(
         localStorage.getItem('amal_promoters_list'),
@@ -683,8 +723,8 @@ export default function ProductDetails() {
       if (foundProm) {
         if (!promoterUserId) promoterUserId = foundProm.userId || '';
         promoterEmail = foundProm.email || '';
-        if (typeof foundProm.commissionPerSale === 'number') {
-          commissionAmt = foundProm.commissionPerSale;
+        if (typeof foundProm.commissionPerSale === 'number' && Number.isFinite(foundProm.commissionPerSale)) {
+          commissionAmt = Math.max(0, foundProm.commissionPerSale);
         }
       }
 
@@ -694,12 +734,13 @@ export default function ProductDetails() {
         promoterCommissionPerSale: commissionAmt,
         paymentSettings,
       });
-      commissionAmt = resolvedCommission.commissionAmount;
+      commissionAmt = Math.max(0, safeFinite(resolvedCommission.commissionAmount, commissionAmt));
     }
 
     const rawProductImg =
       orderVariant?.imageUrl || product.imageUrl || (product.galleryImages && product.galleryImages[0]) || '';
-    const safeProductImage = rawProductImg && rawProductImg.length <= 950000 ? rawProductImg : '';
+    const safeProductImage =
+      typeof rawProductImg === 'string' && rawProductImg.length <= 800000 ? rawProductImg : '';
 
     const initialOrderStatus =
       chosenMethod === 'Gateway'
@@ -708,45 +749,61 @@ export default function ProductDetails() {
           ? 'pending'
           : 'pending_verification';
 
+    const bookingPayload = {
+      orderId: orderId.slice(0, 64),
+      userId: currentUid,
+      userEmail: currentEmail.slice(0, 200),
+      userName: currentDisplayName.slice(0, 120),
+      userPhoto: currentPhoto.slice(0, 1000),
+      productId: safeProductId,
+      productName: (product.name || 'Product').slice(0, 200),
+      productCategory: String(product.category || '').trim().slice(0, 100),
+      productImage: safeProductImage,
+      productPrice: Math.max(0, safeFinite(totals.basePrice, 0)),
+      quantity: orderQuantity,
+      selectedColor: orderSelectedColor,
+      selectedSize: orderSelectedSize.slice(0, 30),
+      gstPercent: Math.max(0, safeFinite(totals.gstPercent, 0)),
+      gstAmount: Math.max(0, safeFinite(totals.gstAmount, 0)),
+      gstNumber: (paymentSettings.gstNumber || '').slice(0, 64),
+      deliveryCharge: Math.max(0, safeFinite(totals.deliveryFee, 0)),
+      estimatedDeliveryDays: estDelivery.slice(0, 100),
+      price: amount,
+      customerName: cleanCustomerName,
+      phoneNumber: cleanPhone,
+      address: cleanAddress,
+      pincode: cleanPincode,
+      paymentMethod: (chosenMethod || 'UPI').slice(0, 50),
+      referralCode: activeRefCode || null,
+      promoterId: activeRefCode || null,
+      promoterUserId: activeRefCode ? promoterUserId.slice(0, 128) : '',
+      promoterEmail: activeRefCode ? promoterEmail.slice(0, 200) : '',
+      promoterCommission: activeRefCode ? Math.max(0, safeFinite(commissionAmt, 0)) : 0,
+      deliveryStatus: 'pending',
+      status: initialOrderStatus,
+      paymentScreenshot: null,
+      createdAt: serverTimestamp(),
+    };
+
     let createdDocId: string | null = null;
     try {
-      const bookingRef = await addDoc(collection(db, 'bookings'), {
-        orderId,
-        userId: currentUid,
-        userEmail: currentEmail.slice(0, 200),
-        userName: currentDisplayName.slice(0, 120),
-        userPhoto: currentPhoto.slice(0, 1000),
-        productId: String(product.id).slice(0, 128),
-        productName: (product.name || '').slice(0, 200),
-        productCategory: String(product.category || '').trim().slice(0, 100),
-        productImage: safeProductImage,
-        productPrice: totals.basePrice,
-        quantity: orderQuantity,
-        selectedColor: orderSelectedColor,
-        selectedSize: orderSelectedSize.slice(0, 30),
-        gstPercent: totals.gstPercent,
-        gstAmount: totals.gstAmount,
-        gstNumber: (paymentSettings.gstNumber || '').slice(0, 64),
-        deliveryCharge: totals.deliveryFee,
-        estimatedDeliveryDays: estDelivery.slice(0, 100),
-        price: amount,
-        customerName: cleanCustomerName,
-        phoneNumber: cleanPhone,
-        address: cleanAddress,
-        pincode: cleanPincode,
-        paymentMethod: (chosenMethod || 'UPI').slice(0, 50),
-        referralCode: activeRefCode || null,
-        promoterId: activeRefCode || null,
-        promoterUserId: activeRefCode ? promoterUserId.slice(0, 128) : '',
-        promoterEmail: activeRefCode ? promoterEmail.slice(0, 200) : '',
-        promoterCommission: activeRefCode ? commissionAmt : 0,
-        deliveryStatus: 'pending',
-        status: initialOrderStatus,
-        paymentScreenshot: null,
-        createdAt: serverTimestamp(),
-      });
+      const bookingRef = await addDoc(collection(db, 'bookings'), bookingPayload);
       createdDocId = bookingRef.id;
     } catch (err: any) {
+      console.error(
+        `[Order Submit] Firestore permission/write error on collection "bookings":`,
+        {
+          collection: 'bookings',
+          operation: 'create',
+          uid: fbUser?.uid || null,
+          isSignedIn: Boolean(fbUser),
+          payloadUserId: currentUid,
+          paymentMethod: chosenMethod,
+          status: initialOrderStatus,
+          code: err?.code,
+          message: err?.message,
+        }
+      );
       setSubmitting(false);
       setOrderErrorMsg(
         err?.message
@@ -761,26 +818,36 @@ export default function ProductDetails() {
     if (activeRefCode && createdDocId) {
       try {
         await setDoc(doc(db, 'promoter_sales', orderId), {
-          orderId,
-          bookingDocId: createdDocId,
+          orderId: orderId.slice(0, 64),
+          bookingDocId: createdDocId.slice(0, 128),
           buyerUserId: currentUid,
           promoterId: activeRefCode,
           promoterUserId: promoterUserId.slice(0, 128),
           promoterEmail: promoterEmail.slice(0, 200),
-          productId: String(product.id).slice(0, 128),
-          productName: (product.name || '').slice(0, 200),
+          productId: safeProductId,
+          productName: (product.name || 'Product').slice(0, 200),
           productCategory: String(product.category || '').trim().slice(0, 100),
           price: amount,
           quantity: orderQuantity,
           selectedColor: orderSelectedColor,
           selectedSize: orderSelectedSize.slice(0, 30),
-          commission: commissionAmt,
+          commission: Math.max(0, safeFinite(commissionAmt, 0)),
           deliveryStatus: 'pending',
           status: initialOrderStatus,
           createdAt: serverTimestamp(),
         });
-      } catch (err) {
-        console.warn('Promoter sale summary sync err:', err);
+      } catch (err: any) {
+        console.error(
+          `[Order Submit] Firestore permission/write error on collection "promoter_sales" (doc "${orderId}"):`,
+          {
+            collection: 'promoter_sales',
+            docId: orderId,
+            operation: 'create',
+            uid: fbUser?.uid || null,
+            code: err?.code,
+            message: err?.message,
+          }
+        );
       }
     }
 
@@ -792,7 +859,7 @@ export default function ProductDetails() {
       userEmail: currentEmail,
       userName: currentDisplayName,
       userPhoto: currentPhoto,
-      productId: product.id,
+      productId: safeProductId,
       productName: product.name,
       productCategory: String(product.category || '').trim().slice(0, 100),
       productImage: rawProductImg,
@@ -843,8 +910,15 @@ export default function ProductDetails() {
           pincode: formData.pincode,
         });
         await refreshMyOrders();
-      } catch {
-        // ignore profile error
+      } catch (postSyncErr: any) {
+        console.error(
+          `[Order Submit] Firestore error during post-order profile/orders sync (collection "users" / "bookings"):`,
+          {
+            uid: fbUser.uid,
+            code: postSyncErr?.code,
+            message: postSyncErr?.message,
+          }
+        );
       }
     }
 
