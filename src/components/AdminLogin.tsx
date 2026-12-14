@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 
-export default function AdminLogin() {
+export default function AdminLogin({ onSuccess }: { onSuccess?: () => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(false);
   const navigate = useNavigate();
@@ -10,7 +10,11 @@ export default function AdminLogin() {
     e.preventDefault();
     if (password === 'vengakkal') {
       localStorage.setItem('amal_admin_auth', 'true');
-      navigate('/libinamal/dashboard');
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        navigate('/libinamal/dashboard');
+      }
     } else {
       setError(true);
     }

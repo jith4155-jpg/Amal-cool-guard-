@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StorePaymentSettings, saveAllOrders } from '../utils/storeSync';
 import { updateDoc, doc } from 'firebase/firestore';
 import { db } from '../firebase';
+import ComboPackagesManager from './ComboPackagesManager';
 
 interface AdminBundleTabProps {
   orders: any[];
@@ -9,6 +10,13 @@ interface AdminBundleTabProps {
   paymentSettings: StorePaymentSettings;
   savePaymentSettingsDirect: (next: StorePaymentSettings, msg?: string) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
+  requestConfirm?: (cfg: {
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void | Promise<void>;
+  }) => void;
 }
 
 export default function AdminBundleTab({
@@ -17,6 +25,7 @@ export default function AdminBundleTab({
   paymentSettings,
   savePaymentSettingsDirect,
   showToast,
+  requestConfirm,
 }: AdminBundleTabProps) {
   const isEnabled = paymentSettings.enableBundleBuilder !== false;
   const bundleOrders = orders.filter(o => o.orderType === 'custom_bundle');
@@ -37,8 +46,8 @@ export default function AdminBundleTab({
     await savePaymentSettingsDirect(
       { ...paymentSettings, enableBundleBuilder: nextVal },
       nextVal
-        ? '✓ Custom Bundle Builder is now SHOWN on the storefront!'
-        : '🚫 Custom Bundle Builder is now HIDDEN.'
+        ? '✓ Combo Packs & Value Boxes are now SHOWN in Amal Daily Mart!'
+        : '🚫 Combo Packs & Value Boxes are now HIDDEN.'
     );
   };
 
@@ -93,10 +102,10 @@ export default function AdminBundleTab({
       <div className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="font-extrabold text-base text-gray-900 flex items-center gap-2">
-            <span>🎁</span> Grocery Combo Packages &amp; Value Box Control
+            <span>🎁</span> Combo Packages &amp; Value Box Builder
           </h2>
           <p className="text-xs text-gray-600">
-            Show or hide Grocery Combo Packages on your storefront and manage customer grocery box orders.
+            Create unlimited Combo Packs with custom items &amp; exact weights, and toggle their visibility in Amal Daily Mart.
           </p>
         </div>
 
@@ -109,23 +118,19 @@ export default function AdminBundleTab({
               : 'bg-slate-700 hover:bg-slate-800 text-white'
           }`}
         >
-          {isEnabled ? '✓ Grocery Packages: SHOWN (ON)' : '✕ Grocery Packages: HIDDEN (OFF)'}
+          {isEnabled ? '✓ Combo Packs: SHOWN (ON)' : '✕ Combo Packs: HIDDEN (OFF)'}
         </button>
       </div>
 
-      {/* Direct link to Pre-made Combo Packages manager */}
-      <div className="bg-emerald-50 border border-emerald-300 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-        <div>
-          <p className="font-extrabold text-emerald-950 flex items-center gap-1.5">
-            <span>📦</span> Pre-Made Supermarket Combo Packages (Weekly Packs &amp; Family Kits)
-          </p>
-          <p className="text-emerald-800 mt-0.5">
-            Create, edit, upload photos, and set MRP / package prices for ready-to-buy grocery combo cards directly under <b>Grocery &amp; Fresh &gt; 🎁 Combo Packages</b>.
-          </p>
-        </div>
-      </div>
+      {/* 2. Unlimited Combo Package Creator / Editor with Dynamic Add Item to Pack */}
+      <ComboPackagesManager
+        paymentSettings={paymentSettings}
+        savePaymentSettingsDirect={savePaymentSettingsDirect}
+        showToast={showToast}
+        requestConfirm={requestConfirm}
+      />
 
-      {/* 2. Discount Rules Configuration Card */}
+      {/* 3. Discount Rules Configuration Card */}
       <form
         onSubmit={handleSaveDiscountRules}
         className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-4 text-xs"
@@ -135,7 +140,7 @@ export default function AdminBundleTab({
             ⚙️ Configure Bundle Discount &amp; Rules
           </h3>
           <p className="text-gray-500 mt-0.5">
-            Set discount type (percentage % or flat amount ₹) and minimum item count required for customers to unlock savings.
+            Set discount type (percentage % or flat amount ₹) and minimum item count required for bundle savings.
           </p>
         </div>
 
@@ -186,7 +191,7 @@ export default function AdminBundleTab({
         </button>
       </form>
 
-      {/* 3. Orders List */}
+      {/* 4. Orders List */}
       <div className="space-y-3">
         <h3 className="font-extrabold text-sm text-gray-900">
           📦 Grocery Value Box Orders ({bundleOrders.length})
@@ -197,7 +202,7 @@ export default function AdminBundleTab({
             <p className="text-3xl">🎁</p>
             <p className="font-extrabold text-sm text-gray-800">No Grocery Bundle Orders Yet</p>
             <p className="text-xs text-gray-500">
-              When customers build custom grocery boxes and place orders, they appear here.
+              When customers order custom grocery value boxes, they appear here.
             </p>
           </div>
         ) : (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import AppStorefront from './AppStorefront';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
@@ -13,22 +13,67 @@ import LiveView from './components/LiveView';
 import ProductDetails from './components/ProductDetails';
 import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
+import LocalServicesView from './components/LocalServicesView';
+import TechnicianPortal from './components/TechnicianPortal';
+import DeliveryPartnerPortal from './components/DeliveryPartnerPortal';
 import Layout from './components/Layout';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+import {
+  getPaymentSettings,
+  isGrocerySectionEnabled,
+  isServicesSectionEnabled,
+} from './utils/storeSync';
 
-function AdminBlocker() {
+function RoleQueryHashRedirect() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   useEffect(() => {
-    if (
-      window.location.pathname.includes('/admin') ||
-      window.location.hash.includes('admin') ||
-      window.location.search.includes('admin')
-    ) {
-      window.location.replace('/');
+    const params = new URLSearchParams(location.search);
+    const viewParam = (params.get('view') || params.get('role') || '').trim().toLowerCase();
+    const hashCleaned = (location.hash || '').replace(/^#\/?/, '').trim().toLowerCase();
+    const target = viewParam || hashCleaned;
+
+    const map: Record<string, string> = {
+      admin: '/admin',
+      technician: '/technician',
+      delivery: '/delivery',
+      services: '/services',
+      grocery: '/grocery',
+      promoter: '/promoter',
+    };
+
+    const dest = map[target];
+    if (dest) {
+      const settings = getPaymentSettings();
+      if (dest === '/grocery' && !isGrocerySectionEnabled(settings)) {
+        if (location.pathname !== '/') navigate('/', { replace: true });
+        return;
+      }
+      if (dest === '/services' && !isServicesSectionEnabled(settings)) {
+        if (location.pathname !== '/') navigate('/', { replace: true });
+        return;
+      }
+      if (location.pathname !== dest) {
+        navigate(dest, { replace: true });
+      }
     }
-  }, []);
+  }, [location.search, location.hash, location.pathname, navigate]);
+
   return null;
+}
+
+function AdminRouteGate() {
+  const [isAuthed, setIsAuthed] = useState(
+    () => typeof window !== 'undefined' && localStorage.getItem('amal_admin_auth') === 'true'
+  );
+
+  if (isAuthed) {
+    return <AdminDashboard />;
+  }
+  return <AdminLogin onSuccess={() => setIsAuthed(true)} />;
 }
 
 export default function App() {
@@ -46,7 +91,6 @@ export default function App() {
     <ThemeProvider>
       <LanguageProvider>
         <AuthProvider>
-          <AdminBlocker />
           {gmpQuotaExceeded && (
             <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
               <span>
@@ -64,23 +108,25 @@ export default function App() {
             </div>
           )}
           <BrowserRouter>
+            <RoleQueryHashRedirect />
             <Routes>
-              {/* Standalone Admin routes restricted to libinamal */}
+              {/* Standalone Role & Staff Routes */}
+              <Route path="/admin" element={<AdminRouteGate />} />
+              <Route path="/admin/*" element={<AdminRouteGate />} />
               <Route path="/libinamal" element={<AdminLogin />} />
               <Route path="/libinamal/dashboard" element={<AdminDashboard />} />
 
-              {/* Block any /admin or admin queries */}
-              <Route path="/admin" element={<Navigate to="/" replace />} />
-              <Route path="/admin/*" element={<Navigate to="/" replace />} />
-
-              {/* Standalone Promoter / Affiliate Portal */}
+              {/* Standalone Promoter, Technician & Delivery Partner Portals */}
               <Route path="/promoter" element={<PromoterPortal />} />
+              <Route path="/technician" element={<TechnicianPortal />} />
+              <Route path="/delivery" element={<DeliveryPartnerPortal />} />
 
               {/* Customer Storefront routes with Layout */}
               <Route element={<Layout />}>
                 <Route path="/" element={<AppStorefront />} />
                 <Route path="/categories" element={<CategoriesView />} />
                 <Route path="/grocery" element={<GroceryView />} />
+                <Route path="/services" element={<LocalServicesView />} />
                 <Route path="/bundles" element={<BundleBuilderView />} />
                 <Route path="/quick-list" element={<QuickListView />} />
                 <Route path="/live" element={<LiveView />} />

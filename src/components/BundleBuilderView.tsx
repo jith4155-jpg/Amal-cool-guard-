@@ -6,6 +6,7 @@ import {
   GROCERY_EXPRESS_HERO_IMAGE,
   getGroceryCart,
   getLocalGroceryPackages,
+  getPackagePackItems,
   mergeRemoteGroceryPackages,
   saveGroceryCart,
   type GroceryCartEntry,
@@ -85,6 +86,10 @@ export default function BundleBuilderView() {
     const existing = cart.find(c => c.key === key);
     let nextCart: GroceryCartEntry[];
 
+    const finalPrice = Number(pkg.packagePrice ?? pkg.price ?? 0);
+    const originalPrice = Math.max(finalPrice, Number(pkg.originalPrice ?? finalPrice));
+    const pkgStock = Number(pkg.stock ?? 30);
+
     if (!existing && delta > 0) {
       nextCart = [
         ...cart,
@@ -95,8 +100,8 @@ export default function BundleBuilderView() {
           malayalamName: pkg.malayalamTitle,
           category: 'Grocery Combo',
           unitLabel: 'Combo Pack',
-          price: pkg.packagePrice,
-          originalPrice: pkg.originalPrice,
+          price: finalPrice,
+          originalPrice,
           quantity: 1,
           imageUrl: pkg.imageUrl || GROCERY_EXPRESS_HERO_IMAGE,
           isPackage: true,
@@ -109,7 +114,7 @@ export default function BundleBuilderView() {
       if (nextQty <= 0) {
         nextCart = cart.filter(c => c.key !== key);
       } else {
-        const capped = pkg.stock > 0 ? Math.min(pkg.stock, nextQty) : nextQty;
+        const capped = pkgStock > 0 ? Math.min(pkgStock, nextQty) : nextQty;
         nextCart = cart.map(c => (c.key === key ? { ...c, quantity: capped } : c));
       }
     } else {
@@ -195,19 +200,19 @@ export default function BundleBuilderView() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {packages.map(pkg => {
+            const pkgFinalPrice = Number(pkg.packagePrice ?? pkg.price ?? 0);
+            const pkgOriginalPrice = Math.max(
+              pkgFinalPrice,
+              Number(pkg.originalPrice ?? pkgFinalPrice)
+            );
             const discountPct =
-              pkg.originalPrice > pkg.packagePrice
-                ? Math.round(((pkg.originalPrice - pkg.packagePrice) / pkg.originalPrice) * 100)
-                : 0;
-            const savings = Math.max(0, pkg.originalPrice - pkg.packagePrice);
+              pkgOriginalPrice > pkgFinalPrice
+                ? Math.round(((pkgOriginalPrice - pkgFinalPrice) / pkgOriginalPrice) * 100)
+                : pkg.discountPercent || 0;
+            const savings = Math.max(0, pkgOriginalPrice - pkgFinalPrice);
             const inCartQty = getPackageCartQuantity(pkg.id);
-            const isOutOfStock = pkg.stock <= 0;
-            const itemsArray = pkg.itemsList
-              ? pkg.itemsList
-                  .split(/[,;\n]+/)
-                  .map(s => s.trim())
-                  .filter(Boolean)
-              : [];
+            const isOutOfStock = Number(pkg.stock ?? 30) <= 0;
+            const packItemsList = getPackagePackItems(pkg);
 
             return (
               <article
@@ -259,15 +264,18 @@ export default function BundleBuilderView() {
 
                     <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-100 space-y-1.5">
                       <p className="text-[10px] font-black uppercase tracking-wider text-emerald-950 flex items-center gap-1">
-                        <span>📦</span> What's Inside This Pack:
+                        <span>📦</span> Included Inside ({packItemsList.length}):
                       </p>
-                      <div className="flex flex-wrap gap-1">
-                        {itemsArray.map((item, idx) => (
+                      <div className="flex flex-wrap gap-1.5">
+                        {packItemsList.map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center text-[10.5px] font-medium bg-white text-slate-800 px-2 py-0.5 rounded-md border border-emerald-200"
+                            className="inline-flex items-center gap-1 text-[10.5px] font-medium bg-white text-slate-800 px-2 py-0.5 rounded-md border border-emerald-200"
                           >
-                            ✓ {item}
+                            <span>✓ {item.name}</span>
+                            {item.weight && (
+                              <span className="font-black text-emerald-700">· {item.weight}</span>
+                            )}
                           </span>
                         ))}
                       </div>
@@ -280,11 +288,11 @@ export default function BundleBuilderView() {
                     <div>
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-lg font-black text-emerald-700 tabular-nums">
-                          ₹{pkg.packagePrice}
+                          ₹{pkgFinalPrice}
                         </span>
-                        {pkg.originalPrice > pkg.packagePrice && (
+                        {pkgOriginalPrice > pkgFinalPrice && (
                           <span className="text-xs text-gray-400 line-through tabular-nums">
-                            ₹{pkg.originalPrice}
+                            ₹{pkgOriginalPrice}
                           </span>
                         )}
                       </div>

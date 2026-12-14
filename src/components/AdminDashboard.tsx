@@ -33,8 +33,10 @@ import {
 } from '../firebase';
 import AdminLiveTab from './AdminLiveTab';
 import AdminGroceryTab from './AdminGroceryTab';
+import AdminServicesTab from './AdminServicesTab';
 import AdminBundleTab from './AdminBundleTab';
 import AdminQuickListTab from './AdminQuickListTab';
+import RolePortalSwitcher from './RolePortalSwitcher';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -174,12 +176,64 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     enableOrderNowButton: settings.enableOrderNowButton !== false,
     enableLiveShowcase: settings.enableLiveShowcase !== false,
     enableCardActionButtons: settings.enableCardActionButtons !== false,
-    enableGroceryTab: settings.enableGroceryTab !== false,
+    enableGroceryTab:
+      settings.showGrocerySection !== false &&
+      settings.groceryEnabled !== false &&
+      settings.enableGroceryTab !== false,
+    showGrocerySection:
+      settings.showGrocerySection !== false &&
+      settings.groceryEnabled !== false &&
+      settings.enableGroceryTab !== false,
+    groceryEnabled:
+      settings.showGrocerySection !== false &&
+      settings.groceryEnabled !== false &&
+      settings.enableGroceryTab !== false,
+    enableBundleBuilder: settings.enableBundleBuilder !== false,
+    enableQuickList: settings.enableQuickList !== false,
+    bundleDiscountType: settings.bundleDiscountType === 'amount' ? 'amount' : 'percent',
+    bundleDiscountValue: Math.max(0, Number(settings.bundleDiscountValue ?? 15)),
+    bundleMinItems: Math.max(1, Number(settings.bundleMinItems ?? 3)),
+    groceryDeliveryMode:
+      settings.groceryDeliveryMode === 'fixed' || settings.groceryDeliveryMode === 'min_order'
+        ? settings.groceryDeliveryMode
+        : 'free',
+    groceryDeliveryFee: Math.max(0, Number(settings.groceryDeliveryFee ?? 25)),
+    groceryFreeDeliveryMinOrder: Math.max(0, Number(settings.groceryFreeDeliveryMinOrder ?? 300)),
     localDeliveryBoys: Array.isArray(settings.localDeliveryBoys)
       ? settings.localDeliveryBoys.slice(0, 30)
       : [],
     deletedGroceryIds: Array.isArray(settings.deletedGroceryIds)
       ? settings.deletedGroceryIds.slice(0, 200)
+      : [],
+    deletedGroceryPackageIds: Array.isArray(settings.deletedGroceryPackageIds)
+      ? settings.deletedGroceryPackageIds.slice(0, 200)
+      : [],
+    enableServicesTab:
+      settings.showServicesSection !== false &&
+      settings.servicesEnabled !== false &&
+      settings.enableServicesTab !== false,
+    showServicesSection:
+      settings.showServicesSection !== false &&
+      settings.servicesEnabled !== false &&
+      settings.enableServicesTab !== false,
+    servicesEnabled:
+      settings.showServicesSection !== false &&
+      settings.servicesEnabled !== false &&
+      settings.enableServicesTab !== false,
+    serviceVisitingMode: settings.serviceVisitingMode === 'fixed' ? 'fixed' : 'free',
+    serviceVisitingFee: Math.max(0, Number(settings.serviceVisitingFee ?? 50)),
+    serviceCommissionType: settings.serviceCommissionType === 'fixed' ? 'fixed' : 'percent',
+    serviceCommissionValue: Math.max(0, Number(settings.serviceCommissionValue ?? 10)),
+    pickupLat: settings.pickupLat != null ? Number(settings.pickupLat) : 11.2588,
+    pickupLng: settings.pickupLng != null ? Number(settings.pickupLng) : 75.7804,
+    localTechnicians: Array.isArray(settings.localTechnicians)
+      ? settings.localTechnicians.slice(0, 30)
+      : [],
+    deletedServiceIds: Array.isArray(settings.deletedServiceIds)
+      ? settings.deletedServiceIds.slice(0, 200)
+      : [],
+    serviceSettlementHistory: Array.isArray(settings.serviceSettlementHistory)
+      ? settings.serviceSettlementHistory.slice(0, 50)
       : [],
     enablePaymentGateway: Boolean(settings.enablePaymentGateway),
     paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
@@ -216,7 +270,17 @@ export default function AdminDashboard() {
   }, [navigate]);
 
   const [activeTab, setActiveTab] = useState<
-    'orders' | 'customers' | 'products' | 'reviews' | 'live' | 'grocery' | 'bundles' | 'quicklist' | 'promoters' | 'payments'
+    | 'orders'
+    | 'customers'
+    | 'products'
+    | 'reviews'
+    | 'live'
+    | 'grocery'
+    | 'services'
+    | 'bundles'
+    | 'quicklist'
+    | 'promoters'
+    | 'payments'
   >('orders');
 
   // Toast feedback state (replaces blocked window.alert)
@@ -2856,6 +2920,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         </div>
       </header>
 
+      <RolePortalSwitcher
+        activeRole="admin"
+        variant="portal"
+        className="rounded-2xl mb-6 border shadow-sm"
+      />
+
       {/* Analytics Summary Bar */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
@@ -2905,8 +2975,23 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           },
           {
             id: 'grocery',
-            label: '🛒 Grocery & Fresh',
-            badge: paymentSettings.enableGroceryTab !== false ? 'SHOWN' : 'HIDDEN',
+            label: '🛒 Grocery & Daily Mart',
+            badge:
+              paymentSettings.showGrocerySection !== false &&
+              paymentSettings.groceryEnabled !== false &&
+              paymentSettings.enableGroceryTab !== false
+                ? 'SHOWN'
+                : 'HIDDEN',
+          },
+          {
+            id: 'services',
+            label: '🛠️ Local Services & Repair',
+            badge:
+              paymentSettings.showServicesSection !== false &&
+              paymentSettings.servicesEnabled !== false &&
+              paymentSettings.enableServicesTab !== false
+                ? 'SHOWN'
+                : 'HIDDEN',
           },
           {
             id: 'bundles',
@@ -6489,7 +6574,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   { key: 'enableLocationBar' as const, label: '📍 Location / GPS Bar', isThreeBtnChild: false },
                   { key: 'enableLoginButton' as const, label: '👤 Customer Login Button', isThreeBtnChild: false },
                   { key: 'enableWhatsAppWidget' as const, label: '💬 WhatsApp Support Widget', isThreeBtnChild: false },
-                  { key: 'enableGroceryTab' as const, label: '🛒 Enable Grocery & Daily Essentials Tab', isThreeBtnChild: false },
+                  { key: 'enableGroceryTab' as const, label: '🛒 Grocery / Daily Mart Section', isThreeBtnChild: false },
+                  { key: 'enableServicesTab' as const, label: '🛠️ Local Services & Repair Section', isThreeBtnChild: false },
                   {
                     key: 'enableHeroBanner' as const,
                     label: paymentSettings.sectionTitleBanner?.trim()
@@ -6519,10 +6605,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     isThreeBtnChild: false,
                   },
                 ].map(item => {
-                  const isActive = item.isThreeBtnChild
-                    ? paymentSettings.enableStorefrontButtons !== false &&
-                      paymentSettings[item.key] !== false
-                    : (paymentSettings as any)[item.key] !== false;
+                  const isActive =
+                    item.key === 'enableGroceryTab'
+                      ? paymentSettings.showGrocerySection !== false &&
+                        paymentSettings.groceryEnabled !== false &&
+                        paymentSettings.enableGroceryTab !== false
+                      : item.key === 'enableServicesTab'
+                        ? paymentSettings.showServicesSection !== false &&
+                          paymentSettings.servicesEnabled !== false &&
+                          paymentSettings.enableServicesTab !== false
+                        : item.isThreeBtnChild
+                          ? paymentSettings.enableStorefrontButtons !== false &&
+                            paymentSettings[item.key] !== false
+                          : (paymentSettings as any)[item.key] !== false;
                   return (
                     <div key={item.key} className="flex items-center justify-between bg-white p-3 rounded-xl border border-emerald-100">
                       <span className="font-bold text-gray-800 truncate pr-2">{item.label}</span>
@@ -6536,6 +6631,32 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 | 'enableLiveShowcase'
                                 | 'enableCardActionButtons',
                               item.label
+                            );
+                          } else if (item.key === 'enableGroceryTab') {
+                            const nextVal = !isActive;
+                            void savePaymentSettingsDirect(
+                              {
+                                ...paymentSettings,
+                                enableGroceryTab: nextVal,
+                                showGrocerySection: nextVal,
+                                groceryEnabled: nextVal,
+                              },
+                              nextVal
+                                ? '✓ Grocery / Daily Mart Section is now SHOWN across Customer View!'
+                                : '🚫 Grocery / Daily Mart Section is now HIDDEN from Customer View.'
+                            );
+                          } else if (item.key === 'enableServicesTab') {
+                            const nextVal = !isActive;
+                            void savePaymentSettingsDirect(
+                              {
+                                ...paymentSettings,
+                                enableServicesTab: nextVal,
+                                showServicesSection: nextVal,
+                                servicesEnabled: nextVal,
+                              },
+                              nextVal
+                                ? '✓ Local Services & Repair Section is now SHOWN across Customer View!'
+                                : '🚫 Local Services & Repair Section is now HIDDEN from Customer View.'
                             );
                           } else {
                             const nextVal = !(paymentSettings[item.key] !== false);
@@ -7382,6 +7503,16 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         />
       )}
 
+      {/* TAB 7B: LOCAL SERVICES & REPAIR */}
+      {activeTab === 'services' && (
+        <AdminServicesTab
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+          requestConfirm={setConfirmDialog}
+        />
+      )}
+
       {/* TAB 8: CUSTOM BUNDLE / VALUE BOX BUILDER */}
       {activeTab === 'bundles' && (
         <AdminBundleTab
@@ -7390,6 +7521,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           paymentSettings={paymentSettings}
           savePaymentSettingsDirect={savePaymentSettingsDirect}
           showToast={showToast}
+          requestConfirm={setConfirmDialog}
         />
       )}
 

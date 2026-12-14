@@ -62,8 +62,16 @@
         "deliveryPartnerPhone": { "type": "string", "maxLength": 30 },
         "deliveryBoyStatus": {
           "type": "string",
-          "enum": ["unassigned", "assigned", "out_for_delivery", "delivered"]
+          "enum": ["unassigned", "assigned", "picked_up", "out_for_delivery", "delivered"]
         },
+        "pickupAddress": { "type": "string", "maxLength": 500 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "dropLat": { "type": "number" },
+        "dropLng": { "type": "number" },
+        "partnerLat": { "type": "number" },
+        "partnerLng": { "type": "number" },
+        "pickedUpAt": { "type": "string", "maxLength": 100 },
         "status": {
           "type": "string",
           "enum": ["pending", "pending_verification", "confirmed", "rejected", "cancelled", "completed"]
@@ -253,6 +261,8 @@
         "enableLiveShowcase": { "type": "boolean" },
         "enableCardActionButtons": { "type": "boolean" },
         "enableGroceryTab": { "type": "boolean" },
+        "showGrocerySection": { "type": "boolean" },
+        "groceryEnabled": { "type": "boolean" },
         "enableBundleBuilder": { "type": "boolean" },
         "enableQuickList": { "type": "boolean" },
         "bundleDiscountType": { "type": "string", "enum": ["percent", "amount"] },
@@ -260,6 +270,22 @@
         "bundleMinItems": { "type": "number" },
         "localDeliveryBoys": { "type": "array" },
         "deletedGroceryIds": { "type": "array" },
+        "deletedGroceryPackageIds": { "type": "array" },
+        "groceryDeliveryMode": { "type": "string", "enum": ["free", "fixed", "min_order"] },
+        "groceryDeliveryFee": { "type": "number" },
+        "groceryFreeDeliveryMinOrder": { "type": "number" },
+        "enableServicesTab": { "type": "boolean" },
+        "showServicesSection": { "type": "boolean" },
+        "servicesEnabled": { "type": "boolean" },
+        "serviceVisitingMode": { "type": "string", "enum": ["free", "fixed"] },
+        "serviceVisitingFee": { "type": "number" },
+        "serviceCommissionType": { "type": "string", "enum": ["percent", "fixed"] },
+        "serviceCommissionValue": { "type": "number" },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "localTechnicians": { "type": "array" },
+        "deletedServiceIds": { "type": "array" },
+        "serviceSettlementHistory": { "type": "array" },
         "enablePaymentGateway": { "type": "boolean" },
         "paymentGatewayName": { "type": "string", "maxLength": 100 },
         "paymentGatewayMode": { "type": "string", "enum": ["test", "live"] },
@@ -354,6 +380,9 @@
         "description": { "type": "string", "maxLength": 1000 },
         "unit": { "type": "string", "maxLength": 40 },
         "unitOptions": { "type": "array" },
+        "baseRateUnit": { "type": "string", "maxLength": 40 },
+        "baseRatePrice": { "type": "number" },
+        "baseRateMrp": { "type": "number" },
         "price": { "type": "number" },
         "discountPrice": { "type": "number" },
         "stock": { "type": "number" },
@@ -365,6 +394,101 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "category", "price"]
+    },
+    "groceryPackage": {
+      "title": "GroceryPackage",
+      "description": "Pre-made supermarket grocery combo package / family essentials box.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "malayalamTitle": { "type": "string", "maxLength": 200 },
+        "itemsList": { "type": "string", "maxLength": 4000 },
+        "packItems": { "type": "array" },
+        "originalPrice": { "type": "number" },
+        "price": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 950000 },
+        "badge": { "type": "string", "maxLength": 60 },
+        "stock": { "type": "number" },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "originalPrice", "price"]
+    },
+    "serviceItem": {
+      "title": "ServiceItem",
+      "description": "Local home repair, electrical, plumbing, or pickup/errand service item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "malayalamName": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "malayalamDescription": { "type": "string", "maxLength": 1000 },
+        "basePrice": { "type": "number" },
+        "estimatedDuration": { "type": "string", "maxLength": 80 },
+        "visitingNote": { "type": "string", "maxLength": 240 },
+        "available": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "basePrice"]
+    },
+    "serviceBooking": {
+      "title": "ServiceBooking",
+      "description": "Customer Local Services & Repair booking routed to Admin and Technician Portal.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "phoneNumber": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 500 },
+        "pincode": { "type": "string", "maxLength": 20 },
+        "customerLat": { "type": "number" },
+        "customerLng": { "type": "number" },
+        "pickupLocation": { "type": "string", "maxLength": 300 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "pickedUpAt": { "type": "string", "maxLength": 100 },
+        "partnerLat": { "type": "number" },
+        "partnerLng": { "type": "number" },
+        "trackingStage": {
+          "type": "string",
+          "enum": ["pending", "picked_up", "on_the_way", "arrived", "completed"]
+        },
+        "lastTrackedAt": { "type": "string", "maxLength": 100 },
+        "issueNotes": { "type": "string", "maxLength": 1500 },
+        "preferredTime": { "type": "string", "maxLength": 120 },
+        "services": { "type": "array" },
+        "servicesSummary": { "type": "string", "maxLength": 2000 },
+        "subtotal": { "type": "number" },
+        "visitingCharge": { "type": "number" },
+        "totalEstimate": { "type": "number" },
+        "workItems": { "type": "array" },
+        "workTotal": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "commissionSettled": { "type": "boolean" },
+        "commissionSettledAt": { "type": "string", "maxLength": 100 },
+        "commissionSettledBy": { "type": "string", "maxLength": 120 },
+        "workCompletedAt": { "type": "string", "maxLength": 100 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "assigned", "picked_up", "on_the_way", "completed", "cancelled"]
+        },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "technicianName": { "type": "string", "maxLength": 120 },
+        "technicianPhone": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "userId", "customerName", "phoneNumber", "address", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -411,6 +535,18 @@
     "/grocery_items/{itemId}": {
       "schema": "groceryItem",
       "description": "Hyperlocal Grocery & Daily Essentials items delivered by local delivery partners."
+    },
+    "/grocery_packages/{packageId}": {
+      "schema": "groceryPackage",
+      "description": "Admin-managed pre-made supermarket grocery combo packs and family kits."
+    },
+    "/service_items/{itemId}": {
+      "schema": "serviceItem",
+      "description": "Admin-managed Local Services & Repair catalog items."
+    },
+    "/service_bookings/{bookingId}": {
+      "schema": "serviceBooking",
+      "description": "Live Local Services & Repair enquiries synced between Customer, Admin Panel, and Technician Portal."
     }
   }
 }

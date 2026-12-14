@@ -16,9 +16,14 @@ import {
   DEFAULT_LOCAL_DELIVERY_BOYS,
   type LocalDeliveryBoy,
 } from './groceryStore';
+import {
+  DEFAULT_LOCAL_TECHNICIANS,
+  type LocalTechnician,
+  type ServiceSettlementRecord,
+} from './serviceStore';
 
 export * from './liveTypes';
-export type { ProductReview, LocalDeliveryBoy };
+export type { ProductReview, LocalDeliveryBoy, LocalTechnician, ServiceSettlementRecord };
 
 export const STORAGE_KEYS = {
   CATALOG: 'amal_products_catalog',
@@ -59,6 +64,8 @@ export interface CommissionRule {
   value: number;
 }
 
+export type GroceryDeliveryMode = 'free' | 'fixed' | 'min_order';
+
 export interface StorePaymentSettings {
   enableCOD: boolean;
   enableUPI: boolean;
@@ -88,6 +95,8 @@ export interface StorePaymentSettings {
   enableLiveShowcase?: boolean;
   enableCardActionButtons?: boolean;
   enableGroceryTab?: boolean;
+  showGrocerySection?: boolean;
+  groceryEnabled?: boolean;
   enableBundleBuilder?: boolean;
   enableQuickList?: boolean;
   bundleDiscountType?: 'percent' | 'amount';
@@ -95,6 +104,22 @@ export interface StorePaymentSettings {
   bundleMinItems?: number;
   localDeliveryBoys?: LocalDeliveryBoy[];
   deletedGroceryIds?: string[];
+  deletedGroceryPackageIds?: string[];
+  groceryDeliveryMode?: GroceryDeliveryMode;
+  groceryDeliveryFee?: number;
+  groceryFreeDeliveryMinOrder?: number;
+  enableServicesTab?: boolean;
+  showServicesSection?: boolean;
+  servicesEnabled?: boolean;
+  serviceVisitingMode?: 'free' | 'fixed';
+  serviceVisitingFee?: number;
+  serviceCommissionType?: 'percent' | 'fixed';
+  serviceCommissionValue?: number;
+  pickupLat?: number;
+  pickupLng?: number;
+  localTechnicians?: LocalTechnician[];
+  deletedServiceIds?: string[];
+  serviceSettlementHistory?: ServiceSettlementRecord[];
   enablePaymentGateway?: boolean;
   paymentGatewayName?: string;
   paymentGatewayMode?: 'test' | 'live';
@@ -267,6 +292,29 @@ export function inferCourierProviderFromOrder(
   return fallback;
 }
 
+export function resolveGrocerySectionVisible(
+  settings?: Partial<StorePaymentSettings> | null
+): boolean {
+  if (!settings) return true;
+  if (settings.showGrocerySection === false) return false;
+  if (settings.groceryEnabled === false) return false;
+  if (settings.enableGroceryTab === false) return false;
+  return true;
+}
+
+export function resolveServicesSectionVisible(
+  settings?: Partial<StorePaymentSettings> | null
+): boolean {
+  if (!settings) return true;
+  if (settings.showServicesSection === false) return false;
+  if (settings.servicesEnabled === false) return false;
+  if (settings.enableServicesTab === false) return false;
+  return true;
+}
+
+export const isGrocerySectionEnabled = resolveGrocerySectionVisible;
+export const isServicesSectionEnabled = resolveServicesSectionVisible;
+
 export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableCOD: true,
   enableUPI: true,
@@ -296,6 +344,8 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableLiveShowcase: true,
   enableCardActionButtons: true,
   enableGroceryTab: true,
+  showGrocerySection: true,
+  groceryEnabled: true,
   enableBundleBuilder: true,
   enableQuickList: true,
   bundleDiscountType: 'percent',
@@ -303,6 +353,22 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   bundleMinItems: 3,
   localDeliveryBoys: DEFAULT_LOCAL_DELIVERY_BOYS,
   deletedGroceryIds: [],
+  deletedGroceryPackageIds: [],
+  groceryDeliveryMode: 'free',
+  groceryDeliveryFee: 25,
+  groceryFreeDeliveryMinOrder: 300,
+  enableServicesTab: true,
+  showServicesSection: true,
+  servicesEnabled: true,
+  serviceVisitingMode: 'free',
+  serviceVisitingFee: 50,
+  serviceCommissionType: 'percent',
+  serviceCommissionValue: 10,
+  pickupLat: 11.2588,
+  pickupLng: 75.7804,
+  localTechnicians: DEFAULT_LOCAL_TECHNICIANS,
+  deletedServiceIds: [],
+  serviceSettlementHistory: [],
   enablePaymentGateway: false,
   paymentGatewayName: 'Razorpay / Custom Gateway',
   paymentGatewayMode: 'test',
@@ -1994,10 +2060,12 @@ export function getPaymentSettings(): StorePaymentSettings {
     enableCOD: typeof saved?.enableCOD === 'boolean' ? saved.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
     enableUPI: typeof saved?.enableUPI === 'boolean' ? saved.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
     enableCard: typeof saved?.enableCard === 'boolean' ? saved.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
-    enableGroceryTab:
-      typeof saved?.enableGroceryTab === 'boolean'
-        ? saved.enableGroceryTab
-        : DEFAULT_PAYMENT_SETTINGS.enableGroceryTab,
+    enableGroceryTab: resolveGrocerySectionVisible(saved),
+    showGrocerySection: resolveGrocerySectionVisible(saved),
+    groceryEnabled: resolveGrocerySectionVisible(saved),
+    enableServicesTab: resolveServicesSectionVisible(saved),
+    showServicesSection: resolveServicesSectionVisible(saved),
+    servicesEnabled: resolveServicesSectionVisible(saved),
     enableBundleBuilder:
       typeof saved?.enableBundleBuilder === 'boolean'
         ? saved.enableBundleBuilder
@@ -2021,6 +2089,22 @@ export function getPaymentSettings(): StorePaymentSettings {
               vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
+    groceryDeliveryMode:
+      saved?.groceryDeliveryMode === 'fixed' || saved?.groceryDeliveryMode === 'min_order'
+        ? saved.groceryDeliveryMode
+        : 'free',
+    groceryDeliveryFee: Math.max(
+      0,
+      Number(saved?.groceryDeliveryFee ?? DEFAULT_PAYMENT_SETTINGS.groceryDeliveryFee ?? 25)
+    ),
+    groceryFreeDeliveryMinOrder: Math.max(
+      0,
+      Number(
+        saved?.groceryFreeDeliveryMinOrder ??
+          DEFAULT_PAYMENT_SETTINGS.groceryFreeDeliveryMinOrder ??
+          300
+      )
+    ),
     enablePaymentGateway:
       typeof saved?.enablePaymentGateway === 'boolean'
         ? saved.enablePaymentGateway
@@ -2053,10 +2137,12 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     enableCOD: typeof next.enableCOD === 'boolean' ? next.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
     enableUPI: typeof next.enableUPI === 'boolean' ? next.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
     enableCard: typeof next.enableCard === 'boolean' ? next.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
-    enableGroceryTab:
-      typeof next.enableGroceryTab === 'boolean'
-        ? next.enableGroceryTab
-        : DEFAULT_PAYMENT_SETTINGS.enableGroceryTab,
+    enableGroceryTab: resolveGrocerySectionVisible(next),
+    showGrocerySection: resolveGrocerySectionVisible(next),
+    groceryEnabled: resolveGrocerySectionVisible(next),
+    enableServicesTab: resolveServicesSectionVisible(next),
+    showServicesSection: resolveServicesSectionVisible(next),
+    servicesEnabled: resolveServicesSectionVisible(next),
     enableBundleBuilder:
       typeof next.enableBundleBuilder === 'boolean'
         ? next.enableBundleBuilder
@@ -2080,6 +2166,22 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
               vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
+    groceryDeliveryMode:
+      next.groceryDeliveryMode === 'fixed' || next.groceryDeliveryMode === 'min_order'
+        ? next.groceryDeliveryMode
+        : 'free',
+    groceryDeliveryFee: Math.max(
+      0,
+      Number(next.groceryDeliveryFee ?? DEFAULT_PAYMENT_SETTINGS.groceryDeliveryFee ?? 25)
+    ),
+    groceryFreeDeliveryMinOrder: Math.max(
+      0,
+      Number(
+        next.groceryFreeDeliveryMinOrder ??
+          DEFAULT_PAYMENT_SETTINGS.groceryFreeDeliveryMinOrder ??
+          300
+      )
+    ),
     enablePaymentGateway: Boolean(next.enablePaymentGateway),
     defaultTheme: normalizeAppTheme(next.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
     defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),

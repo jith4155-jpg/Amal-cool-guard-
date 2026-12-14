@@ -54,7 +54,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'category', 'price']) &&
         data.keys().hasOnly([
           'id', 'name', 'malayalamName', 'category', 'description', 'unit',
-          'unitOptions', 'price', 'discountPrice', 'stock', 'imageUrl',
+          'unitOptions', 'baseRateUnit', 'baseRatePrice', 'baseRateMrp',
+          'price', 'discountPrice', 'stock', 'imageUrl',
           'deliveryEta', 'visible', 'sortOrder', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
@@ -62,10 +63,37 @@ service cloud.firestore {
         data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
         data.price is number && data.price >= 0 &&
         isOptNumber(data, 'discountPrice') &&
+        isOptString(data, 'baseRateUnit', 40) &&
+        isOptNumber(data, 'baseRatePrice') &&
+        isOptNumber(data, 'baseRateMrp') &&
         isOptNumber(data, 'stock') &&
         isOptString(data, 'imageUrl', 950000) &&
         isOptBool(data, 'visible') &&
-        (!('unitOptions' in data) || (data.unitOptions is list && data.unitOptions.size() <= 10));
+        (!('unitOptions' in data) || (data.unitOptions is list && data.unitOptions.size() <= 25));
+    }
+
+    function isValidGroceryPackage(data) {
+      return data.keys().hasAll(['id', 'title', 'originalPrice', 'price']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'malayalamTitle', 'itemsList', 'packItems', 'originalPrice', 'price',
+          'discountPercent', 'imageUrl', 'badge', 'stock', 'visible',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.originalPrice is number && data.originalPrice >= 0 &&
+        data.price is number && data.price >= 0 &&
+        isOptString(data, 'malayalamTitle', 200) &&
+        isOptString(data, 'itemsList', 4000) &&
+        (!('packItems' in data) || (data.packItems is list && data.packItems.size() <= 50)) &&
+        isOptNumber(data, 'discountPercent') &&
+        isOptString(data, 'imageUrl', 950000) &&
+        isOptString(data, 'badge', 60) &&
+        isOptNumber(data, 'stock') &&
+        isOptBool(data, 'visible') &&
+        isOptNumber(data, 'sortOrder') &&
+        isOptString(data, 'createdAt', 100) &&
+        isOptString(data, 'updatedAt', 100);
     }
 
     function isValidProduct(data) {
@@ -121,7 +149,8 @@ service cloud.firestore {
           'deliveryStatus', 'dispatchedAt', 'deliveredAt', 'status', 'createdAt',
           'shipmentStatus', 'currentLocation', 'lastTrackedAt',
           'isLocalGroceryOrder', 'orderType', 'groceryItemsSummary', 'bundleItemsSummary', 'quickListText', 'unitLabel',
-          'deliveryPartnerName', 'deliveryPartnerPhone', 'deliveryBoyStatus'
+          'deliveryPartnerName', 'deliveryPartnerPhone', 'deliveryBoyStatus',
+          'pickupAddress', 'pickupLat', 'pickupLng', 'dropLat', 'dropLng', 'partnerLat', 'partnerLng', 'pickedUpAt'
         ]) &&
         data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 64 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -145,7 +174,15 @@ service cloud.firestore {
         isOptString(data, 'unitLabel', 80) &&
         isOptString(data, 'deliveryPartnerName', 120) &&
         isOptString(data, 'deliveryPartnerPhone', 30) &&
-        (!('deliveryBoyStatus' in data) || data.deliveryBoyStatus == null || data.deliveryBoyStatus in ['unassigned', 'assigned', 'out_for_delivery', 'delivered']) &&
+        isOptString(data, 'pickupAddress', 500) &&
+        isOptNumber(data, 'pickupLat') &&
+        isOptNumber(data, 'pickupLng') &&
+        isOptNumber(data, 'dropLat') &&
+        isOptNumber(data, 'dropLng') &&
+        isOptNumber(data, 'partnerLat') &&
+        isOptNumber(data, 'partnerLng') &&
+        isOptString(data, 'pickedUpAt', 100) &&
+        (!('deliveryBoyStatus' in data) || data.deliveryBoyStatus == null || data.deliveryBoyStatus in ['unassigned', 'assigned', 'picked_up', 'out_for_delivery', 'delivered']) &&
         (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 1));
     }
 
@@ -233,7 +270,11 @@ service cloud.firestore {
           'enableLocationBar', 'enableLoginButton', 'enableWhatsAppWidget',
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
-          'enableGroceryTab', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deletedGroceryIds',
+          'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deletedGroceryIds', 'deletedGroceryPackageIds',
+          'groceryDeliveryMode', 'groceryDeliveryFee', 'groceryFreeDeliveryMinOrder',
+          'enableServicesTab', 'showServicesSection', 'servicesEnabled', 'serviceVisitingMode', 'serviceVisitingFee',
+          'serviceCommissionType', 'serviceCommissionValue', 'pickupLat', 'pickupLng',
+          'localTechnicians', 'deletedServiceIds', 'serviceSettlementHistory',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
           'sectionTitlesCustomized', 'drop1Color', 'drop2Color', 'drop3Color',
@@ -245,13 +286,31 @@ service cloud.firestore {
         isOptBool(data, 'enableUPI') &&
         isOptBool(data, 'enableCard') &&
         isOptBool(data, 'enableGroceryTab') &&
+        isOptBool(data, 'showGrocerySection') &&
+        isOptBool(data, 'groceryEnabled') &&
         isOptBool(data, 'enableBundleBuilder') &&
         isOptBool(data, 'enableQuickList') &&
+        isOptBool(data, 'enableServicesTab') &&
+        isOptBool(data, 'showServicesSection') &&
+        isOptBool(data, 'servicesEnabled') &&
         (!('bundleDiscountType' in data) || data.bundleDiscountType == null || data.bundleDiscountType in ['percent', 'amount']) &&
         isOptNumber(data, 'bundleDiscountValue') &&
         isOptNumber(data, 'bundleMinItems') &&
+        (!('groceryDeliveryMode' in data) || data.groceryDeliveryMode == null || data.groceryDeliveryMode in ['free', 'fixed', 'min_order']) &&
+        isOptNumber(data, 'groceryDeliveryFee') &&
+        isOptNumber(data, 'groceryFreeDeliveryMinOrder') &&
+        (!('serviceVisitingMode' in data) || data.serviceVisitingMode == null || data.serviceVisitingMode in ['free', 'fixed']) &&
+        isOptNumber(data, 'serviceVisitingFee') &&
+        (!('serviceCommissionType' in data) || data.serviceCommissionType == null || data.serviceCommissionType in ['percent', 'fixed']) &&
+        isOptNumber(data, 'serviceCommissionValue') &&
+        isOptNumber(data, 'pickupLat') &&
+        isOptNumber(data, 'pickupLng') &&
         (!('localDeliveryBoys' in data) || (data.localDeliveryBoys is list && data.localDeliveryBoys.size() <= 30)) &&
+        (!('localTechnicians' in data) || (data.localTechnicians is list && data.localTechnicians.size() <= 30)) &&
         (!('deletedGroceryIds' in data) || (data.deletedGroceryIds is list && data.deletedGroceryIds.size() <= 200)) &&
+        (!('deletedGroceryPackageIds' in data) || (data.deletedGroceryPackageIds is list && data.deletedGroceryPackageIds.size() <= 200)) &&
+        (!('deletedServiceIds' in data) || (data.deletedServiceIds is list && data.deletedServiceIds.size() <= 200)) &&
+        (!('serviceSettlementHistory' in data) || (data.serviceSettlementHistory is list && data.serviceSettlementHistory.size() <= 60)) &&
         isOptString(data, 'merchantUpiId', 120) &&
         isOptString(data, 'whatsappNumber', 30) &&
         isOptBool(data, 'enablePaymentGateway') &&
@@ -331,6 +390,78 @@ service cloud.firestore {
         isOptString(data, 'status', 50) &&
         isOptString(data, 'createdAt', 100) &&
         isOptString(data, 'updatedAt', 100);
+    }
+
+    function isValidServiceItem(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'basePrice']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'malayalamName', 'category', 'description', 'malayalamDescription',
+          'basePrice', 'estimatedDuration', 'visitingNote', 'available', 'visible',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.basePrice is number && data.basePrice >= 0 &&
+        isOptString(data, 'malayalamName', 200) &&
+        isOptString(data, 'description', 1000) &&
+        isOptString(data, 'malayalamDescription', 1000) &&
+        isOptString(data, 'estimatedDuration', 80) &&
+        isOptString(data, 'visitingNote', 240) &&
+        isOptBool(data, 'available') &&
+        isOptBool(data, 'visible') &&
+        isOptNumber(data, 'sortOrder') &&
+        isOptString(data, 'createdAt', 100) &&
+        isOptString(data, 'updatedAt', 100);
+    }
+
+    function isValidServiceBooking(data) {
+      return data.keys().hasAll(['bookingId', 'userId', 'customerName', 'phoneNumber', 'address', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'bookingId', 'userId', 'customerName', 'phoneNumber', 'address', 'pincode',
+          'customerLat', 'customerLng', 'pickupLocation', 'pickupLat', 'pickupLng', 'pickedUpAt',
+          'partnerLat', 'partnerLng', 'trackingStage', 'lastTrackedAt',
+          'issueNotes', 'preferredTime', 'services', 'servicesSummary',
+          'subtotal', 'visitingCharge', 'totalEstimate',
+          'workItems', 'workTotal', 'commissionAmount', 'commissionSettled',
+          'commissionSettledAt', 'commissionSettledBy', 'workCompletedAt',
+          'status', 'technicianId', 'technicianName', 'technicianPhone', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bookingId is string && data.bookingId.size() >= 1 && data.bookingId.size() <= 64 &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 30 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 500 &&
+        data.status in ['pending', 'assigned', 'picked_up', 'on_the_way', 'completed', 'cancelled'] &&
+        (!('trackingStage' in data) || data.trackingStage == null || data.trackingStage in ['pending', 'picked_up', 'on_the_way', 'arrived', 'completed']) &&
+        isOptString(data, 'pincode', 20) &&
+        isOptNumber(data, 'customerLat') &&
+        isOptNumber(data, 'customerLng') &&
+        isOptString(data, 'pickupLocation', 300) &&
+        isOptNumber(data, 'pickupLat') &&
+        isOptNumber(data, 'pickupLng') &&
+        isOptString(data, 'pickedUpAt', 100) &&
+        isOptNumber(data, 'partnerLat') &&
+        isOptNumber(data, 'partnerLng') &&
+        isOptString(data, 'lastTrackedAt', 100) &&
+        isOptString(data, 'issueNotes', 1500) &&
+        isOptString(data, 'preferredTime', 120) &&
+        isOptString(data, 'servicesSummary', 2000) &&
+        isOptNumber(data, 'subtotal') &&
+        isOptNumber(data, 'visitingCharge') &&
+        isOptNumber(data, 'totalEstimate') &&
+        isOptNumber(data, 'workTotal') &&
+        isOptNumber(data, 'commissionAmount') &&
+        isOptBool(data, 'commissionSettled') &&
+        isOptString(data, 'commissionSettledAt', 100) &&
+        isOptString(data, 'commissionSettledBy', 120) &&
+        isOptString(data, 'workCompletedAt', 100) &&
+        isOptString(data, 'technicianId', 128) &&
+        isOptString(data, 'technicianName', 120) &&
+        isOptString(data, 'technicianPhone', 30) &&
+        isOptString(data, 'updatedAt', 100) &&
+        (!('services' in data) || (data.services is list && data.services.size() <= 30)) &&
+        (!('workItems' in data) || (data.workItems is list && data.workItems.size() <= 30));
     }
 
     // 4. Collection Rules
@@ -431,6 +562,24 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(itemId) && isValidGroceryItem(incoming());
       allow delete: if isValidId(itemId);
+    }
+
+    match /grocery_packages/{packageId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(packageId) && isValidGroceryPackage(incoming());
+      allow delete: if isValidId(packageId);
+    }
+
+    match /service_items/{itemId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(itemId) && isValidServiceItem(incoming());
+      allow delete: if isValidId(itemId);
+    }
+
+    match /service_bookings/{bookingId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(bookingId) && isValidServiceBooking(incoming());
+      allow delete: if isValidId(bookingId);
     }
   }
 }

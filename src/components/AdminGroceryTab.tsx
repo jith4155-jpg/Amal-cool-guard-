@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   collection,
   deleteDoc,
@@ -8,27 +8,43 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { db, mapGroceryItemFromDb, mapGroceryItemToDb, uploadDataUrlToStorage } from '../firebase';
+import {
+  db,
+  mapGroceryItemFromDb,
+  mapGroceryItemToDb,
+  mapGroceryPackageFromDb,
+  uploadDataUrlToStorage,
+} from '../firebase';
 import {
   GROCERY_CATEGORIES,
   STARTER_GROCERY_ITEMS,
+  calculateGroceryDeliveryFee,
+  calculateProportionalPrice,
+  generatePresetOptionsFromBaseRate,
   getDeletedGroceryIds,
   getGroceryCategoryImage,
+  getItemBaseRate,
   getLocalGroceryItems,
+  getLocalGroceryPackages,
   mergeRemoteGroceryItems,
+  mergeRemoteGroceryPackages,
   saveLocalGroceryItems,
   syncDeletedGroceryIds,
   type GroceryCategory,
   type GroceryItem,
+  type GroceryPackage,
   type GroceryUnitOption,
   type LocalDeliveryBoy,
 } from '../utils/groceryStore';
 import {
   compressImageToTargetKB,
   getImageExtensionFromDataUrl,
+  isGrocerySectionEnabled,
   saveAllOrders,
+  type GroceryDeliveryMode,
   type StorePaymentSettings,
 } from '../utils/storeSync';
+import ComboPackagesManager from './ComboPackagesManager';
 
 interface AdminGroceryTabProps {
   orders: any[];
@@ -58,12 +74,45 @@ export default function AdminGroceryTab({
 }: AdminGroceryTabProps) {
   const [groceryItems, setGroceryItems] = useState<GroceryItem[]>(() => getLocalGroceryItems());
   const [categoryFilter, setCategoryFilter] = useState<'all' | GroceryCategory>('all');
-  const [subView, setSubView] = useState<'orders' | 'catalog' | 'packages' | 'riders'>('orders');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [subView, setSubView] = useState<
+    'orders' | 'catalog' | 'packages' | 'delivery' | 'riders'
+  >('orders');
   const [groceryPackages, setGroceryPackages] = useState<GroceryPackage[]>(() =>
     getLocalGroceryPackages()
   );
 
-  // Add/Edit Grocery Item form state
+  // Delivery Charge Settings state
+  const [deliveryMode, setDeliveryMode] = useState<GroceryDeliveryMode>(
+    paymentSettings.groceryDeliveryMode === 'fixed' ||
+      paymentSettings.groceryDeliveryMode === 'min_order'
+      ? paymentSettings.groceryDeliveryMode
+      : 'free'
+  );
+  const [deliveryFeeInput, setDeliveryFeeInput] = useState<string>(
+    String(paymentSettings.groceryDeliveryFee ?? 25)
+  );
+  const [freeMinOrderInput, setFreeMinOrderInput] = useState<string>(
+    String(paymentSettings.groceryFreeDeliveryMinOrder ?? 300)
+  );
+  const [savingDelivery, setSavingDelivery] = useState(false);
+
+  useEffect(() => {
+    setDeliveryMode(
+      paymentSettings.groceryDeliveryMode === 'fixed' ||
+        paymentSettings.groceryDeliveryMode === 'min_order'
+        ? paymentSettings.groceryDeliveryMode
+        : 'free'
+    );
+    setDeliveryFeeInput(String(paymentSettings.groceryDeliveryFee ?? 25));
+    setFreeMinOrderInput(String(paymentSettings.groceryFreeDeliveryMinOrder ?? 300));
+  }, [
+    paymentSettings.groceryDeliveryMode,
+    paymentSettings.groceryDeliveryFee,
+    paymentSettings.groceryFreeDeliveryMinOrder,
+  ]);
+
+  const catalogFormRef = useRef<HTMLFormElement | null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [savingItem, setSavingItem] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -73,6 +122,9 @@ export default function AdminGroceryTab({
     category: GroceryCategory;
     description: string;
     unit: string;
+    baseRateUnit: string;
+    baseRatePrice: number;
+    baseRateMrp: number;
     price: number;
     discountPrice: number;
     stock: number;
@@ -83,49 +135,27 @@ export default function AdminGroceryTab({
   }>({
     name: '',
     malayalamName: '',
-    category: 'Vegetables & Fruits',
+    category: 'Rice, Grains & Staples',
     description: '',
     unit: '1kg',
-    price: 60,
-    discountPrice: 48,
+    baseRateUnit: '1kg',
+    baseRatePrice: 55,
+    baseRateMrp: 62,
+    price: 62,
+    discountPrice: 55,
     stock: 30,
     deliveryEta: '30–45 Mins Local Delivery',
     imageUrl: '',
     visible: true,
     unitOptions: [
-      { label: '500g', price: 32, discountPrice: 25 },
-      { label: '1kg', price: 60, discountPrice: 48 },
+      { label: '500g', price: 32, discountPrice: 28 },
+      { label: '1kg', price: 62, discountPrice: 55 },
+      { label: '5kg', price: 290, discountPrice: 265 },
     ],
   });
   const [newVariantLabel, setNewVariantLabel] = useState('');
   const [newVariantMrp, setNewVariantMrp] = useState('');
   const [newVariantPrice, setNewVariantPrice] = useState('');
-
-  // Add/Edit Grocery Combo Package form state
-  const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
-  const [savingPkg, setSavingPkg] = useState(false);
-  const [uploadingPkgPhoto, setUploadingPkgPhoto] = useState(false);
-  const [pkgForm, setPkgForm] = useState<{
-    title: string;
-    malayalamTitle: string;
-    itemsList: string;
-    originalPrice: number;
-    price: number;
-    badge: string;
-    imageUrl: string;
-    stock: number;
-    visible: boolean;
-  }>({
-    title: '',
-    malayalamTitle: '',
-    itemsList: '',
-    originalPrice: 850,
-    price: 649,
-    badge: 'SUPER SAVER',
-    imageUrl: '',
-    stock: 25,
-    visible: true,
-  });
 
   // Local Delivery Boys management state
   const [newRiderName, setNewRiderName] = useState('');
@@ -179,7 +209,7 @@ export default function AdminGroceryTab({
     o => Boolean(o.isLocalGroceryOrder) || o.orderType === 'grocery'
   );
 
-  const isTabEnabled = paymentSettings.enableGroceryTab !== false;
+  const isTabEnabled = isGrocerySectionEnabled(paymentSettings);
 
   const handleToggleGroceryTab = async () => {
     const nextVal = !isTabEnabled;
@@ -187,10 +217,12 @@ export default function AdminGroceryTab({
       {
         ...paymentSettings,
         enableGroceryTab: nextVal,
+        showGrocerySection: nextVal,
+        groceryEnabled: nextVal,
       },
       nextVal
-        ? '✓ Grocery & Daily Essentials Tab is now SHOWN in bottom navigation!'
-        : '🚫 Grocery & Daily Essentials Tab is now HIDDEN (reverted to 5 tabs).'
+        ? '✓ Grocery / Daily Mart Section is now SHOWN across Customer View!'
+        : '🚫 Grocery / Daily Mart Section is now HIDDEN from Customer View.'
     );
   };
 
@@ -199,23 +231,42 @@ export default function AdminGroceryTab({
     setItemForm({
       name: '',
       malayalamName: '',
-      category: 'Vegetables & Fruits',
+      category: 'Rice, Grains & Staples',
       description: '',
       unit: '1kg',
-      price: 60,
-      discountPrice: 48,
+      baseRateUnit: '1kg',
+      baseRatePrice: 55,
+      baseRateMrp: 62,
+      price: 62,
+      discountPrice: 55,
       stock: 30,
       deliveryEta: '30–45 Mins Local Delivery',
       imageUrl: '',
       visible: true,
       unitOptions: [
-        { label: '500g', price: 32, discountPrice: 25 },
-        { label: '1kg', price: 60, discountPrice: 48 },
+        { label: '500g', price: 32, discountPrice: 28 },
+        { label: '1kg', price: 62, discountPrice: 55 },
+        { label: '5kg', price: 290, discountPrice: 265 },
       ],
     });
     setNewVariantLabel('');
     setNewVariantMrp('');
     setNewVariantPrice('');
+  };
+
+  const handleAutoGeneratePresets = () => {
+    const sale = Math.max(1, Number(itemForm.baseRatePrice || 0));
+    const mrp = Math.max(sale, Number(itemForm.baseRateMrp || sale));
+    if (sale <= 0) {
+      showToast('Enter a Base Selling Rate first.', 'error');
+      return;
+    }
+    const generated = generatePresetOptionsFromBaseRate(itemForm.baseRateUnit, sale, mrp);
+    setItemForm(prev => ({
+      ...prev,
+      unitOptions: generated,
+    }));
+    showToast(`✓ Generated ${generated.length} preset weight options from ₹${sale} / ${itemForm.baseRateUnit}!`);
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -241,10 +292,10 @@ export default function AdminGroceryTab({
 
   const handleAddVariantOption = () => {
     const label = newVariantLabel.trim();
-    const sale = Math.max(1, Number(newVariantPrice || 0));
+    const sale = Math.max(0, Number(newVariantPrice || 0));
     const mrp = Math.max(sale, Number(newVariantMrp || sale));
-    if (!label || !sale) {
-      showToast('Enter variant weight (e.g. 5kg) and price.', 'error');
+    if (!label || sale <= 0) {
+      showToast('Enter variant weight (e.g. 5kg) and selling price.', 'error');
       return;
     }
     setItemForm(prev => ({
@@ -252,7 +303,7 @@ export default function AdminGroceryTab({
       unitOptions: [
         ...prev.unitOptions.filter(u => u.label.toLowerCase() !== label.toLowerCase()),
         { label, price: mrp, discountPrice: sale },
-      ].slice(0, 10),
+      ].slice(0, 25),
     }));
     setNewVariantLabel('');
     setNewVariantMrp('');
@@ -265,16 +316,17 @@ export default function AdminGroceryTab({
     setSavingItem(true);
 
     const itemId = editingItemId || `groc_${Date.now()}`;
+    const cleanBasePrice = Math.max(1, Number(itemForm.baseRatePrice || itemForm.discountPrice || 1));
+    const cleanBaseMrp = Math.max(
+      cleanBasePrice,
+      Number(itemForm.baseRateMrp || itemForm.price || cleanBasePrice)
+    );
+    const cleanBaseUnit = itemForm.baseRateUnit.trim() || '1kg';
+
     const opts =
       itemForm.unitOptions.length > 0
         ? itemForm.unitOptions
-        : [
-            {
-              label: itemForm.unit.trim() || '1kg',
-              price: Math.max(0, Number(itemForm.price || 0)),
-              discountPrice: Math.max(0, Number(itemForm.discountPrice || itemForm.price || 0)),
-            },
-          ];
+        : generatePresetOptionsFromBaseRate(cleanBaseUnit, cleanBasePrice, cleanBaseMrp).slice(0, 3);
     const primaryOpt = opts[0];
     const cleanItem: GroceryItem = {
       id: itemId,
@@ -284,6 +336,9 @@ export default function AdminGroceryTab({
       description: itemForm.description.trim(),
       unit: primaryOpt.label,
       unitOptions: opts,
+      baseRateUnit: cleanBaseUnit,
+      baseRatePrice: cleanBasePrice,
+      baseRateMrp: cleanBaseMrp,
       price: primaryOpt.price,
       discountPrice: primaryOpt.discountPrice,
       stock: Math.max(0, Number(itemForm.stock || 0)),
@@ -308,7 +363,7 @@ export default function AdminGroceryTab({
       showToast(
         editingItemId
           ? `✓ Updated "${cleanItem.name}"!`
-          : `✓ Added "${cleanItem.name}" to Fresh Grocery store!`
+          : `✓ Added "${cleanItem.name}" to Amal Daily Mart!`
       );
       resetItemForm();
     } catch (err: any) {
@@ -331,6 +386,58 @@ export default function AdminGroceryTab({
       await setDoc(doc(db, 'grocery_items', item.id), mapGroceryItemToDb(updated), { merge: true });
     } catch {
       // ignore
+    }
+  };
+
+  const handleToggleItemStock = async (item: GroceryItem) => {
+    const isCurrentlyInStock = Number(item.stock ?? 0) > 0;
+    const updated: GroceryItem = {
+      ...item,
+      stock: isCurrentlyInStock ? 0 : 25,
+      updatedAt: new Date().toISOString(),
+    };
+    setGroceryItems(
+      saveLocalGroceryItems(groceryItems.map(i => (i.id === item.id ? updated : i)))
+    );
+    try {
+      await setDoc(doc(db, 'grocery_items', item.id), mapGroceryItemToDb(updated), { merge: true });
+      showToast(
+        updated.stock > 0
+          ? `✓ "${item.name}" marked IN STOCK`
+          : `⚠️ "${item.name}" marked OUT OF STOCK`
+      );
+    } catch {
+      showToast(
+        updated.stock > 0
+          ? `Marked "${item.name}" In Stock locally`
+          : `Marked "${item.name}" Out of Stock locally`
+      );
+    }
+  };
+
+  const handleSaveDeliverySettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDelivery(true);
+    const feeNum = Math.max(0, Math.round(Number(deliveryFeeInput || 0)));
+    const minOrderNum = Math.max(0, Math.round(Number(freeMinOrderInput || 0)));
+    try {
+      const successMsg =
+        deliveryMode === 'free'
+          ? '✓ Grocery Delivery set to FREE (₹0)!'
+          : deliveryMode === 'fixed'
+            ? `✓ Fixed Grocery Delivery Charge set to ₹${feeNum}!`
+            : `✓ Free Delivery above ₹${minOrderNum} (otherwise ₹${feeNum}) saved!`;
+      await savePaymentSettingsDirect(
+        {
+          ...paymentSettings,
+          groceryDeliveryMode: deliveryMode,
+          groceryDeliveryFee: feeNum,
+          groceryFreeDeliveryMinOrder: minOrderNum,
+        },
+        successMsg
+      );
+    } finally {
+      setSavingDelivery(false);
     }
   };
 
@@ -377,159 +484,6 @@ export default function AdminGroceryTab({
       showToast('✓ Starter grocery catalog loaded locally.');
     } finally {
       setSavingItem(false);
-    }
-  };
-
-  const resetPkgForm = () => {
-    setEditingPkgId(null);
-    setPkgForm({
-      title: '',
-      malayalamTitle: '',
-      itemsList: '',
-      originalPrice: 850,
-      price: 649,
-      badge: 'SUPER SAVER',
-      imageUrl: '',
-      stock: 25,
-      visible: true,
-    });
-  };
-
-  const handlePkgPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPkgPhoto(true);
-    try {
-      const compressed = await compressImageToTargetKB(file, 12);
-      const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
-      const cloudUrl = await uploadDataUrlToStorage(
-        compressed.dataUrl,
-        `grocery_media/pkg_${Date.now()}.${ext}`
-      );
-      setPkgForm(prev => ({ ...prev, imageUrl: cloudUrl || compressed.dataUrl }));
-      showToast(`✓ Package photo ready (${compressed.sizeKB} KB)`);
-    } catch {
-      showToast('Could not compress selected photo.', 'error');
-    } finally {
-      setUploadingPkgPhoto(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleSaveGroceryPackage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pkgForm.title.trim()) {
-      showToast('Please enter a package title.', 'error');
-      return;
-    }
-    setSavingPkg(true);
-
-    const pkgId = editingPkgId || `groc_pkg_${Date.now()}`;
-    const price = Math.max(1, Number(pkgForm.price || 0));
-    const originalPrice = Math.max(price, Number(pkgForm.originalPrice || price));
-    const autoDiscount =
-      originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
-
-    const cleanPkg: GroceryPackage = {
-      id: pkgId,
-      title: pkgForm.title.trim(),
-      malayalamTitle: pkgForm.malayalamTitle.trim(),
-      itemsList: pkgForm.itemsList.trim(),
-      originalPrice,
-      price,
-      discountPercent: autoDiscount,
-      badge: pkgForm.badge.trim() || 'SUPER SAVER',
-      imageUrl: pkgForm.imageUrl.trim() || getGroceryCategoryImage('Rice, Grains & Staples'),
-      stock: Math.max(0, Number(pkgForm.stock || 25)),
-      visible: pkgForm.visible,
-      sortOrder: editingPkgId
-        ? groceryPackages.find(p => p.id === editingPkgId)?.sortOrder ??
-          groceryPackages.length + 1
-        : groceryPackages.length + 1,
-      createdAt:
-        groceryPackages.find(p => p.id === editingPkgId)?.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    const nextPackages = editingPkgId
-      ? groceryPackages.map(p => (p.id === pkgId ? cleanPkg : p))
-      : [cleanPkg, ...groceryPackages];
-    setGroceryPackages(saveLocalGroceryPackages(nextPackages));
-
-    try {
-      await setDoc(doc(db, 'grocery_packages', pkgId), mapGroceryPackageToDb(cleanPkg), {
-        merge: true,
-      });
-      showToast(
-        editingPkgId
-          ? `✓ Updated Package "${cleanPkg.title}"!`
-          : `✓ Added Grocery Package "${cleanPkg.title}"!`
-      );
-      resetPkgForm();
-    } catch (err: any) {
-      showToast(`Saved locally; Firestore note: ${err?.message || 'check network'}`, 'error');
-    } finally {
-      setSavingPkg(false);
-    }
-  };
-
-  const handleTogglePackageVisible = async (pkg: GroceryPackage) => {
-    const updated: GroceryPackage = {
-      ...pkg,
-      visible: pkg.visible === false,
-      updatedAt: new Date().toISOString(),
-    };
-    setGroceryPackages(
-      saveLocalGroceryPackages(groceryPackages.map(p => (p.id === pkg.id ? updated : p)))
-    );
-    try {
-      await setDoc(doc(db, 'grocery_packages', pkg.id), mapGroceryPackageToDb(updated), {
-        merge: true,
-      });
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleDeleteGroceryPackage = (pkg: GroceryPackage) => {
-    requestConfirm({
-      title: 'Delete Grocery Package?',
-      message: `Remove package "${pkg.title}" from your Grocery store?`,
-      confirmLabel: '🗑️ Delete Package',
-      danger: true,
-      onConfirm: async () => {
-        syncDeletedGroceryPackageIds([...getDeletedGroceryPackageIds(), pkg.id]);
-        const nextList = groceryPackages.filter(p => p.id !== pkg.id);
-        setGroceryPackages(saveLocalGroceryPackages(nextList));
-        try {
-          await deleteDoc(doc(db, 'grocery_packages', pkg.id));
-        } catch {
-          // ignore
-        }
-        showToast(`✓ Deleted Package "${pkg.title}".`);
-      },
-    });
-  };
-
-  const handleSyncStarterPackages = async () => {
-    setSavingPkg(true);
-    try {
-      syncDeletedGroceryPackageIds([]);
-      const mergedMap = new Map<string, GroceryPackage>();
-      STARTER_GROCERY_PACKAGES.forEach(s => mergedMap.set(s.id, s));
-      groceryPackages.forEach(p => mergedMap.set(p.id, p));
-      const all = Array.from(mergedMap.values());
-      setGroceryPackages(saveLocalGroceryPackages(all));
-      const batch = writeBatch(db);
-      all.forEach(p => {
-        batch.set(doc(db, 'grocery_packages', p.id), mapGroceryPackageToDb(p), { merge: true });
-      });
-      await batch.commit();
-      showToast(`✓ Synced ${all.length} starter & custom packages to Firestore!`);
-    } catch {
-      showToast('✓ Starter packages loaded locally.');
-    } finally {
-      setSavingPkg(false);
     }
   };
 
@@ -649,10 +603,18 @@ export default function AdminGroceryTab({
     }
   };
 
-  const filteredItems =
-    categoryFilter === 'all'
-      ? groceryItems
-      : groceryItems.filter(it => it.category === categoryFilter);
+  const filteredItems = groceryItems.filter(it => {
+    if (categoryFilter !== 'all' && it.category !== categoryFilter) return false;
+    const q = catalogSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      it.name.toLowerCase().includes(q) ||
+      (it.malayalamName || '').toLowerCase().includes(q) ||
+      it.category.toLowerCase().includes(q)
+    );
+  });
+
+  const activeDeliveryPreview = calculateGroceryDeliveryFee(150, paymentSettings);
 
   return (
     <div className="space-y-5">
@@ -663,8 +625,19 @@ export default function AdminGroceryTab({
             <span>🛒</span> Hyperlocal Grocery &amp; Daily Essentials Control
           </h2>
           <p className="text-xs text-gray-600">
-            Show or hide the 6th <b>Grocery</b> tab in the customer bottom navigation bar and manage local delivery partners &amp; quick-commerce catalog.
+            Show or hide the 6th <b>Grocery</b> tab in the customer bottom navigation bar and manage local delivery partners, delivery charges &amp; quick-commerce catalog.
           </p>
+          <div className="flex items-center gap-2 pt-1 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setSubView('delivery')}
+              className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+            >
+              <span>🚚 Delivery Policy:</span>
+              <span>{activeDeliveryPreview.summaryLabel}</span>
+              <span className="underline ml-1">Change</span>
+            </button>
+          </div>
         </div>
 
         <button
@@ -677,8 +650,8 @@ export default function AdminGroceryTab({
           }`}
         >
           {isTabEnabled
-            ? '✓ Enable Grocery & Daily Essentials Tab: SHOWN (ON)'
-            : '✕ Enable Grocery & Daily Essentials Tab: HIDDEN (OFF)'}
+            ? '✓ Grocery / Daily Mart Section: SHOWN (ON)'
+            : '✕ Grocery / Daily Mart Section: HIDDEN (OFF)'}
         </button>
       </div>
 
@@ -690,16 +663,20 @@ export default function AdminGroceryTab({
             label: `🛵 Local Delivery Orders (${localGroceryOrders.length})`,
           },
           {
-            id: 'packages' as const,
-            label: `🎁 Combo Packages / Value Packs (${groceryPackages.length})`,
-          },
-          {
             id: 'catalog' as const,
             label: `🥦 Grocery Items (${groceryItems.length})`,
           },
           {
+            id: 'delivery' as const,
+            label: `🚚 Delivery Charges`,
+          },
+          {
+            id: 'packages' as const,
+            label: `🎁 Combo Packages (${groceryPackages.length})`,
+          },
+          {
             id: 'riders' as const,
-            label: `🧑‍🚀 Our Delivery Boys (${deliveryBoys.length})`,
+            label: `🧑‍🚀 Delivery Boys (${deliveryBoys.length})`,
           },
         ].map(btn => (
           <button
@@ -871,6 +848,7 @@ export default function AdminGroceryTab({
         <div className="space-y-5">
           {/* Add / Edit Form */}
           <form
+            ref={catalogFormRef}
             onSubmit={handleSaveGroceryItem}
             className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-4 text-xs"
           >
@@ -884,7 +862,7 @@ export default function AdminGroceryTab({
                 disabled={savingItem}
                 className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold cursor-pointer"
               >
-                🔄 Sync Starter 10 Grocery Items to Cloud
+                🔄 Sync Starter Grocery Items to Cloud
               </button>
             </div>
 
@@ -896,7 +874,7 @@ export default function AdminGroceryTab({
                   required
                   value={itemForm.name}
                   onChange={e => setItemForm(prev => ({ ...prev, name: e.target.value }))}
-                  placeholder="e.g. Fresh Tomatoes"
+                  placeholder="e.g. Matta Rice, Sugar, Tomato"
                   className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -908,7 +886,7 @@ export default function AdminGroceryTab({
                   type="text"
                   value={itemForm.malayalamName}
                   onChange={e => setItemForm(prev => ({ ...prev, malayalamName: e.target.value }))}
-                  placeholder="e.g. തക്കാളി"
+                  placeholder="e.g. മട്ട അരി, പഞ്ചസാര, തക്കാളി"
                   className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -933,11 +911,161 @@ export default function AdminGroceryTab({
               </div>
             </div>
 
+            {/* Base Rate per Unit (Used for proportional custom weights & quick preset generation) */}
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <p className="font-extrabold text-slate-900">
+                    🧮 Base Rate per Unit (For Customer Custom Weight Calculation)
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    Set the base rate (e.g. per 1kg, 500g, 1L, or 1pc) so any custom weight typed by customers calculates accurately.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAutoGeneratePresets}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] cursor-pointer shrink-0"
+                >
+                  ⚡ Auto-Fill Preset Weights from Base Rate
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Base Unit</label>
+                  <select
+                    value={itemForm.baseRateUnit}
+                    onChange={e =>
+                      setItemForm(prev => ({ ...prev, baseRateUnit: e.target.value }))
+                    }
+                    className="w-full p-2 rounded-lg border bg-white font-extrabold outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="1kg">Per 1 kg (1000g)</option>
+                    <option value="500g">Per 500 g</option>
+                    <option value="1L">Per 1 Liter (1L)</option>
+                    <option value="500ml">Per 500 ml</option>
+                    <option value="1pc">Per 1 Piece (1pc)</option>
+                    <option value="1pack">Per 1 Pack</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">
+                    Base Selling Rate ₹ (per {itemForm.baseRateUnit})
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={itemForm.baseRatePrice || ''}
+                    onChange={e =>
+                      setItemForm(prev => ({
+                        ...prev,
+                        baseRatePrice: Math.max(0, Number(e.target.value || 0)),
+                      }))
+                    }
+                    placeholder="e.g. 55"
+                    className="w-full p-2 rounded-lg border bg-white font-black text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">
+                    Base MRP ₹ (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={itemForm.baseRateMrp || ''}
+                    onChange={e =>
+                      setItemForm(prev => ({
+                        ...prev,
+                        baseRateMrp: Math.max(0, Number(e.target.value || 0)),
+                      }))
+                    }
+                    placeholder="e.g. 62"
+                    className="w-full p-2 rounded-lg border bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {itemForm.baseRatePrice > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums">
+                  <span className="font-extrabold text-emerald-800">Live Custom Rate Preview:</span>
+                  {(() => {
+                    const previewItem: GroceryItem = {
+                      id: 'preview',
+                      name: 'Preview',
+                      category: itemForm.category,
+                      unit: itemForm.baseRateUnit,
+                      baseRateUnit: itemForm.baseRateUnit,
+                      baseRatePrice: itemForm.baseRatePrice,
+                      baseRateMrp: itemForm.baseRateMrp || itemForm.baseRatePrice,
+                      price: itemForm.baseRatePrice,
+                      discountPrice: itemForm.baseRatePrice,
+                      stock: 10,
+                      imageUrl: '',
+                      visible: true,
+                    };
+                    const samples: Array<[number, 'kg' | 'g' | 'L' | 'ml' | 'pcs']> =
+                      itemForm.baseRateUnit.includes('L') || itemForm.baseRateUnit.includes('ml')
+                        ? [
+                            [0.5, 'L'],
+                            [750, 'ml'],
+                            [1.5, 'L'],
+                            [2.5, 'L'],
+                          ]
+                        : itemForm.baseRateUnit.includes('pc') || itemForm.baseRateUnit.includes('pack')
+                          ? [
+                              [1, 'pcs'],
+                              [2, 'pcs'],
+                              [5, 'pcs'],
+                            ]
+                          : [
+                              [0.5, 'kg'],
+                              [750, 'g'],
+                              [1.5, 'kg'],
+                              [2.5, 'kg'],
+                            ];
+                    return samples.map(([amt, u]) => {
+                      const calc = calculateProportionalPrice(previewItem, amt, u);
+                      return (
+                        <span
+                          key={calc.unitLabel}
+                          className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-900"
+                        >
+                          {calc.unitLabel} = ₹{calc.salePrice}
+                        </span>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+            </div>
+
             {/* Weight / Pack Variants */}
             <div className="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200 space-y-2.5">
-              <p className="font-extrabold text-emerald-950">
-                ⚖️ Weight / Pack Size Options (e.g., 500g, 1kg, 5kg)
-              </p>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <p className="font-extrabold text-emerald-950">
+                  ⚖️ Quick Preset Weight / Pack Buttons &amp; Prices (e.g., 500g, 1kg, 2kg, 5kg, 10kg)
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {['250g', '500g', '1kg', '2kg', '5kg', '10kg', '500ml', '1L'].map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setNewVariantLabel(preset)}
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border cursor-pointer ${
+                        newVariantLabel === preset
+                          ? 'bg-emerald-600 text-white border-emerald-700'
+                          : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-wrap gap-1.5">
                 {itemForm.unitOptions.map(u => (
                   <span
@@ -945,7 +1073,8 @@ export default function AdminGroceryTab({
                     className="inline-flex items-center gap-1.5 bg-white border border-emerald-300 px-2.5 py-1 rounded-lg font-bold text-emerald-900"
                   >
                     <span>
-                      {u.label}: ₹{u.discountPrice} (MRP ₹{u.price})
+                      {u.label} = ₹{u.discountPrice}
+                      {u.price > u.discountPrice ? ` (MRP ₹${u.price})` : ''}
                     </span>
                     <button
                       type="button"
@@ -965,23 +1094,23 @@ export default function AdminGroceryTab({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <input
                   type="text"
-                  placeholder="Unit (e.g. 5kg)"
+                  placeholder="Weight (e.g. 5kg)"
                   value={newVariantLabel}
                   onChange={e => setNewVariantLabel(e.target.value)}
-                  className="p-2 rounded-lg border bg-white"
+                  className="p-2 rounded-lg border bg-white font-bold"
                 />
                 <input
                   type="number"
-                  placeholder="MRP ₹"
-                  value={newVariantMrp}
-                  onChange={e => setNewVariantMrp(e.target.value)}
-                  className="p-2 rounded-lg border bg-white"
-                />
-                <input
-                  type="number"
-                  placeholder="Offer Price ₹"
+                  placeholder="Selling Price ₹ (e.g. 265)"
                   value={newVariantPrice}
                   onChange={e => setNewVariantPrice(e.target.value)}
+                  className="p-2 rounded-lg border bg-white font-bold text-emerald-700"
+                />
+                <input
+                  type="number"
+                  placeholder="MRP ₹ (Optional)"
+                  value={newVariantMrp}
+                  onChange={e => setNewVariantMrp(e.target.value)}
                   className="p-2 rounded-lg border bg-white"
                 />
                 <button
@@ -989,23 +1118,44 @@ export default function AdminGroceryTab({
                   onClick={handleAddVariantOption}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-3 py-2 cursor-pointer"
                 >
-                  + Add Pack
+                  + Add Variant
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Stock Count</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={itemForm.stock}
-                  onChange={e =>
-                    setItemForm(prev => ({ ...prev, stock: Number(e.target.value || 0) }))
-                  }
-                  className="w-full p-2.5 rounded-xl border bg-gray-50"
-                />
+                <label className="block font-bold text-gray-700 mb-1">
+                  Stock Availability
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItemForm(prev => ({
+                        ...prev,
+                        stock: prev.stock > 0 ? 0 : 25,
+                      }))
+                    }
+                    className={`flex-1 h-10 px-3 rounded-xl font-extrabold text-xs border transition cursor-pointer ${
+                      itemForm.stock > 0
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                        : 'bg-rose-50 border-rose-300 text-rose-700'
+                    }`}
+                  >
+                    {itemForm.stock > 0 ? '✓ In Stock' : '✕ Out of Stock'}
+                  </button>
+                  <input
+                    type="number"
+                    min="0"
+                    value={itemForm.stock}
+                    onChange={e =>
+                      setItemForm(prev => ({ ...prev, stock: Number(e.target.value || 0) }))
+                    }
+                    title="Available stock units"
+                    className="w-20 h-10 p-2 rounded-xl border bg-gray-50 font-bold text-center"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-bold text-gray-700 mb-1">Delivery Speed Badge</label>
@@ -1066,407 +1216,338 @@ export default function AdminGroceryTab({
             </div>
           </form>
 
-          {/* Filter + List */}
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setCategoryFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
-                categoryFilter === 'all'
-                  ? 'bg-emerald-600 text-white border-emerald-700'
-                  : 'bg-white text-gray-700 border-gray-200'
-              }`}
-            >
-              All ({groceryItems.length})
-            </button>
-            {GROCERY_CATEGORIES.map(c => (
+          {/* Search + Category Filter + List */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
-                key={c.id}
                 type="button"
-                onClick={() => setCategoryFilter(c.id)}
+                onClick={() => setCategoryFilter('all')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
-                  categoryFilter === c.id
+                  categoryFilter === 'all'
                     ? 'bg-emerald-600 text-white border-emerald-700'
                     : 'bg-white text-gray-700 border-gray-200'
                 }`}
               >
-                {c.title}
+                All ({groceryItems.length})
               </button>
-            ))}
+              {GROCERY_CATEGORIES.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(c.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                    categoryFilter === c.id
+                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      : 'bg-white text-gray-700 border-gray-200'
+                  }`}
+                >
+                  {c.title}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              value={catalogSearch}
+              onChange={e => setCatalogSearch(e.target.value)}
+              placeholder="Search items (e.g. Matta Rice, Sugar)..."
+              className="h-9 px-3 rounded-xl border border-gray-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 sm:w-64"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {filteredItems.map(item => (
-              <div
-                key={item.id}
-                className="bg-white rounded-2xl border border-gray-200 p-3 flex gap-3 items-start"
-              >
-                <img
-                  src={item.imageUrl || getGroceryCategoryImage(item.category)}
-                  alt={item.name}
-                  className="w-16 h-16 rounded-xl object-cover shrink-0 border"
-                />
-                <div className="flex-1 min-w-0 space-y-1 text-xs">
-                  <p className="font-extrabold text-gray-900 truncate">{item.name}</p>
-                  <p className="text-[11px] text-emerald-700 font-bold">{item.category}</p>
-                  <p className="text-[11px] text-gray-600 tabular-nums">
-                    From ₹{item.discountPrice || item.price} · Stock: {item.stock} ·{' '}
-                    {(item.unitOptions || []).map(u => u.label).join(', ') || item.unit}
-                  </p>
-                  <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleItemVisible(item)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                        item.visible !== false
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-gray-200 text-gray-700'
-                      }`}
-                    >
-                      {item.visible !== false ? 'SHOWN' : 'HIDDEN'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingItemId(item.id);
-                        setItemForm({
-                          name: item.name,
-                          malayalamName: item.malayalamName || '',
-                          category: item.category,
-                          description: item.description || '',
-                          unit: item.unit,
-                          price: item.price,
-                          discountPrice: item.discountPrice,
-                          stock: item.stock,
-                          deliveryEta: item.deliveryEta || '30–45 Mins Local Delivery',
-                          imageUrl: item.imageUrl || '',
-                          visible: item.visible !== false,
-                          unitOptions:
-                            item.unitOptions && item.unitOptions.length > 0
-                              ? item.unitOptions
-                              : [
-                                  {
-                                    label: item.unit || '1kg',
-                                    price: item.price,
-                                    discountPrice: item.discountPrice,
-                                  },
-                                ],
-                        });
-                      }}
-                      className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[10px] cursor-pointer"
-                    >
-                      ✏️ Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteGroceryItem(item)}
-                      className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer"
-                    >
-                      🗑️
-                    </button>
+            {filteredItems.map(item => {
+              const inStock = Number(item.stock ?? 0) > 0;
+              return (
+                <div
+                  key={item.id}
+                  className={`bg-white rounded-2xl border p-3 flex gap-3 items-start ${
+                    inStock ? 'border-gray-200' : 'border-rose-200 bg-rose-50/30'
+                  }`}
+                >
+                  <img
+                    src={item.imageUrl || getGroceryCategoryImage(item.category)}
+                    alt={item.name}
+                    className="w-16 h-16 rounded-xl object-cover shrink-0 border"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1 text-xs">
+                    <p className="font-extrabold text-gray-900 truncate">{item.name}</p>
+                    {item.malayalamName && (
+                      <p className="text-[11px] font-semibold text-gray-500 truncate">
+                        {item.malayalamName}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-emerald-700 font-bold">
+                      {item.category} ·{' '}
+                      <span className="text-slate-700">
+                        Base: ₹{getItemBaseRate(item).salePrice} / {getItemBaseRate(item).unitLabel}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-gray-600 tabular-nums">
+                      {(item.unitOptions && item.unitOptions.length > 0
+                        ? item.unitOptions
+                        : [{ label: item.unit, price: item.price, discountPrice: item.discountPrice }]
+                      )
+                        .map(u => `${u.label}: ₹${u.discountPrice || u.price}`)
+                        .join(' · ')}
+                    </p>
+                    <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleItemStock(item)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                          inStock
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-rose-600 text-white'
+                        }`}
+                      >
+                        {inStock ? `IN STOCK (${item.stock})` : 'OUT OF STOCK'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleItemVisible(item)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                          item.visible !== false
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-gray-200 text-gray-700'
+                        }`}
+                      >
+                        {item.visible !== false ? 'SHOWN' : 'HIDDEN'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const base = getItemBaseRate(item);
+                          setEditingItemId(item.id);
+                          setItemForm({
+                            name: item.name,
+                            malayalamName: item.malayalamName || '',
+                            category: item.category,
+                            description: item.description || '',
+                            unit: item.unit,
+                            baseRateUnit: base.unitLabel,
+                            baseRatePrice: base.salePrice,
+                            baseRateMrp: base.mrpPrice,
+                            price: item.price,
+                            discountPrice: item.discountPrice,
+                            stock: item.stock,
+                            deliveryEta: item.deliveryEta || '30–45 Mins Local Delivery',
+                            imageUrl: item.imageUrl || '',
+                            visible: item.visible !== false,
+                            unitOptions:
+                              item.unitOptions && item.unitOptions.length > 0
+                                ? item.unitOptions
+                                : [
+                                    {
+                                      label: item.unit || '1kg',
+                                      price: item.price,
+                                      discountPrice: item.discountPrice,
+                                    },
+                                  ],
+                          });
+                          catalogFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[10px] cursor-pointer"
+                      >
+                        ✏️ Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGroceryItem(item)}
+                        className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer"
+                      >
+                        🗑️
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* SUBVIEW 3: GROCERY COMBO PACKAGES & VALUE BOXES */}
-      {subView === 'packages' && (
-        <div className="space-y-5">
-          {/* Add / Edit Form */}
-          <form
-            onSubmit={handleSaveGroceryPackage}
-            className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-4 text-xs"
-          >
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-3">
-              <div>
-                <h3 className="font-extrabold text-sm text-gray-900">
-                  {editingPkgId
-                    ? '✏️ Edit Grocery Combo Package'
-                    : '➕ Create New Grocery Combo Package'}
-                </h3>
-                <p className="text-[11px] text-gray-500 mt-0.5">
-                  Pre-made supermarket kits and family boxes that customers can add directly into their cart with 1 click.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleSyncStarterPackages}
-                disabled={savingPkg}
-                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold cursor-pointer"
-              >
-                🔄 Sync Starter 4 Supermarket Combo Packs
-              </button>
-            </div>
+      {/* SUBVIEW: DELIVERY CHARGE SETTINGS */}
+      {subView === 'delivery' && (
+        <form
+          onSubmit={handleSaveDeliverySettings}
+          className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-5 text-xs"
+        >
+          <div className="border-b pb-3">
+            <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+              <span>🚚</span> Grocery Delivery Charge Settings
+            </h3>
+            <p className="text-[11.5px] text-gray-600 mt-0.5">
+              Choose how delivery charges are calculated for customer grocery orders. Changes immediately reflect in the Grocery basket &amp; checkout bill.
+            </p>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Package Title (English)</label>
-                <input
-                  type="text"
-                  required
-                  value={pkgForm.title}
-                  onChange={e => setPkgForm(prev => ({ ...prev, title: e.target.value }))}
-                  placeholder="e.g. Weekly Family Grocery Essentials Pack"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('free')}
+              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+                deliveryMode === 'free'
+                  ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
+                  : 'border-gray-200 hover:border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-black text-sm text-gray-900">1) Free Delivery</span>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[10px]">
+                  ₹0
+                </span>
               </div>
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Malayalam Title (Optional)</label>
-                <input
-                  type="text"
-                  value={pkgForm.malayalamTitle}
-                  onChange={e => setPkgForm(prev => ({ ...prev, malayalamTitle: e.target.value }))}
-                  placeholder="e.g. ആഴ്ചയിലെ കുടുംബ പലവ്യഞ്ജന കിറ്റ്"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-            </div>
+              <p className="text-[11px] text-gray-600">
+                All grocery orders get free doorstep delivery regardless of order amount.
+              </p>
+            </button>
 
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">
-                Included Items List (Items inside this combo pack)
-              </label>
-              <textarea
-                required
-                rows={3}
-                value={pkgForm.itemsList}
-                onChange={e => setPkgForm(prev => ({ ...prev, itemsList: e.target.value }))}
-                placeholder="e.g. 5kg Matta Rice, 1L Coconut Oil, 1kg Tomato, 1kg Onion, 500g Toor Dal, 1kg Sugar, 250g Tea Powder..."
-                className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500 font-medium resize-none"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('fixed')}
+              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+                deliveryMode === 'fixed'
+                  ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
+                  : 'border-gray-200 hover:border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-black text-sm text-gray-900">2) Fixed Charge</span>
+                <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black text-[10px]">
+                  Flat ₹ Fee
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-600">
+                Charge a flat local delivery fee (e.g. ₹20 or ₹30) on every grocery order.
+              </p>
+            </button>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Original Price (MRP ₹)</label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={pkgForm.originalPrice}
-                  onChange={e =>
-                    setPkgForm(prev => ({ ...prev, originalPrice: Number(e.target.value || 0) }))
-                  }
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
-                />
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('min_order')}
+              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+                deliveryMode === 'min_order'
+                  ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
+                  : 'border-gray-200 hover:border-emerald-300'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-black text-sm text-gray-900">3) Free Above Minimum</span>
+                <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 font-black text-[10px]">
+                  Threshold ₹
+                </span>
               </div>
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Package Price (Final ₹)</label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={pkgForm.price}
-                  onChange={e =>
-                    setPkgForm(prev => ({ ...prev, price: Number(e.target.value || 0) }))
-                  }
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold text-emerald-700"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Calculated Discount</label>
-                <div className="h-10 px-3 rounded-xl border bg-emerald-50 text-emerald-800 font-black flex items-center">
-                  {pkgForm.originalPrice > pkgForm.price
-                    ? `${Math.round(((pkgForm.originalPrice - pkgForm.price) / pkgForm.originalPrice) * 100)}% OFF`
-                    : 'No discount'}
-                </div>
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Badge Tag</label>
-                <input
-                  type="text"
-                  value={pkgForm.badge}
-                  onChange={e => setPkgForm(prev => ({ ...prev, badge: e.target.value }))}
-                  placeholder="e.g. SUPER SAVER"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
-                />
-              </div>
-            </div>
+              <p className="text-[11px] text-gray-600">
+                Free delivery above a minimum order value (e.g. ₹300), otherwise charge a fee.
+              </p>
+            </button>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block font-bold text-gray-700 mb-1">Package Image URL or 📷 Upload</label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={pkgForm.imageUrl}
-                    onChange={e => setPkgForm(prev => ({ ...prev, imageUrl: e.target.value }))}
-                    placeholder="Image URL or upload custom photo"
-                    className="flex-1 p-2.5 rounded-xl border bg-gray-50"
-                  />
-                  <label className="px-3 py-2 rounded-xl bg-slate-900 text-white font-bold cursor-pointer flex items-center shrink-0">
-                    {uploadingPkgPhoto ? '...' : '📷 Upload'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePkgPhotoUpload}
-                      className="hidden"
-                    />
+          {deliveryMode !== 'free' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              {deliveryMode === 'min_order' && (
+                <div>
+                  <label className="block font-extrabold text-gray-800 mb-1">
+                    Minimum Order Amount for FREE Delivery (₹)
                   </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={freeMinOrderInput}
+                    onChange={e => setFreeMinOrderInput(e.target.value)}
+                    placeholder="e.g. 300"
+                    className="w-full p-2.5 rounded-xl border bg-white font-black text-sm text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <p className="text-[10.5px] text-gray-500 mt-1">
+                    Orders ≥ ₹{Number(freeMinOrderInput || 0)} qualify for FREE delivery.
+                  </p>
                 </div>
-              </div>
+              )}
+
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Stock Count</label>
+                <label className="block font-extrabold text-gray-800 mb-1">
+                  {deliveryMode === 'fixed'
+                    ? 'Fixed Delivery Charge (₹)'
+                    : 'Delivery Charge Below Minimum Order (₹)'}
+                </label>
                 <input
                   type="number"
                   min="0"
-                  value={pkgForm.stock}
-                  onChange={e =>
-                    setPkgForm(prev => ({ ...prev, stock: Number(e.target.value || 0) }))
-                  }
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
+                  required
+                  value={deliveryFeeInput}
+                  onChange={e => setDeliveryFeeInput(e.target.value)}
+                  placeholder="e.g. 25"
+                  className="w-full p-2.5 rounded-xl border bg-white font-black text-sm text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={savingPkg}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow-xs cursor-pointer"
-              >
-                {savingPkg
-                  ? 'Saving Package...'
-                  : editingPkgId
-                    ? '✓ Save Package Changes'
-                    : '➕ Create Grocery Package'}
-              </button>
-              {editingPkgId && (
-                <button
-                  type="button"
-                  onClick={resetPkgForm}
-                  className="bg-gray-100 text-gray-700 font-bold px-4 py-2.5 rounded-xl cursor-pointer"
-                >
-                  Cancel Edit
-                </button>
-              )}
-            </div>
-          </form>
-
-          {/* Packages List */}
-          <div className="space-y-3">
-            <h4 className="font-extrabold text-sm text-gray-900">
-              Active Packages in Store ({groceryPackages.length})
-            </h4>
-
-            {groceryPackages.length === 0 ? (
-              <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center space-y-2">
-                <p className="text-3xl">🎁</p>
-                <p className="font-extrabold text-sm text-gray-800">No Grocery Packages Yet</p>
-                <p className="text-xs text-gray-500">
-                  Click "Sync Starter 4 Supermarket Combo Packs" above or create your first package.
+                <p className="text-[10.5px] text-gray-500 mt-1">
+                  Added automatically to the customer&apos;s payable grocery bill.
                 </p>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {groceryPackages.map(pkg => {
-                  const discount =
-                    pkg.originalPrice > pkg.price
-                      ? Math.round(((pkg.originalPrice - pkg.price) / pkg.originalPrice) * 100)
-                      : pkg.discountPercent || 0;
-                  return (
-                    <div
-                      key={pkg.id}
-                      className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-xs"
-                    >
-                      <div className="flex gap-3 items-start">
-                        <img
-                          src={pkg.imageUrl || getGroceryCategoryImage('Rice, Grains & Staples')}
-                          alt={pkg.title}
-                          className="w-20 h-20 rounded-xl object-cover shrink-0 border"
-                        />
-                        <div className="flex-1 min-w-0 space-y-1 text-xs">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-black text-gray-900 line-clamp-1">{pkg.title}</span>
-                            {pkg.badge && (
-                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 uppercase">
-                                {pkg.badge}
-                              </span>
-                            )}
-                            {discount > 0 && (
-                              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 uppercase">
-                                {discount}% OFF
-                              </span>
-                            )}
-                          </div>
-                          {pkg.malayalamTitle && (
-                            <p className="text-[11px] font-semibold text-emerald-700 truncate">
-                              {pkg.malayalamTitle}
-                            </p>
-                          )}
-                          <div className="flex items-baseline gap-2 tabular-nums">
-                            <span className="font-black text-emerald-700 text-sm">₹{pkg.price}</span>
-                            {pkg.originalPrice > pkg.price && (
-                              <span className="line-through text-gray-400 text-xs">
-                                ₹{pkg.originalPrice}
-                              </span>
-                            )}
-                            <span className="text-[10px] text-gray-500 font-bold">
-                              Stock: {pkg.stock}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+            </div>
+          )}
 
-                      {pkg.itemsList && (
-                        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-xs text-emerald-950 font-medium">
-                          <b>Items inside:</b> {pkg.itemsList}
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-100">
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePackageVisible(pkg)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                            pkg.visible !== false
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-gray-200 text-gray-700'
-                          }`}
-                        >
-                          {pkg.visible !== false ? 'SHOWN (ON)' : 'HIDDEN (OFF)'}
-                        </button>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPkgId(pkg.id);
-                              setPkgForm({
-                                title: pkg.title,
-                                malayalamTitle: pkg.malayalamTitle || '',
-                                itemsList: pkg.itemsList || '',
-                                originalPrice: pkg.originalPrice,
-                                price: pkg.price,
-                                badge: pkg.badge || 'SUPER SAVER',
-                                imageUrl: pkg.imageUrl || '',
-                                stock: pkg.stock || 25,
-                                visible: pkg.visible !== false,
-                              });
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-xs cursor-pointer"
-                          >
-                            ✏️ Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteGroceryPackage(pkg)}
-                            className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-xs cursor-pointer"
-                          >
-                            🗑️ Delete
-                          </button>
-                        </div>
-                      </div>
+          {/* Live Customer Bill Preview */}
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-2">
+            <p className="font-extrabold text-emerald-950">
+              📋 Live Customer Bill Preview
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[150, 400].map(sampleSubtotal => {
+                const preview = calculateGroceryDeliveryFee(sampleSubtotal, {
+                  groceryDeliveryMode: deliveryMode,
+                  groceryDeliveryFee: Number(deliveryFeeInput || 0),
+                  groceryFreeDeliveryMinOrder: Number(freeMinOrderInput || 0),
+                });
+                return (
+                  <div
+                    key={sampleSubtotal}
+                    className="bg-white rounded-xl p-3 border border-emerald-200 space-y-1 tabular-nums"
+                  >
+                    <div className="flex justify-between text-gray-600">
+                      <span>Sample Basket Subtotal</span>
+                      <span className="font-bold">₹{sampleSubtotal}</span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                    <div className="flex justify-between text-gray-600">
+                      <span>Delivery Charge</span>
+                      <span
+                        className={`font-black ${
+                          preview.deliveryFee === 0 ? 'text-emerald-600' : 'text-amber-700'
+                        }`}
+                      >
+                        {preview.deliveryFee === 0 ? 'FREE' : `₹${preview.deliveryFee}`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between font-black text-gray-900 border-t pt-1">
+                      <span>Grand Total</span>
+                      <span className="text-emerald-700">
+                        ₹{sampleSubtotal + preview.deliveryFee}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+
+          <button
+            type="submit"
+            disabled={savingDelivery}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-6 py-3 rounded-xl shadow-xs cursor-pointer"
+          >
+            {savingDelivery ? 'Saving Delivery Settings...' : '✓ Save Delivery Charge Settings'}
+          </button>
+        </form>
+      )}
+
+      {/* SUBVIEW 3: GROCERY COMBO PACKAGES & VALUE BOXES */}
+      {subView === 'packages' && (
+        <ComboPackagesManager
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+          requestConfirm={requestConfirm}
+        />
       )}
 
       {/* SUBVIEW 4: LOCAL DELIVERY BOYS */}

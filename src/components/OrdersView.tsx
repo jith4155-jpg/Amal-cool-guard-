@@ -23,9 +23,10 @@ import {
   saveAllOrders,
   safeJsonParse,
 } from '../utils/storeSync';
+import PorterRouteCard from './PorterRouteCard';
 
 export default function OrdersView() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const {
     user,
     authReady,
@@ -646,7 +647,7 @@ export default function OrdersView() {
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 mt-3 text-xs text-emerald-950 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-extrabold text-emerald-800">
-                        🛒 Local Grocery Delivery · 30–45 Mins
+                        🛒 {lang === 'ml' ? 'അമൽ ഡെയ്‌ലി മാർട്ട് · 30–45 മിനിറ്റ്' : 'Amal Daily Mart · 30–45 Mins'}
                       </span>
                       {order.deliveryBoyStatus && order.deliveryBoyStatus !== 'unassigned' && (
                         <span className="text-[10px] font-black uppercase bg-emerald-600 text-white px-2 py-0.5 rounded">
@@ -780,6 +781,36 @@ export default function OrdersView() {
                             )}
                           </div>
                         </div>
+                      )}
+
+                      {(isDispatched || order.pickedUpAt || order.isLocalGroceryOrder) && (
+                        <PorterRouteCard
+                          mode="delivery"
+                          stage={
+                            isDelivered
+                              ? 'delivered'
+                              : order.deliveryBoyStatus === 'out_for_delivery'
+                                ? 'on_the_way'
+                                : order.deliveryBoyStatus === 'picked_up' || isDispatched
+                                  ? 'picked_up'
+                                  : 'pending'
+                          }
+                          pickupLabel={lang === 'ml' ? 'പിക്കപ്പ് ഹബ്' : 'Store / Hub Pickup'}
+                          pickupAddress={order.pickupAddress || 'Amal Daily Mart Hub'}
+                          pickupLat={order.pickupLat}
+                          pickupLng={order.pickupLng}
+                          dropLabel={lang === 'ml' ? 'നിങ്ങളുടെ വിലാസം' : 'Delivery Drop Address'}
+                          dropAddress={order.address || 'Customer Address'}
+                          dropPincode={order.pincode}
+                          dropLat={order.dropLat}
+                          dropLng={order.dropLng}
+                          partnerLat={order.partnerLat}
+                          partnerLng={order.partnerLng}
+                          pickedUpAt={order.pickedUpAt}
+                          lastTrackedAt={order.lastTrackedAt}
+                          isMl={lang === 'ml'}
+                          compact
+                        />
                       )}
 
                       {(isConfirmed || order.trackingId) && (

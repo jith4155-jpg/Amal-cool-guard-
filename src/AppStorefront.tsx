@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
 import {
   db,
   mapProductFromDb,
@@ -16,6 +16,7 @@ import { ThemeSwitcher, useTheme } from './context/ThemeContext';
 import { useAuth } from './context/AuthContext';
 import LiveShowcaseSection from './components/LiveShowcaseSection';
 import LocationPickerModal from './components/LocationPickerModal';
+import StaffLinksModal from './components/StaffLinksModal';
 import { CardPaginationDots, MultiSlideCardMedia } from './components/MultiSlideCardMedia';
 import { getSavedLocationDisplayLabel } from './utils/locationSync';
 import { type CategoryItem, getCategoryAutoImage } from './utils/categoryArt';
@@ -47,7 +48,7 @@ import {
 } from './utils/storeSync';
 
 export default function AppStorefront() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { user, profile, updateUserProfile } = useAuth();
 
   const [products, setProducts] = useState<Product[]>(() => getCatalogProducts());
@@ -70,6 +71,7 @@ export default function AppStorefront() {
     getSavedLocationDisplayLabel()
   );
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [showStaffLinksModal, setShowStaffLinksModal] = useState(false);
   const [profileAvatarFailed, setProfileAvatarFailed] = useState(false);
   const { theme } = useTheme();
   const topbarRef = useRef<HTMLDivElement | null>(null);
@@ -174,86 +176,6 @@ export default function AppStorefront() {
     window.addEventListener('amal_store_updated', handleStoreSync);
     window.addEventListener('storage', handleStoreSync);
 
-    const loadRemoteCatalogAndSettings = async () => {
-      try {
-        const [
-          catSettingsSnap,
-          catalogSnap,
-          catCollSnap,
-          prodSnap,
-          liveSettingsSnap,
-          liveItemsSnap,
-          paymentSettingsSnap,
-        ] = await Promise.all([
-          getDoc(doc(db, 'settings', 'categories')),
-          getDoc(doc(db, 'settings', 'catalog')),
-          getDocs(collection(db, 'categories')),
-          getDocs(collection(db, 'products')),
-          getDoc(doc(db, 'settings', 'live')),
-          getDocs(collection(db, 'live_items')),
-          getDoc(doc(db, 'settings', 'payment')),
-        ]);
-
-        if (!isMounted) return;
-
-        if (paymentSettingsSnap.exists() && !isPaymentSettingsDirty()) {
-          setPaymentSettings(
-            savePaymentSettingsSync({
-              ...getPaymentSettings(),
-              ...(paymentSettingsSnap.data() as Partial<StorePaymentSettings>),
-            })
-          );
-        }
-
-        if (liveSettingsSnap.exists()) {
-          const lData = liveSettingsSnap.data();
-          if (Array.isArray(lData?.deletedLiveIds)) {
-            syncDeletedLiveItemIds(lData.deletedLiveIds);
-          }
-          setLiveConfig(saveLiveConfig(mapLiveConfigFromDb(lData), false));
-        }
-
-        if (!liveItemsSnap.empty) {
-          const fetchedLive = liveItemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id));
-          setLiveItems(mergeRemoteLiveItems(fetchedLive));
-        } else {
-          setLiveItems(getLiveItems());
-        }
-
-        if (catalogSnap.exists()) {
-          const catData = catalogSnap.data();
-          if (Array.isArray(catData?.deletedIds)) {
-            syncDeletedProductIds(catData.deletedIds);
-          }
-        }
-
-        if (catSettingsSnap.exists()) {
-          const catData = catSettingsSnap.data();
-          if (Array.isArray(catData?.deletedCategoryIds)) {
-            syncDeletedCategoryIds(catData.deletedCategoryIds);
-          }
-        }
-
-        if (!catCollSnap.empty) {
-          const fetchedCats = catCollSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-          setCategoryItems(mergeRemoteCategoryItems(fetchedCats));
-        } else {
-          setCategoryItems(getCategoryItems());
-        }
-
-        const fetched: Product[] = prodSnap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        const merged = mergeRemoteCatalogProducts(fetched);
-        if (isMounted) {
-          setProducts(merged);
-          setBrokenImages({});
-        }
-      } catch (err) {
-        console.warn('Firestore storefront load warning:', err);
-      }
-    };
-
-    loadRemoteCatalogAndSettings();
-
     const unsubProducts = onSnapshot(
       collection(db, 'products'),
       snap => {
@@ -264,6 +186,10 @@ export default function AppStorefront() {
         setBrokenImages({});
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore products listener offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'products');
       }
     );
@@ -281,6 +207,10 @@ export default function AppStorefront() {
         setBrokenImages({});
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore categories listener offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'categories');
       }
     );
@@ -296,6 +226,10 @@ export default function AppStorefront() {
         }
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore category settings offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, 'settings/categories');
       }
     );
@@ -311,6 +245,10 @@ export default function AppStorefront() {
         }
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore catalog settings offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, 'settings/catalog');
       }
     );
@@ -1219,6 +1157,24 @@ export default function AppStorefront() {
           </>
         )}
       </div>
+
+      {/* Discreet Store Footer */}
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6 border-t border-[var(--border-subtle)] mt-8 flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-70">
+        <span>© {new Date().getFullYear()} Amal Daily Mart &amp; CoolGuard</span>
+        <button
+          type="button"
+          onClick={() => setShowStaffLinksModal(true)}
+          className="font-semibold hover:underline cursor-pointer"
+        >
+          {lang === 'ml' ? 'സ്റ്റാഫ് / പാർട്ണർ ലിങ്കുകൾ' : 'Staff / Partner Links'}
+        </button>
+      </footer>
+
+      <StaffLinksModal
+        isOpen={showStaffLinksModal}
+        onClose={() => setShowStaffLinksModal(false)}
+        isMl={lang === 'ml'}
+      />
 
       {/* Interactive Live GPS & Google Maps Location Modal */}
       <LocationPickerModal

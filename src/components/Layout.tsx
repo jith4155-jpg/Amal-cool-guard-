@@ -6,7 +6,9 @@ import {
   getLiveConfig,
   saveLiveConfig,
   getPaymentSettings,
+  isGrocerySectionEnabled,
   isPaymentSettingsDirty,
+  isServicesSectionEnabled,
   savePaymentSettingsSync,
   type StorePaymentSettings,
 } from '../utils/storeSync';
@@ -92,7 +94,7 @@ export default function Layout() {
       ),
     },
     {
-      name: t('grocery') || 'Grocery',
+      name: t('grocery') || 'Daily Mart',
       path: '/grocery',
       isLive: false,
       isGrocery: true,
@@ -102,6 +104,17 @@ export default function Layout() {
           <path d="M9 10V7a3 3 0 0 1 6 0v3" />
           <path d="M9 14v2" />
           <path d="M15 14v2" />
+        </svg>
+      ),
+    },
+    {
+      name: t('services') || 'Services',
+      path: '/services',
+      isLive: false,
+      isServices: true,
+      icon: (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" />
         </svg>
       ),
     },
@@ -158,11 +171,27 @@ export default function Layout() {
   const showLiveTab =
     paymentSettings.enableStorefrontButtons !== false &&
     paymentSettings.enableLiveShowcase !== false;
-  const showGroceryTab = paymentSettings.enableGroceryTab !== false;
+  const showGroceryTab = isGrocerySectionEnabled(paymentSettings);
+  const showServicesTab = isServicesSectionEnabled(paymentSettings);
+
+  useEffect(() => {
+    const path = location.pathname;
+    if (
+      !showGroceryTab &&
+      (path === '/grocery' || path === '/bundles' || path === '/quick-list')
+    ) {
+      navigate('/', { replace: true });
+      return;
+    }
+    if (!showServicesTab && path === '/services') {
+      navigate('/', { replace: true });
+    }
+  }, [location.pathname, showGroceryTab, showServicesTab, navigate]);
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.isLive && !showLiveTab) return false;
     if ((tab as { isGrocery?: boolean }).isGrocery && !showGroceryTab) return false;
+    if ((tab as { isServices?: boolean }).isServices && !showServicesTab) return false;
     return true;
   });
 
@@ -171,7 +200,9 @@ export default function Layout() {
       ? 'grid-cols-4'
       : visibleTabs.length === 5
         ? 'grid-cols-5'
-        : 'grid-cols-6';
+        : visibleTabs.length === 6
+          ? 'grid-cols-6'
+          : 'grid-cols-7';
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -190,6 +221,7 @@ export default function Layout() {
           {visibleTabs.map(tab => {
             const active = location.pathname === tab.path;
             const isGrocery = Boolean((tab as { isGrocery?: boolean }).isGrocery);
+            const isServices = Boolean((tab as { isServices?: boolean }).isServices);
             const inactiveColor =
               tab.isLive && isLiveActive
                 ? 'text-rose-500 hover:text-rose-600'
@@ -206,7 +238,9 @@ export default function Layout() {
                       ? '#e11d48'
                       : isGrocery
                         ? '#059669'
-                        : 'var(--accent-on-surface)'
+                        : isServices
+                          ? '#0284c7'
+                          : 'var(--accent-on-surface)'
                     : tab.isLive && isLiveActive
                       ? undefined
                       : 'var(--text-muted)',
@@ -223,7 +257,9 @@ export default function Layout() {
                         ? '#e11d48'
                         : isGrocery
                           ? '#059669'
-                          : 'var(--accent-on-surface)',
+                          : isServices
+                            ? '#0284c7'
+                            : 'var(--accent-on-surface)',
                     }}
                   />
                 )}

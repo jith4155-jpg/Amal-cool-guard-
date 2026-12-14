@@ -26,10 +26,23 @@ import {
 } from './utils/liveTypes';
 import {
   getGroceryCategoryImage,
+  formatPackItemsToList,
+  parseItemsListToPackItems,
   type GroceryCategory,
   type GroceryItem,
+  type GroceryPackItem,
+  type GroceryPackage,
   type GroceryUnitOption,
 } from './utils/groceryStore';
+import type {
+  PartnerTrackingStage,
+  ServiceBooking,
+  ServiceBookingLineItem,
+  ServiceBookingStatus,
+  ServiceCategory,
+  ServiceItem,
+  ServiceWorkItem,
+} from './utils/serviceStore';
 
 const app = initializeApp(firebaseConfig);
 let dbInstance: Firestore;
@@ -37,7 +50,7 @@ try {
   dbInstance = initializeFirestore(
     app,
     {
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
       ignoreUndefinedProperties: true,
     },
     firebaseConfig.firestoreDatabaseId
@@ -430,8 +443,17 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     deliveryBoyStatus: (row.deliveryBoyStatus ?? 'unassigned') as
       | 'unassigned'
       | 'assigned'
+      | 'picked_up'
       | 'out_for_delivery'
       | 'delivered',
+    pickupAddress: String(row.pickupAddress ?? ''),
+    pickupLat: row.pickupLat != null ? Number(row.pickupLat) : undefined,
+    pickupLng: row.pickupLng != null ? Number(row.pickupLng) : undefined,
+    dropLat: row.dropLat != null ? Number(row.dropLat) : undefined,
+    dropLng: row.dropLng != null ? Number(row.dropLng) : undefined,
+    partnerLat: row.partnerLat != null ? Number(row.partnerLat) : undefined,
+    partnerLng: row.partnerLng != null ? Number(row.partnerLng) : undefined,
+    pickedUpAt: normalizeTimestampValue(row.pickedUpAt),
     status: String(row.status ?? 'pending_verification'),
     createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
   };
@@ -673,13 +695,19 @@ const VALID_GROCERY_CATEGORIES: GroceryCategory[] = [
   'Vegetables & Fruits',
   'Fresh Fish & Meat',
   'Rice, Grains & Staples',
+  'Oil & Masala',
   'Household & Daily Essentials',
 ];
 
 function normalizeGroceryCategory(raw: unknown): GroceryCategory {
-  const s = String(raw || '').trim();
-  const matched = VALID_GROCERY_CATEGORIES.find(c => c.toLowerCase() === s.toLowerCase());
-  return matched || 'Vegetables & Fruits';
+  const s = String(raw || '').trim().toLowerCase();
+  const matched = VALID_GROCERY_CATEGORIES.find(c => c.toLowerCase() === s);
+  if (matched) return matched;
+  if (s.includes('rice') || s.includes('grain')) return 'Rice, Grains & Staples';
+  if (s.includes('oil') || s.includes('masala')) return 'Oil & Masala';
+  if (s.includes('fish') || s.includes('meat')) return 'Fresh Fish & Meat';
+  if (s.includes('essential') || s.includes('household')) return 'Household & Daily Essentials';
+  return 'Vegetables & Fruits';
 }
 
 export function mapGroceryItemFromDb(row: Record<string, any>, docId?: string): GroceryItem {
@@ -691,7 +719,7 @@ export function mapGroceryItemFromDb(row: Record<string, any>, docId?: string): 
     rawUnits.length > 0
       ? rawUnits
           .filter((u: any) => u && u.label)
-          .slice(0, 10)
+          .slice(0, 25)
           .map((u: any) => {
             const p = Math.max(0, Number(u.price ?? price));
             const dp = Math.max(0, Number(u.discountPrice ?? p));
@@ -711,6 +739,9 @@ export function mapGroceryItemFromDb(row: Record<string, any>, docId?: string): 
     description: String(row.description || ''),
     unit: String(row.unit || unitOptions[0]?.label || '1kg'),
     unitOptions,
+    baseRateUnit: row.baseRateUnit ? String(row.baseRateUnit).trim().slice(0, 40) : undefined,
+    baseRatePrice: row.baseRatePrice != null ? Math.max(0, Number(row.baseRatePrice)) : undefined,
+    baseRateMrp: row.baseRateMrp != null ? Math.max(0, Number(row.baseRateMrp)) : undefined,
     price,
     discountPrice,
     stock: Math.max(0, Number(row.stock ?? 25)),
@@ -732,6 +763,9 @@ export function mapGroceryItemToDb(item: GroceryItem) {
   const rawOpts = Array.isArray(item.unitOptions) && item.unitOptions.length > 0
     ? item.unitOptions
     : [{ label: unitLabel, price: basePrice, discountPrice: baseDiscount }];
+  const baseRateUnit = String(item.baseRateUnit || unitLabel).trim().slice(0, 40);
+  const baseRatePrice = Math.max(0, Number(item.baseRatePrice ?? baseDiscount));
+  const baseRateMrp = Math.max(baseRatePrice, Number(item.baseRateMrp ?? basePrice));
 
   return {
     id: cleanId,
@@ -740,11 +774,14 @@ export function mapGroceryItemToDb(item: GroceryItem) {
     category,
     description: String(item.description || '').trim().slice(0, 1000),
     unit: unitLabel,
-    unitOptions: rawOpts.slice(0, 10).map(u => ({
+    unitOptions: rawOpts.slice(0, 25).map(u => ({
       label: (String(u.label || '1kg').trim() || '1kg').slice(0, 40),
       price: Math.max(0, Number(u.price || 0)),
       discountPrice: Math.max(0, Number(u.discountPrice ?? u.price ?? 0)),
     })),
+    baseRateUnit,
+    baseRatePrice,
+    baseRateMrp,
     price: basePrice,
     discountPrice: baseDiscount,
     stock: Math.max(0, Number(item.stock ?? 25)),
@@ -756,4 +793,340 @@ export function mapGroceryItemToDb(item: GroceryItem) {
     updatedAt: new Date().toISOString(),
   };
 }
+
+export function mapGroceryPackageFromDb(
+  row: Record<string, any>,
+  docId?: string
+): GroceryPackage {
+  const price = Math.max(0, Number(row.price ?? 0));
+  const originalPrice = Math.max(price, Number(row.originalPrice ?? price));
+  const autoDiscount =
+    originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  const discountPercent = Math.max(0, Number(row.discountPercent ?? autoDiscount));
+  const rawPackItems = Array.isArray(row.packItems) ? row.packItems : [];
+  const packItems: GroceryPackItem[] =
+    rawPackItems.length > 0
+      ? rawPackItems
+          .filter((it: any) => it && String(it.name || '').trim())
+          .slice(0, 50)
+          .map((it: any) => ({
+            name: String(it.name || '').trim().slice(0, 160),
+            weight: String(it.weight || '').trim().slice(0, 60),
+          }))
+      : parseItemsListToPackItems(String(row.itemsList || ''));
+  const itemsList = String(row.itemsList || '').trim() || formatPackItemsToList(packItems);
+
+  return {
+    id: String(docId || row.id || ''),
+    title: String(row.title || 'Grocery Combo Pack'),
+    malayalamTitle: row.malayalamTitle ? String(row.malayalamTitle) : '',
+    itemsList,
+    packItems,
+    originalPrice,
+    price,
+    packagePrice: price,
+    discountPercent,
+    imageUrl: String(row.imageUrl || '').trim(),
+    badge: String(row.badge || 'COMBO SAVER'),
+    stock: Math.max(0, Number(row.stock ?? 30)),
+    visible: row.visible !== false,
+    sortOrder: Number(row.sortOrder ?? 99),
+    createdAt: normalizeTimestampValue(row.createdAt),
+    updatedAt: normalizeTimestampValue(row.updatedAt),
+  };
+}
+
+export function mapGroceryPackageToDb(pkg: GroceryPackage) {
+  const cleanId = String(pkg.id || `groc_pkg_${Date.now()}`).slice(0, 128);
+  const price = Math.max(0, Number(pkg.price || 0));
+  const originalPrice = Math.max(price, Number(pkg.originalPrice ?? price));
+  const autoDiscount =
+    originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : 0;
+  const discountPercent = Math.max(0, Number(pkg.discountPercent ?? autoDiscount));
+  const cleanPackItems: GroceryPackItem[] = (
+    Array.isArray(pkg.packItems) && pkg.packItems.length > 0
+      ? pkg.packItems
+      : parseItemsListToPackItems(pkg.itemsList || '')
+  )
+    .filter(it => it && String(it.name || '').trim())
+    .slice(0, 50)
+    .map(it => ({
+      name: String(it.name || '').trim().slice(0, 160),
+      weight: String(it.weight || '').trim().slice(0, 60),
+    }));
+  const cleanItemsList = (
+    cleanPackItems.length > 0 ? formatPackItemsToList(cleanPackItems) : String(pkg.itemsList || '').trim()
+  ).slice(0, 4000);
+
+  return {
+    id: cleanId,
+    title: (String(pkg.title || 'Grocery Combo Pack').trim() || 'Grocery Combo Pack').slice(0, 200),
+    malayalamTitle: String(pkg.malayalamTitle || '').trim().slice(0, 200),
+    itemsList: cleanItemsList,
+    packItems: cleanPackItems,
+    originalPrice,
+    price,
+    discountPercent,
+    imageUrl: String(pkg.imageUrl || '').trim().slice(0, 950000),
+    badge: String(pkg.badge || 'COMBO SAVER').trim().slice(0, 60),
+    stock: Math.max(0, Number(pkg.stock ?? 30)),
+    visible: pkg.visible !== false,
+    sortOrder: Number(pkg.sortOrder ?? 99),
+    createdAt: String(pkg.createdAt || new Date().toISOString()).slice(0, 100),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+const VALID_SERVICE_CATEGORIES: ServiceCategory[] = [
+  'Electrical & Fans',
+  'Appliance Repair',
+  'Plumbing',
+  'Pickup & Local Help',
+  'Home Maintenance',
+];
+
+function normalizeServiceCategory(raw: unknown): ServiceCategory {
+  const s = String(raw || '').trim().toLowerCase();
+  const matched = VALID_SERVICE_CATEGORIES.find(c => c.toLowerCase() === s);
+  if (matched) return matched;
+  if (s.includes('elec') || s.includes('fan')) return 'Electrical & Fans';
+  if (s.includes('plumb') || s.includes('tap')) return 'Plumbing';
+  if (s.includes('pick') || s.includes('errand')) return 'Pickup & Local Help';
+  if (s.includes('home') || s.includes('maint')) return 'Home Maintenance';
+  return 'Appliance Repair';
+}
+
+export function mapServiceItemFromDb(row: Record<string, any>, docId?: string): ServiceItem {
+  return {
+    id: String(docId || row.id || ''),
+    name: String(row.name || 'Local Service'),
+    malayalamName: row.malayalamName ? String(row.malayalamName) : '',
+    category: normalizeServiceCategory(row.category),
+    description: row.description ? String(row.description) : '',
+    malayalamDescription: row.malayalamDescription ? String(row.malayalamDescription) : '',
+    basePrice: Math.max(0, Number(row.basePrice ?? 0)),
+    estimatedDuration: row.estimatedDuration ? String(row.estimatedDuration) : '30–45 mins',
+    visitingNote: row.visitingNote ? String(row.visitingNote) : '',
+    available: row.available !== false,
+    visible: row.visible !== false,
+    sortOrder: Number(row.sortOrder ?? 99),
+    createdAt: normalizeTimestampValue(row.createdAt),
+    updatedAt: normalizeTimestampValue(row.updatedAt),
+  };
+}
+
+export function mapServiceItemToDb(item: ServiceItem) {
+  const cleanId = String(item.id || `srv_${Date.now()}`).slice(0, 128);
+  return {
+    id: cleanId,
+    name: (String(item.name || 'Local Service').trim() || 'Local Service').slice(0, 200),
+    malayalamName: String(item.malayalamName || '').trim().slice(0, 200),
+    category: normalizeServiceCategory(item.category),
+    description: String(item.description || '').trim().slice(0, 1000),
+    malayalamDescription: String(item.malayalamDescription || '').trim().slice(0, 1000),
+    basePrice: Math.max(0, Number(item.basePrice ?? 0)),
+    estimatedDuration: String(item.estimatedDuration || '30–45 mins').trim().slice(0, 80),
+    visitingNote: String(item.visitingNote || '').trim().slice(0, 240),
+    available: item.available !== false,
+    visible: item.visible !== false,
+    sortOrder: Number(item.sortOrder ?? 99),
+    createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 100),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeServiceBookingStatus(raw: unknown): ServiceBookingStatus {
+  if (
+    raw === 'assigned' ||
+    raw === 'picked_up' ||
+    raw === 'on_the_way' ||
+    raw === 'completed' ||
+    raw === 'cancelled'
+  ) {
+    return raw;
+  }
+  return 'pending';
+}
+
+function normalizePartnerTrackingStage(raw: unknown): PartnerTrackingStage {
+  if (
+    raw === 'picked_up' ||
+    raw === 'on_the_way' ||
+    raw === 'arrived' ||
+    raw === 'completed'
+  ) {
+    return raw;
+  }
+  return 'pending';
+}
+
+export function mapServiceBookingFromDb(
+  row: Record<string, any>,
+  docId?: string
+): ServiceBooking {
+  const resolvedDocId = String(docId || row.docId || row.id || row.bookingId || '');
+  const rawServices = Array.isArray(row.services) ? row.services : [];
+  const services: ServiceBookingLineItem[] = rawServices
+    .filter((s: any) => s && (s.name || s.serviceId))
+    .slice(0, 30)
+    .map((s: any) => {
+      const basePrice = Math.max(0, Number(s.basePrice ?? 0));
+      const quantity = Math.max(1, Math.round(Number(s.quantity ?? 1)));
+      return {
+        serviceId: String(s.serviceId || ''),
+        name: String(s.name || 'Service'),
+        malayalamName: s.malayalamName ? String(s.malayalamName) : '',
+        category: normalizeServiceCategory(s.category),
+        basePrice,
+        quantity,
+        lineTotal: Math.max(0, Number(s.lineTotal ?? basePrice * quantity)),
+      };
+    });
+
+  const rawWorkItems = Array.isArray(row.workItems) ? row.workItems : [];
+  const workItems: ServiceWorkItem[] = rawWorkItems
+    .filter((w: any) => w && String(w.title || '').trim())
+    .slice(0, 30)
+    .map((w: any, idx: number) => ({
+      id: String(w.id || `work_${idx + 1}`).slice(0, 64),
+      title: String(w.title || 'Repair Work').trim().slice(0, 160),
+      amount: Math.max(0, Number(w.amount ?? 0)),
+    }));
+
+  const status = normalizeServiceBookingStatus(row.status);
+  const trackingStage =
+    row.trackingStage != null
+      ? normalizePartnerTrackingStage(row.trackingStage)
+      : status === 'completed'
+        ? 'completed'
+        : status === 'on_the_way'
+          ? 'on_the_way'
+          : status === 'picked_up'
+            ? 'picked_up'
+            : 'pending';
+
+  return {
+    id: resolvedDocId,
+    docId: resolvedDocId,
+    bookingId: String(row.bookingId || resolvedDocId),
+    userId: String(row.userId || ''),
+    customerName: String(row.customerName || 'Customer'),
+    phoneNumber: String(row.phoneNumber || ''),
+    address: String(row.address || ''),
+    pincode: row.pincode ? String(row.pincode) : '',
+    customerLat: row.customerLat != null ? Number(row.customerLat) : undefined,
+    customerLng: row.customerLng != null ? Number(row.customerLng) : undefined,
+    pickupLocation: row.pickupLocation ? String(row.pickupLocation) : '',
+    pickupLat: row.pickupLat != null ? Number(row.pickupLat) : undefined,
+    pickupLng: row.pickupLng != null ? Number(row.pickupLng) : undefined,
+    pickedUpAt: normalizeTimestampValue(row.pickedUpAt),
+    partnerLat: row.partnerLat != null ? Number(row.partnerLat) : undefined,
+    partnerLng: row.partnerLng != null ? Number(row.partnerLng) : undefined,
+    trackingStage,
+    lastTrackedAt: normalizeTimestampValue(row.lastTrackedAt),
+    issueNotes: row.issueNotes ? String(row.issueNotes) : '',
+    preferredTime: row.preferredTime ? String(row.preferredTime) : '',
+    services,
+    servicesSummary:
+      String(row.servicesSummary || '') ||
+      services.map(s => `${s.name}${s.quantity > 1 ? ` × ${s.quantity}` : ''}`).join(', '),
+    subtotal: Math.max(0, Number(row.subtotal ?? 0)),
+    visitingCharge: Math.max(0, Number(row.visitingCharge ?? 0)),
+    totalEstimate: Math.max(0, Number(row.totalEstimate ?? 0)),
+    workItems,
+    workTotal: row.workTotal != null ? Math.max(0, Number(row.workTotal)) : undefined,
+    commissionAmount:
+      row.commissionAmount != null ? Math.max(0, Number(row.commissionAmount)) : undefined,
+    commissionSettled: Boolean(row.commissionSettled),
+    commissionSettledAt: normalizeTimestampValue(row.commissionSettledAt),
+    commissionSettledBy: row.commissionSettledBy ? String(row.commissionSettledBy) : '',
+    workCompletedAt: normalizeTimestampValue(row.workCompletedAt),
+    status,
+    technicianId: row.technicianId ? String(row.technicianId) : '',
+    technicianName: row.technicianName ? String(row.technicianName) : '',
+    technicianPhone: row.technicianPhone ? String(row.technicianPhone) : '',
+    createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
+    updatedAt: normalizeTimestampValue(row.updatedAt),
+  };
+}
+
+export function mapServiceBookingToDb(booking: Partial<ServiceBooking>) {
+  const cleanServices = (booking.services || []).slice(0, 30).map(s => {
+    const basePrice = Math.max(0, Number(s.basePrice ?? 0));
+    const quantity = Math.max(1, Math.round(Number(s.quantity ?? 1)));
+    return {
+      serviceId: String(s.serviceId || '').slice(0, 128),
+      name: String(s.name || 'Service').trim().slice(0, 200),
+      malayalamName: String(s.malayalamName || '').trim().slice(0, 200),
+      category: normalizeServiceCategory(s.category),
+      basePrice,
+      quantity,
+      lineTotal: Math.max(0, Number(s.lineTotal ?? basePrice * quantity)),
+    };
+  });
+
+  const cleanWorkItems = (booking.workItems || []).slice(0, 30).map((w, idx) => ({
+    id: String(w.id || `work_${idx + 1}`).slice(0, 64),
+    title: String(w.title || 'Repair Work').trim().slice(0, 160),
+    amount: Math.max(0, Number(w.amount ?? 0)),
+  }));
+
+  const subtotal = Math.max(0, Number(booking.subtotal ?? 0));
+  const visitingCharge = Math.max(0, Number(booking.visitingCharge ?? 0));
+
+  const payload: Record<string, any> = {
+    bookingId: String(booking.bookingId || `SRV${Date.now()}`).slice(0, 64),
+    userId: String(booking.userId || 'guest').slice(0, 128),
+    customerName: (String(booking.customerName || 'Customer').trim() || 'Customer').slice(0, 120),
+    phoneNumber: String(booking.phoneNumber || '').trim().slice(0, 30),
+    address: String(booking.address || '').trim().slice(0, 500),
+    pincode: String(booking.pincode || '').trim().slice(0, 20),
+    pickupLocation: String(booking.pickupLocation || '').trim().slice(0, 300),
+    trackingStage: normalizePartnerTrackingStage(booking.trackingStage),
+    issueNotes: String(booking.issueNotes || '').trim().slice(0, 1500),
+    preferredTime: String(booking.preferredTime || 'Anytime Today').trim().slice(0, 120),
+    services: cleanServices,
+    servicesSummary: String(booking.servicesSummary || '').trim().slice(0, 2000),
+    subtotal,
+    visitingCharge,
+    totalEstimate: Math.max(0, Number(booking.totalEstimate ?? subtotal + visitingCharge)),
+    workItems: cleanWorkItems,
+    commissionSettled: Boolean(booking.commissionSettled),
+    status: normalizeServiceBookingStatus(booking.status),
+    technicianId: String(booking.technicianId || '').trim().slice(0, 128),
+    technicianName: String(booking.technicianName || '').trim().slice(0, 120),
+    technicianPhone: String(booking.technicianPhone || '').trim().slice(0, 30),
+    createdAt: String(booking.createdAt || new Date().toISOString()).slice(0, 100),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (booking.customerLat != null) payload.customerLat = Number(booking.customerLat);
+  if (booking.customerLng != null) payload.customerLng = Number(booking.customerLng);
+  if (booking.pickupLat != null) payload.pickupLat = Number(booking.pickupLat);
+  if (booking.pickupLng != null) payload.pickupLng = Number(booking.pickupLng);
+  if (booking.partnerLat != null) payload.partnerLat = Number(booking.partnerLat);
+  if (booking.partnerLng != null) payload.partnerLng = Number(booking.partnerLng);
+  if (booking.pickedUpAt) payload.pickedUpAt = String(booking.pickedUpAt).slice(0, 100);
+  if (booking.lastTrackedAt) payload.lastTrackedAt = String(booking.lastTrackedAt).slice(0, 100);
+  if (booking.workTotal != null) payload.workTotal = Math.max(0, Number(booking.workTotal));
+  if (booking.commissionAmount != null) {
+    payload.commissionAmount = Math.max(0, Number(booking.commissionAmount));
+  }
+  if (booking.commissionSettledAt) {
+    payload.commissionSettledAt = String(booking.commissionSettledAt).slice(0, 100);
+  }
+  if (booking.commissionSettledBy) {
+    payload.commissionSettledBy = String(booking.commissionSettledBy).slice(0, 120);
+  }
+  if (booking.workCompletedAt) {
+    payload.workCompletedAt = String(booking.workCompletedAt).slice(0, 100);
+  }
+
+  return payload;
+}
+
 

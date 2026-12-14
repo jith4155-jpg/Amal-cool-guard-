@@ -559,6 +559,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         applyRemoteUserOrders(user, remoteDocs);
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore bookings listener offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'bookings');
       }
     );
@@ -579,6 +583,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loadPromoterSales(user, myPromoter);
       },
       error => {
+        if ((error as any)?.code === 'unavailable') {
+          console.warn('Firestore promoter_sales listener offline fallback:', error.message);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'promoter_sales');
       }
     );

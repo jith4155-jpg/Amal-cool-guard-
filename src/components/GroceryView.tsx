@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   addDoc,
   collection,
@@ -11,28 +11,38 @@ import {
 import { auth, db, mapGroceryItemFromDb, mapGroceryPackageFromDb, toAppUser } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { ThemeSwitcher } from '../context/ThemeContext';
-import { LanguageSelector } from '../context/LanguageContext';
+import { LanguageSelector, useLanguage } from '../context/LanguageContext';
 import LocationPickerModal from './LocationPickerModal';
 import {
   GROCERY_CATEGORIES,
   GROCERY_EXPRESS_HERO_IMAGE,
+  calculateGroceryDeliveryFee,
+  calculateProportionalPrice,
+  getCompatibleUnits,
   getGroceryCart,
   getGroceryCategoryImage,
+  getItemBaseRate,
   getLocalGroceryItems,
   getLocalGroceryPackages,
+  getPackagePackItems,
   mergeRemoteGroceryItems,
   mergeRemoteGroceryPackages,
+  parseWeightExpression,
   saveGroceryCart,
+  syncDeletedGroceryIds,
+  syncDeletedGroceryPackageIds,
   type GroceryCartEntry,
   type GroceryCategory,
   type GroceryItem,
   type GroceryPackage,
+  type GroceryUnitKind,
   type GroceryUnitOption,
 } from '../utils/groceryStore';
 import {
   DEFAULT_PAYMENT_SETTINGS,
   getLocalOrders,
   getPaymentSettings,
+  isGrocerySectionEnabled,
   isPaymentSettingsDirty,
   saveAllOrders,
   savePaymentSettingsSync,
@@ -48,8 +58,20 @@ import {
   type GatewayFailurePayload,
 } from '../utils/paymentGateway';
 
+const ORDERED_CATEGORY_IDS: GroceryCategory[] = [
+  'Rice, Grains & Staples',
+  'Vegetables & Fruits',
+  'Fresh Fish & Meat',
+  'Oil & Masala',
+  'Household & Daily Essentials',
+];
+
 export default function GroceryView() {
+  const navigate = useNavigate();
   const { user, profile } = useAuth();
+  const { lang } = useLanguage();
+  const isMl = lang === 'ml';
+
   const [items, setItems] = useState<GroceryItem[]>(() => getLocalGroceryItems());
   const [packages, setPackages] = useState<GroceryPackage[]>(() => getLocalGroceryPackages());
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
@@ -60,7 +82,17 @@ export default function GroceryView() {
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | GroceryCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedUnits, setSelectedUnits] = useState<Record<string, string>>({});
+  const [itemSelections, setItemSelections] = useState<
+    Record<
+      string,
+      {
+        mode: 'preset' | 'custom';
+        presetLabel: string;
+        customAmount: string;
+        customUnit: GroceryUnitKind;
+      }
+    >
+  >({});
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [cart, setCart] = useState<GroceryCartEntry[]>(() => getGroceryCart());
 
@@ -70,6 +102,7 @@ export default function GroceryView() {
   );
 
   const [showCartDrawer, setShowCartDrawer] = useState(false);
+  const [showLiveBill, setShowLiveBill] = useState(false);
   const [checkoutForm, setCheckoutForm] = useState(() => ({
     customerName: profile?.name || user?.displayName || '',
     phoneNumber: profile?.mobile || '',
@@ -85,12 +118,25 @@ export default function GroceryView() {
   const [confirmedOrder, setConfirmedOrder] = useState<{
     orderId: string;
     total: number;
+    deliveryCharge: number;
     paymentMethod: 'COD' | 'ONLINE';
     paymentId?: string;
     itemsCount: number;
     summary: string;
     eta: string;
   } | null>(null);
+
+  const storeBrandName = isMl ? 'അമൽ ഡെയ്‌ലി മാർട്ട്' : 'Amal Daily Mart';
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = isMl
+      ? 'അമൽ ഡെയ്‌ലി മാർട്ട് — ഹൈപ്പർലോക്കൽ ഗ്രോസറി & നിത്യോപയോഗ സാധനങ്ങൾ'
+      : 'Amal Daily Mart — Hyperlocal Grocery & Daily Essentials';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [isMl]);
 
   useEffect(() => {
     setCheckoutForm(prev => ({
@@ -145,9 +191,18 @@ export default function GroceryView() {
       doc(db, 'settings', 'payment'),
       snap => {
         if (!snap.exists() || isPaymentSettingsDirty()) return;
+        const remoteData = snap.data() as Partial<StorePaymentSettings>;
+        if (Array.isArray(remoteData.deletedGroceryIds)) {
+          syncDeletedGroceryIds(remoteData.deletedGroceryIds);
+          setItems(getLocalGroceryItems());
+        }
+        if (Array.isArray(remoteData.deletedGroceryPackageIds)) {
+          syncDeletedGroceryPackageIds(remoteData.deletedGroceryPackageIds);
+          setPackages(getLocalGroceryPackages());
+        }
         const merged = savePaymentSettingsSync({
           ...DEFAULT_PAYMENT_SETTINGS,
-          ...(snap.data() as Partial<StorePaymentSettings>),
+          ...remoteData,
         });
         latestSettingsRef.current = merged;
         setPaymentSettings(merged);
@@ -166,7 +221,21 @@ export default function GroceryView() {
     };
   }, []);
 
-  const isGroceryEnabled = paymentSettings.enableGroceryTab !== false;
+  const orderedCategories = useMemo(() => {
+    const byId = new Map(GROCERY_CATEGORIES.map(c => [c.id, c]));
+    return ORDERED_CATEGORY_IDS.map(id => byId.get(id)).filter(
+      (c): c is (typeof GROCERY_CATEGORIES)[number] => Boolean(c)
+    );
+  }, []);
+
+  const isGroceryEnabled = isGrocerySectionEnabled(paymentSettings);
+
+  useEffect(() => {
+    if (!isGroceryEnabled) {
+      navigate('/', { replace: true });
+    }
+  }, [isGroceryEnabled, navigate]);
+
   const visibleItems = useMemo(
     () => items.filter(it => it.visible !== false),
     [items]
@@ -182,26 +251,112 @@ export default function GroceryView() {
     return visibleItems.filter(it => {
       if (selectedCategory !== 'all' && it.category !== selectedCategory) return false;
       if (!q) return true;
+      const catMeta = GROCERY_CATEGORIES.find(c => c.id === it.category);
       return (
         it.name.toLowerCase().includes(q) ||
         (it.malayalamName || '').toLowerCase().includes(q) ||
-        it.category.toLowerCase().includes(q)
+        it.category.toLowerCase().includes(q) ||
+        (catMeta?.title || '').toLowerCase().includes(q) ||
+        (catMeta?.mlTitle || '').toLowerCase().includes(q) ||
+        (it.unitOptions || []).some(u => u.label.toLowerCase().includes(q))
       );
     });
   }, [visibleItems, selectedCategory, searchQuery]);
 
-  const getActiveUnitOption = (item: GroceryItem): GroceryUnitOption => {
+  const getItemPrimaryName = (item: { name: string; malayalamName?: string }) =>
+    isMl ? item.malayalamName?.trim() || item.name : item.name;
+
+  const getItemSecondaryName = (item: { name: string; malayalamName?: string }) => {
+    const ml = item.malayalamName?.trim() || '';
+    if (isMl) return ml && ml !== item.name ? item.name : '';
+    return ml && ml !== item.name ? ml : '';
+  };
+
+  const getPkgPrimaryTitle = (pkg: GroceryPackage) =>
+    isMl ? pkg.malayalamTitle?.trim() || pkg.title : pkg.title;
+
+  const resolveItemSelection = (item: GroceryItem) => {
     const opts =
       item.unitOptions && item.unitOptions.length > 0
         ? item.unitOptions
         : [{ label: item.unit || '1kg', price: item.price, discountPrice: item.discountPrice }];
-    const chosenLabel = selectedUnits[item.id];
-    return opts.find(o => o.label === chosenLabel) || opts[0];
+    const existingCartEntry = cart.find(c => !c.isPackage && c.itemId === item.id);
+    const saved = itemSelections[item.id];
+
+    let sel = saved;
+    if (!sel) {
+      if (existingCartEntry) {
+        const matchedPreset = opts.find(
+          o => o.label.toLowerCase() === existingCartEntry.unitLabel.toLowerCase()
+        );
+        if (matchedPreset) {
+          const parsed = parseWeightExpression(matchedPreset.label);
+          sel = {
+            mode: 'preset',
+            presetLabel: matchedPreset.label,
+            customAmount: parsed ? String(parsed.amount) : '1',
+            customUnit: parsed ? parsed.unit : 'kg',
+          };
+        } else {
+          const parsed = parseWeightExpression(existingCartEntry.unitLabel);
+          sel = {
+            mode: 'custom',
+            presetLabel: opts[0].label,
+            customAmount: parsed ? String(parsed.amount) : '1',
+            customUnit: parsed ? parsed.unit : 'kg',
+          };
+        }
+      } else {
+        const firstOpt = opts[0];
+        const parsed = parseWeightExpression(firstOpt.label);
+        sel = {
+          mode: 'preset',
+          presetLabel: firstOpt.label,
+          customAmount: parsed ? String(parsed.amount) : '1',
+          customUnit: parsed ? parsed.unit : 'kg',
+        };
+      }
+    }
+
+    if (sel.mode === 'custom') {
+      const num = Number(sel.customAmount);
+      if (!Number.isFinite(num) || num <= 0) {
+        return {
+          selection: sel,
+          unitOpts: opts,
+          unitLabel: `${sel.customAmount || '0'} ${sel.customUnit}`,
+          salePrice: 0,
+          mrpPrice: 0,
+          isValidWeight: false,
+        };
+      }
+      const calc = calculateProportionalPrice(item, num, sel.customUnit);
+      return {
+        selection: sel,
+        unitOpts: opts,
+        unitLabel: calc.unitLabel,
+        salePrice: calc.salePrice,
+        mrpPrice: calc.mrpPrice,
+        isValidWeight: true,
+      };
+    }
+
+    const activePreset = opts.find(o => o.label === sel.presetLabel) || opts[0];
+    const salePrice =
+      activePreset.discountPrice > 0 ? activePreset.discountPrice : activePreset.price;
+    const mrpPrice = Math.max(salePrice, activePreset.price);
+    return {
+      selection: sel,
+      unitOpts: opts,
+      unitLabel: activePreset.label,
+      salePrice,
+      mrpPrice,
+      isValidWeight: true,
+    };
   };
 
-  const getCartQuantity = (itemId: string, unitLabel: string): number => {
-    const key = `${itemId}::${unitLabel}`;
-    return cart.find(c => c.key === key)?.quantity || 0;
+  const getItemCartQuantity = (itemId: string): number => {
+    return cart.find(c => !c.isPackage && c.itemId === itemId)?.quantity || 0;
   };
 
   const getPackageCartQuantity = (pkgId: string): number => {
@@ -209,23 +364,94 @@ export default function GroceryView() {
     return cart.find(c => c.key === key)?.quantity || 0;
   };
 
+  const syncCartVariantInPlace = (
+    item: GroceryItem,
+    unitLabel: string,
+    salePrice: number,
+    mrpPrice: number
+  ) => {
+    const existing = cart.find(c => !c.isPackage && c.itemId === item.id);
+    if (!existing) return;
+    const canonicalKey = `item::${item.id}`;
+    const nextCart = cart.map(c =>
+      !c.isPackage && c.itemId === item.id
+        ? {
+            ...c,
+            key: canonicalKey,
+            unitLabel,
+            price: salePrice,
+            originalPrice: Math.max(salePrice, mrpPrice),
+          }
+        : c
+    );
+    setCart(saveGroceryCart(nextCart));
+  };
+
+  const handleSelectPreset = (item: GroceryItem, opt: GroceryUnitOption) => {
+    const parsed = parseWeightExpression(opt.label);
+    const salePrice = opt.discountPrice > 0 ? opt.discountPrice : opt.price;
+    const mrpPrice = Math.max(salePrice, opt.price);
+    setItemSelections(prev => ({
+      ...prev,
+      [item.id]: {
+        mode: 'preset',
+        presetLabel: opt.label,
+        customAmount: parsed ? String(parsed.amount) : '1',
+        customUnit: parsed ? parsed.unit : 'kg',
+      },
+    }));
+    syncCartVariantInPlace(item, opt.label, salePrice, mrpPrice);
+  };
+
+  const handleCustomAmountChange = (item: GroceryItem, rawAmount: string) => {
+    const current = resolveItemSelection(item).selection;
+    const nextSel = {
+      ...current,
+      mode: 'custom' as const,
+      customAmount: rawAmount,
+    };
+    setItemSelections(prev => ({ ...prev, [item.id]: nextSel }));
+    const parsedNum = Number(rawAmount);
+    if (Number.isFinite(parsedNum) && parsedNum > 0) {
+      const calc = calculateProportionalPrice(item, parsedNum, nextSel.customUnit);
+      syncCartVariantInPlace(item, calc.unitLabel, calc.salePrice, calc.mrpPrice);
+    }
+  };
+
+  const handleCustomUnitChange = (item: GroceryItem, nextUnit: GroceryUnitKind) => {
+    const current = resolveItemSelection(item).selection;
+    const nextSel = {
+      ...current,
+      mode: 'custom' as const,
+      customUnit: nextUnit,
+    };
+    setItemSelections(prev => ({ ...prev, [item.id]: nextSel }));
+    const parsedNum = Number(nextSel.customAmount);
+    if (Number.isFinite(parsedNum) && parsedNum > 0) {
+      const calc = calculateProportionalPrice(item, parsedNum, nextUnit);
+      syncCartVariantInPlace(item, calc.unitLabel, calc.salePrice, calc.mrpPrice);
+    }
+  };
+
   const updateCartItem = (item: GroceryItem, unitOpt: GroceryUnitOption, delta: number) => {
-    const key = `${item.id}::${unitOpt.label}`;
-    const existing = cart.find(c => c.key === key);
+    const canonicalKey = `item::${item.id}`;
+    const existing = cart.find(c => !c.isPackage && c.itemId === item.id);
+    const salePrice = unitOpt.discountPrice > 0 ? unitOpt.discountPrice : unitOpt.price;
+    const mrpPrice = Math.max(salePrice, unitOpt.price);
     let nextCart: GroceryCartEntry[];
 
     if (!existing && delta > 0) {
       nextCart = [
         ...cart,
         {
-          key,
+          key: canonicalKey,
           itemId: item.id,
           name: item.name,
           malayalamName: item.malayalamName,
           category: item.category,
           unitLabel: unitOpt.label,
-          price: unitOpt.discountPrice > 0 ? unitOpt.discountPrice : unitOpt.price,
-          originalPrice: unitOpt.price,
+          price: salePrice,
+          originalPrice: mrpPrice,
           quantity: 1,
           imageUrl: item.imageUrl || getGroceryCategoryImage(item.category),
         },
@@ -233,10 +459,21 @@ export default function GroceryView() {
     } else if (existing) {
       const nextQty = existing.quantity + delta;
       if (nextQty <= 0) {
-        nextCart = cart.filter(c => c.key !== key);
+        nextCart = cart.filter(c => !(!c.isPackage && c.itemId === item.id));
       } else {
         const capped = item.stock > 0 ? Math.min(item.stock, nextQty) : nextQty;
-        nextCart = cart.map(c => (c.key === key ? { ...c, quantity: capped } : c));
+        nextCart = cart.map(c =>
+          !c.isPackage && c.itemId === item.id
+            ? {
+                ...c,
+                key: canonicalKey,
+                unitLabel: unitOpt.label,
+                price: salePrice,
+                originalPrice: mrpPrice,
+                quantity: capped,
+              }
+            : c
+        );
       }
     } else {
       nextCart = cart;
@@ -284,6 +521,32 @@ export default function GroceryView() {
     setCart(saveGroceryCart(nextCart));
   };
 
+  const adjustEntryQuantity = (entry: GroceryCartEntry, delta: number) => {
+    const matchedItem = items.find(i => i.id === entry.itemId);
+    const matchedPkg = packages.find(p => p.id === entry.itemId);
+    if (entry.isPackage) {
+      if (matchedPkg) {
+        updateCartPackage(matchedPkg, delta);
+        return;
+      }
+    } else if (matchedItem) {
+      updateCartItem(
+        matchedItem,
+        {
+          label: entry.unitLabel,
+          price: entry.originalPrice,
+          discountPrice: entry.price,
+        },
+        delta
+      );
+      return;
+    }
+    const next = cart
+      .map(c => (c.key === entry.key ? { ...c, quantity: c.quantity + delta } : c))
+      .filter(c => c.quantity > 0);
+    setCart(saveGroceryCart(next));
+  };
+
   const cartSummary = useMemo(() => {
     let totalItems = 0;
     let totalAmount = 0;
@@ -299,6 +562,32 @@ export default function GroceryView() {
       totalSavings: Math.max(0, Math.round(totalMrp - totalAmount)),
     };
   }, [cart]);
+
+  const deliveryInfo = useMemo(
+    () => calculateGroceryDeliveryFee(cartSummary.totalAmount, paymentSettings),
+    [cartSummary.totalAmount, paymentSettings]
+  );
+
+  const deliveryPolicyLabel = useMemo(() => {
+    if (deliveryInfo.mode === 'free' || (deliveryInfo.mode === 'fixed' && deliveryInfo.configuredFee === 0)) {
+      return isMl ? 'സൗജന്യ ലോക്കൽ ഡെലിവറി' : 'FREE Local Delivery';
+    }
+    if (deliveryInfo.mode === 'fixed') {
+      return isMl
+        ? `ഡെലിവറി ചാർജ്: ₹${deliveryInfo.configuredFee}`
+        : `Delivery Charge: ₹${deliveryInfo.configuredFee}`;
+    }
+    if (deliveryInfo.isFree) {
+      return isMl
+        ? `സൗജന്യ ഡെലിവറി (₹${deliveryInfo.freeThreshold}+ ഓർഡറുകൾക്ക്)`
+        : `FREE Delivery (Orders ₹${deliveryInfo.freeThreshold}+)`;
+    }
+    return isMl
+      ? `₹${deliveryInfo.freeThreshold}-ന് മുകളിൽ സൗജന്യം (അല്ലെങ്കിൽ ₹${deliveryInfo.configuredFee})`
+      : `FREE above ₹${deliveryInfo.freeThreshold} (else ₹${deliveryInfo.configuredFee})`;
+  }, [deliveryInfo, isMl]);
+
+  const grandTotal = cartSummary.totalAmount + deliveryInfo.deliveryFee;
 
   const codAllowed = paymentSettings.enableCOD !== false;
   const onlineAllowed =
@@ -330,7 +619,9 @@ export default function GroceryView() {
     if (method === 'ONLINE' && (!options?.gatewayVerified || !verifiedPaymentId)) {
       setGatewayFailure({
         code: 'UNVERIFIED_PAYMENT',
-        message: 'Payment Failed or Cancelled — Order Not Placed',
+        message: isMl
+          ? 'പേയ്‌മെന്റ് പരാജയപ്പെട്ടു അല്ലെങ്കിൽ റദ്ദാക്കി — ഓർഡർ നൽകിയിട്ടില്ല'
+          : 'Payment Failed or Cancelled — Order Not Placed',
         at: new Date().toLocaleTimeString(),
       });
       return;
@@ -342,7 +633,11 @@ export default function GroceryView() {
     const cleanPincode = checkoutForm.pincode.trim();
 
     if (!cleanName || cleanPhone.length < 8 || !cleanAddress) {
-      setCheckoutError('Please enter your name, mobile number, and local delivery address.');
+      setCheckoutError(
+        isMl
+          ? 'ദയവായി നിങ്ങളുടെ പേര്, മൊബൈൽ നമ്പർ, ഡെലിവറി വിലാസം എന്നിവ നൽകുക.'
+          : 'Please enter your name, mobile number, and local delivery address.'
+      );
       return;
     }
 
@@ -392,18 +687,24 @@ export default function GroceryView() {
       .map(c =>
         c.isPackage
           ? `🎁 ${c.name} [Combo Pack] (Qty: ${c.quantity}) [${c.itemsList || ''}] ₹${c.price * c.quantity}`
-          : `${c.name} (${c.unitLabel} × ${c.quantity}) ₹${c.price * c.quantity}`
+          : `${getItemPrimaryName(c)} (${c.unitLabel} × ${c.quantity}) ₹${c.price * c.quantity}`
       )
       .join(', ')
       .slice(0, 2000);
     const headlineTitle =
       cart.length === 1
-        ? `${cart[0].name} (${cart[0].unitLabel})`
-        : `${cart.length} Fresh Items: ${cart[0].name} + ${cart.length - 1} more`;
+        ? `${getItemPrimaryName(cart[0])} (${cart[0].unitLabel})`
+        : `${cart.length} ${isMl ? 'സാധനങ്ങൾ' : 'Items'}: ${getItemPrimaryName(cart[0])} + ${cart.length - 1} ${isMl ? 'കൂടുതൽ' : 'more'}`;
     const firstImg = cart[0]?.imageUrl || GROCERY_EXPRESS_HERO_IMAGE;
     const safeImg = typeof firstImg === 'string' && firstImg.length <= 800000 ? firstImg : '';
 
     const isPaidOnline = method === 'ONLINE' && options?.gatewayVerified && verifiedPaymentId;
+    const latestDeliveryCalc = calculateGroceryDeliveryFee(
+      cartSummary.totalAmount,
+      latestSettingsRef.current
+    );
+    const finalPayableTotal = cartSummary.totalAmount + latestDeliveryCalc.deliveryFee;
+
     const bookingPayload = {
       orderId: orderId.slice(0, 64),
       userId: currentUid,
@@ -421,9 +722,9 @@ export default function GroceryView() {
       gstPercent: 0,
       gstAmount: 0,
       gstNumber: '',
-      deliveryCharge: 0,
-      estimatedDeliveryDays: '30–45 Mins Local Delivery',
-      price: cartSummary.totalAmount,
+      deliveryCharge: latestDeliveryCalc.deliveryFee,
+      estimatedDeliveryDays: isMl ? '30–45 മിനിറ്റ് ലോക്കൽ ഡെലിവറി' : '30–45 Mins Local Delivery',
+      price: finalPayableTotal,
       customerName: cleanName.slice(0, 120),
       phoneNumber: cleanPhone.slice(0, 30),
       address: cleanAddress.slice(0, 500),
@@ -449,6 +750,11 @@ export default function GroceryView() {
       deliveryPartnerName: '',
       deliveryPartnerPhone: '',
       deliveryBoyStatus: 'unassigned',
+      pickupAddress: latestSettingsRef.current.pickupAddress || latestSettingsRef.current.pickupName || 'Amal Daily Mart Hub',
+      pickupLat: latestSettingsRef.current.pickupLat ?? 11.2588,
+      pickupLng: latestSettingsRef.current.pickupLng ?? 75.7804,
+      ...(savedLocation?.lat != null ? { dropLat: savedLocation.lat } : {}),
+      ...(savedLocation?.lng != null ? { dropLng: savedLocation.lng } : {}),
       createdAt: serverTimestamp(),
     };
 
@@ -465,17 +771,19 @@ export default function GroceryView() {
 
       setConfirmedOrder({
         orderId,
-        total: cartSummary.totalAmount,
+        total: finalPayableTotal,
+        deliveryCharge: latestDeliveryCalc.deliveryFee,
         paymentMethod: method,
         paymentId: isPaidOnline ? verifiedPaymentId : undefined,
         itemsCount: cartSummary.totalItems,
         summary: itemsSummaryText,
-        eta: '30–45 Mins Local Delivery',
+        eta: isMl ? '30–45 മിനിറ്റിൽ ലോക്കൽ ഡെലിവറി' : '30–45 Mins Local Delivery',
       });
       setCart(saveGroceryCart([]));
       setShowCartDrawer(false);
+      setShowLiveBill(false);
     } catch (err: any) {
-      console.error('[Grocery Checkout] Failed saving order to collection "bookings":', {
+      console.error('[Amal Daily Mart Checkout] Failed saving order to collection "bookings":', {
         collection: 'bookings',
         code: err?.code,
         message: err?.message,
@@ -483,7 +791,9 @@ export default function GroceryView() {
       setCheckoutError(
         err?.message
           ? `Order could not be placed: ${err.message}`
-          : 'Unable to send grocery order right now. Please try again.'
+          : isMl
+            ? 'ഓർഡർ നൽകാൻ സാധിച്ചില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.'
+            : 'Unable to send grocery order right now. Please try again.'
       );
     } finally {
       setSubmittingOrder(false);
@@ -501,7 +811,11 @@ export default function GroceryView() {
       checkoutForm.phoneNumber.trim().length < 8 ||
       !checkoutForm.address.trim()
     ) {
-      setCheckoutError('Please enter your Name, Phone Number, and Local Delivery Address.');
+      setCheckoutError(
+        isMl
+          ? 'ദയവായി നിങ്ങളുടെ പേര്, മൊബൈൽ നമ്പർ, ഡെലിവറി വിലാസം എന്നിവ നൽകുക.'
+          : 'Please enter your Name, Phone Number, and Local Delivery Address.'
+      );
       return;
     }
 
@@ -510,16 +824,22 @@ export default function GroceryView() {
       return;
     }
 
+    const latestDeliveryCalc = calculateGroceryDeliveryFee(
+      cartSummary.totalAmount,
+      latestSettingsRef.current
+    );
+    const payableGrandTotal = cartSummary.totalAmount + latestDeliveryCalc.deliveryFee;
+
     setProcessingGateway(true);
     await runPaymentGatewaySdkCheckout({
       settings: latestSettingsRef.current,
-      payableAmount: cartSummary.totalAmount,
-      description: `Fresh Grocery Order (${cartSummary.totalItems} items)`,
+      payableAmount: payableGrandTotal,
+      description: `${storeBrandName} (${cartSummary.totalItems} ${isMl ? 'സാധനങ്ങൾ' : 'items'})`,
       customerName: checkoutForm.customerName,
       phoneNumber: checkoutForm.phoneNumber,
       email: user?.email || '',
       productId: cart[0]?.itemId || 'grocery_basket',
-      productName: `Grocery Basket (${cartSummary.totalItems} items)`,
+      productName: `${storeBrandName} (${cartSummary.totalItems} items)`,
       methodChannel: 'Gateway',
       themeColor: '#059669',
       onSuccess: async paymentId => {
@@ -538,44 +858,32 @@ export default function GroceryView() {
   };
 
   if (!isGroceryEnabled) {
-    return (
-      <div className="theme-page min-h-screen pb-24">
-        <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
-          <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
-            <h1 className="font-display text-base sm:text-lg font-extrabold text-[var(--text-primary)]">
-              Amal Fresh &amp; Grocery
-            </h1>
-            <div className="flex items-center gap-1.5">
-              <ThemeSwitcher compact />
-              <LanguageSelector compact />
-            </div>
-          </div>
-        </header>
-        <div className="max-w-lg mx-auto p-6 mt-8">
-          <div className="theme-card rounded-2xl border p-8 text-center space-y-3">
-            <p className="text-3xl">🛒</p>
-            <h2 className="font-display text-lg font-extrabold text-[var(--text-primary)]">
-              Grocery &amp; Daily Essentials Paused
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Our local express grocery section is currently hidden by the store admin. Browse our main cooling gear storefront anytime.
-            </p>
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center theme-cta-btn h-10 px-5 rounded-xl text-xs font-extrabold"
-            >
-              Go to Store Home →
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const gatewayMeta = parseGatewayMetaFromSettings(paymentSettings);
+  const quickSearchChips = isMl
+    ? [
+        { label: 'മട്ട അരി', query: 'മട്ട അരി' },
+        { label: 'ജയ അരി', query: 'ജയ അരി' },
+        { label: 'പഞ്ചസാര', query: 'പഞ്ചസാര' },
+        { label: 'തക്കാളി', query: 'തക്കാളി' },
+        { label: 'വെളിച്ചെണ്ണ', query: 'വെളിച്ചെണ്ണ' },
+        { label: 'ചിക്കൻ', query: 'ചിക്കൻ' },
+        { label: 'മത്തി', query: 'മത്തി' },
+      ]
+    : [
+        { label: 'Matta Rice', query: 'Matta Rice' },
+        { label: 'Jaya Rice', query: 'Jaya Rice' },
+        { label: 'Sugar', query: 'Sugar' },
+        { label: 'Tomato', query: 'Tomato' },
+        { label: 'Coconut Oil', query: 'Coconut Oil' },
+        { label: 'Chicken', query: 'Chicken' },
+        { label: 'Sardines', query: 'Sardines' },
+      ];
 
   return (
-    <div className="theme-page min-h-screen pb-28">
+    <div className="theme-page min-h-screen pb-32">
       {/* Top Bar */}
       <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
@@ -588,10 +896,12 @@ export default function GroceryView() {
             </div>
             <div className="min-w-0">
               <h1 className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)] truncate leading-tight">
-                Amal Fresh &amp; Mart
+                {storeBrandName}
               </h1>
               <p className="text-[11px] font-bold text-emerald-600 truncate">
-                30–45 Mins Local Delivery · Our Delivery Partner
+                {isMl
+                  ? '30–45 മിനിറ്റിനുള്ളിൽ ഡെലിവറി'
+                  : '30–45 Mins Local Delivery'}
               </p>
             </div>
           </div>
@@ -604,7 +914,7 @@ export default function GroceryView() {
             >
               <span>📍</span>
               <span className="truncate">
-                {savedLocation?.displayName || 'Set Local Area'}
+                {savedLocation?.displayName || (isMl ? 'സ്ഥലം തിരഞ്ഞെടുക്കുക' : 'Set Local Area')}
               </span>
             </button>
             <ThemeSwitcher compact />
@@ -617,14 +927,14 @@ export default function GroceryView() {
               <span>🧺</span>
               <span>{cartSummary.totalItems}</span>
               {cartSummary.totalAmount > 0 && (
-                <span className="hidden xs:inline">· ₹{cartSummary.totalAmount}</span>
+                <span className="hidden xs:inline">· ₹{grandTotal}</span>
               )}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-3 space-y-5">
+      <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-3 space-y-4">
         {/* Mobile Location Strip */}
         <button
           type="button"
@@ -632,9 +942,13 @@ export default function GroceryView() {
           className="sm:hidden w-full theme-card border rounded-xl px-3 py-2 flex items-center justify-between text-xs cursor-pointer"
         >
           <span className="font-bold text-[var(--text-primary)] truncate">
-            📍 Deliver to: {savedLocation?.displayName || 'Tap to choose local area'}
+            📍 {isMl ? 'ഡെലിവറി സ്ഥലം' : 'Deliver to'}:{' '}
+            {savedLocation?.displayName ||
+              (isMl ? 'സ്ഥലം തിരഞ്ഞെടുക്കാൻ ടാപ്പ് ചെയ്യുക' : 'Tap to choose local area')}
           </span>
-          <span className="text-emerald-600 font-extrabold shrink-0 ml-2">Change</span>
+          <span className="text-emerald-600 font-extrabold shrink-0 ml-2">
+            {isMl ? 'മാറ്റുക' : 'Change'}
+          </span>
         </button>
 
         {/* Order Confirmed Screen (if just placed) */}
@@ -644,16 +958,24 @@ export default function GroceryView() {
               <div>
                 <p className="text-xs font-black uppercase tracking-wider text-emerald-700">
                   {confirmedOrder.paymentMethod === 'COD'
-                    ? '✓ Local COD Grocery Order Placed'
-                    : '✓ Payment Successful & Grocery Order Confirmed'}
+                    ? isMl
+                      ? `✓ ${storeBrandName} COD ഓർഡർ നൽകി`
+                      : `✓ ${storeBrandName} COD Order Placed`
+                    : isMl
+                      ? `✓ പേയ്‌മെന്റ് വിജയിച്ചു & ${storeBrandName} ഓർഡർ ഉറപ്പാക്കി`
+                      : `✓ Payment Successful & ${storeBrandName} Order Confirmed`}
                 </p>
                 <h2 className="font-display text-lg font-extrabold mt-0.5">
-                  Order #{confirmedOrder.orderId} · ₹{confirmedOrder.total}
+                  {isMl ? 'ഓർഡർ' : 'Order'} #{confirmedOrder.orderId} · ₹{confirmedOrder.total}
                 </h2>
                 <p className="text-xs font-semibold text-emerald-900 mt-1">
                   {confirmedOrder.paymentMethod === 'COD'
-                    ? `Cash on Delivery: Pay ₹${confirmedOrder.total} when our local delivery boy delivers your items (${confirmedOrder.eta}).`
-                    : `Paid Online (${confirmedOrder.paymentId}). Being packed now for ${confirmedOrder.eta}.`}
+                    ? isMl
+                      ? `ക്യാഷ് ഓൺ ഡെലിവറി: സാധനങ്ങൾ എത്തുമ്പോൾ ₹${confirmedOrder.total} നൽകുക (${confirmedOrder.eta}).`
+                      : `Cash on Delivery: Pay ₹${confirmedOrder.total} when our local delivery boy delivers your items (${confirmedOrder.eta}).`
+                    : isMl
+                      ? `ഓൺലൈൻ വഴി അടച്ചു (${confirmedOrder.paymentId}). ${confirmedOrder.eta}-നായി പായ്ക്ക് ചെയ്യുന്നു.`
+                      : `Paid Online (${confirmedOrder.paymentId}). Being packed now for ${confirmedOrder.eta}.`}
                 </p>
               </div>
               <button
@@ -661,7 +983,7 @@ export default function GroceryView() {
                 onClick={() => setConfirmedOrder(null)}
                 className="text-xs font-bold text-emerald-800 hover:underline shrink-0 cursor-pointer"
               >
-                Dismiss
+                {isMl ? 'അടയ്ക്കുക' : 'Dismiss'}
               </button>
             </div>
             <p className="text-[11px] bg-white/80 rounded-xl p-2.5 border border-emerald-200 text-emerald-900">
@@ -672,104 +994,122 @@ export default function GroceryView() {
                 to="/orders"
                 className="inline-flex items-center justify-center h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
               >
-                Track in My Orders →
+                {isMl ? 'എന്റെ ഓർഡറുകൾ കാണുക →' : 'Track in My Orders →'}
               </Link>
               <button
                 type="button"
                 onClick={() => setConfirmedOrder(null)}
                 className="h-9 px-4 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-xs font-bold cursor-pointer"
               >
-                Order More Groceries
+                {isMl ? 'കൂടുതൽ സാധനങ്ങൾ വാങ്ങുക' : 'Order More'}
               </button>
             </div>
           </section>
         )}
 
-        {/* Express Local Delivery Hero Banner */}
-        <section className="relative rounded-2xl overflow-hidden border shadow-xs">
-          <div className="grid grid-cols-1 md:grid-cols-12 bg-slate-900 text-white">
-            <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-center space-y-2.5">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-                Express Delivery by Our Delivery Partner · 30–45 Mins
-              </p>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold leading-tight">
-                Fresh Groceries, Coastal Fish &amp; Daily Home Essentials
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-200 max-w-xl">
-                Handpicked daily essentials delivered directly from our store by our own trusted local delivery boys — pay online or Cash on Delivery.
-              </p>
-              <div className="pt-1 flex items-center gap-2 text-[11px] font-bold text-emerald-200">
-                <span>⚡ 30–45 Mins Local Dispatch</span>
-                <span>·</span>
-                <span>💵 Cash on Delivery &amp; UPI Accepted</span>
+        {/* Prominent Top Search Bar & Category Filter */}
+        <section className="space-y-3">
+          <div className="theme-card border rounded-2xl p-3 space-y-2.5 shadow-2xs">
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+              <div className="relative flex-1">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder={
+                    isMl
+                      ? 'മട്ട അരി, പഞ്ചസാര, തക്കാളി, വെളിച്ചെണ്ണ എന്നിവ തിരയുക...'
+                      : 'Search Matta Rice, Jaya Rice, Sugar, Tomato, Coconut Oil...'
+                  }
+                  className="w-full h-11 pl-10 pr-9 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-slate-900/60 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <svg
+                  className="w-4 h-4 absolute left-3.5 top-3.5 text-emerald-600"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={isMl ? 'തിരയൽ മായ്ക്കുക' : 'Clear search'}
+                    className="absolute right-2.5 top-2.5 w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 text-xs font-bold flex items-center justify-center cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <span>🚚</span>
+                  <span>{deliveryPolicyLabel}</span>
+                </span>
+                <p className="text-xs font-bold text-[var(--text-muted)] tabular-nums">
+                  {filteredItems.length} {isMl ? 'ഇനങ്ങൾ' : 'items'}
+                </p>
               </div>
             </div>
-            <div className="md:col-span-5 h-44 md:h-56 relative">
-              <img
-                src={GROCERY_EXPRESS_HERO_IMAGE}
-                alt="Local delivery partner handing fresh grocery bag"
-                className="w-full h-full object-cover"
-              />
-              <div className="hidden md:block absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-slate-900 to-transparent" />
+
+            {/* Quick Shop Typing Chips */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10.5px] font-bold text-[var(--text-muted)]">
+                {isMl ? 'വേഗത്തിൽ തിരയാൻ:' : 'Quick Search:'}
+              </span>
+              {quickSearchChips.map(chip => (
+                <button
+                  key={chip.query}
+                  type="button"
+                  onClick={() =>
+                    setSearchQuery(prev =>
+                      prev.toLowerCase() === chip.query.toLowerCase() ? '' : chip.query
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                    searchQuery.toLowerCase() === chip.query.toLowerCase()
+                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
             </div>
           </div>
-        </section>
 
-        {/* Search + Quick Category Cards */}
-        <section className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
-            <div className="relative flex-1 max-w-md">
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search vegetables, fish, rice, dishwash..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border theme-card text-xs sm:text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <svg
-                className="w-4 h-4 absolute left-3 top-3 opacity-50"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
-            </div>
-            <p className="text-xs font-bold text-[var(--text-muted)] tabular-nums">
-              Showing {filteredItems.length} local items
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {/* Category Filter Tabs */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`rounded-2xl border p-3 text-left transition cursor-pointer flex flex-col justify-between ${
+              className={`rounded-2xl border p-2.5 text-left transition cursor-pointer flex flex-col justify-between ${
                 selectedCategory === 'all'
                   ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
                   : 'theme-card hover:border-emerald-400'
               }`}
             >
-              <span className="text-xs font-extrabold">All Daily Essentials</span>
+              <span className="text-xs font-extrabold">{isMl ? 'എല്ലാം (All)' : 'All Items'}</span>
               <span
                 className={`text-[10.5px] font-semibold mt-1 ${
                   selectedCategory === 'all' ? 'text-emerald-100' : 'text-[var(--text-muted)]'
                 }`}
               >
-                {visibleItems.length} items ready
+                {visibleItems.length} {isMl ? 'ലഭ്യമാണ്' : 'ready'}
               </span>
             </button>
 
-            {GROCERY_CATEGORIES.map(cat => {
+            {orderedCategories.map(cat => {
               const active = selectedCategory === cat.id;
               return (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`rounded-2xl border p-2.5 text-left transition cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-2xl border p-2 text-left transition cursor-pointer flex items-center gap-2 ${
                     active
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-500/30'
                       : 'theme-card hover:border-emerald-400'
@@ -777,15 +1117,15 @@ export default function GroceryView() {
                 >
                   <img
                     src={cat.imageUrl}
-                    alt={cat.title}
-                    className="w-11 h-11 rounded-xl object-cover shrink-0 border border-black/5"
+                    alt={isMl ? cat.mlTitle : cat.title}
+                    className="w-9 h-9 rounded-xl object-cover shrink-0 border border-black/5"
                   />
                   <div className="min-w-0">
-                    <p className="text-[11.5px] font-extrabold leading-tight line-clamp-2">
-                      {cat.title}
+                    <p className="text-[11px] font-extrabold leading-tight line-clamp-2">
+                      {isMl ? cat.mlTitle : cat.title}
                     </p>
-                    <p className="text-[10px] font-semibold text-emerald-700 truncate mt-0.5">
-                      {cat.mlTitle}
+                    <p className="text-[9.5px] font-semibold text-emerald-700 truncate mt-0.5">
+                      {isMl ? cat.title : cat.mlTitle}
                     </p>
                   </div>
                 </button>
@@ -794,23 +1134,482 @@ export default function GroceryView() {
           </div>
         </section>
 
-        {/* Admin-Created Pre-Made Grocery Combo Packages / Family Boxes */}
+        {/* Express Local Delivery Store Banner */}
+        <section className="relative rounded-2xl overflow-hidden border shadow-xs">
+          <div className="grid grid-cols-1 md:grid-cols-12 bg-slate-900 text-white">
+            <div className="md:col-span-8 p-4 sm:p-5 flex flex-col justify-center space-y-1.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                {storeBrandName} · {isMl ? '30–45 മിനിറ്റ് ലോക്കൽ ഡെലിവറി' : '30–45 Mins Express Delivery'}
+              </p>
+              <h2 className="font-display text-lg sm:text-xl font-extrabold leading-tight">
+                {isMl
+                  ? 'അരി, പലവ്യഞ്ജനങ്ങൾ, പച്ചക്കറി, മീൻ & നിത്യോപയോഗ സാധനങ്ങൾ'
+                  : 'Rice, Groceries, Fresh Veggies, Coastal Fish & Daily Essentials'}
+              </h2>
+              <p className="text-xs text-slate-200 max-w-xl">
+                {isMl
+                  ? 'ഓരോ സാധനത്തിനും ആവശ്യമായ തൂക്കം തിരഞ്ഞെടുത്ത് തത്സമയ വില കണ്ട് ഓർഡർ ചെയ്യാം — ക്യാഷ് ഓൺ ഡെലിവറിയും UPI-യും ലഭ്യമാണ്.'
+                  : 'Pick your exact weight or pack size, check live pricing side-by-side, and order directly with Cash on Delivery or Online Pay.'}
+              </p>
+            </div>
+            <div className="md:col-span-4 h-32 md:h-40 relative">
+              <img
+                src={GROCERY_EXPRESS_HERO_IMAGE}
+                alt={storeBrandName}
+                className="w-full h-full object-cover"
+              />
+              <div className="hidden md:block absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-slate-900 to-transparent" />
+            </div>
+          </div>
+        </section>
+
+        {/* Compact Product Search Bar Right Above Product List */}
+        <section className="theme-card border rounded-2xl p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2 shadow-2xs">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder={
+                isMl
+                  ? 'ഉൽപ്പന്നങ്ങൾ തിരയുക (മട്ട അരി, ജയ അരി, പഞ്ചസാര, തക്കാളി)...'
+                  : 'Search products right here (Matta Rice, Sugar, Tomato, Coconut Oil)...'
+              }
+              className="w-full h-10 pl-9 pr-8 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-slate-900/60 text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <svg
+              className="w-4 h-4 absolute left-3 top-3 text-emerald-600"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={isMl ? 'തിരയൽ മായ്ക്കുക' : 'Clear search'}
+                className="absolute right-2 top-2 w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 text-xs font-bold flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 px-1">
+            <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              {filteredItems.length} {isMl ? 'ഉൽപ്പന്നങ്ങൾ കാണിക്കുന്നു' : 'products shown'}
+            </span>
+          </div>
+        </section>
+
+        {/* Individual Products — Side-by-Side Weight Selection & Instant Price Column */}
+        {filteredItems.length === 0 ? (
+          <div className="theme-card rounded-2xl border p-8 text-center space-y-2">
+            <p className="text-2xl">🧺</p>
+            <p className="text-sm font-extrabold text-[var(--text-primary)]">
+              {isMl ? 'അനുയോജ്യമായ സാധനങ്ങൾ കണ്ടെത്തിയില്ല' : 'No matching items found'}
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              {isMl
+                ? 'മറ്റൊരു വിഭാഗം തിരഞ്ഞെടുക്കുകയോ തിരയൽ മാറ്റുകയോ ചെയ്യുക.'
+                : 'Try another category or clear your search filter.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('all');
+                setSearchQuery('');
+              }}
+              className="mt-2 h-9 px-4 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
+            >
+              {isMl ? 'എല്ലാ സാധനങ്ങളും കാണുക' : 'Show All Items'}
+            </button>
+          </div>
+        ) : (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs px-1">
+              <h2 className="font-display font-extrabold text-sm sm:text-base text-[var(--text-primary)]">
+                {isMl ? 'സാധനങ്ങൾ & തൂക്കമനുസരിച്ചുള്ള വില' : 'Products · Select Weight & Live Rate'}
+              </h2>
+              <span className="text-[11px] font-bold text-[var(--text-muted)]">
+                {isMl ? 'വലതുവശത്ത് കൃത്യമായ വില' : 'Tap weight for instant price'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {filteredItems.map(item => {
+                const resolved = resolveItemSelection(item);
+                const { selection, unitOpts, unitLabel, salePrice, mrpPrice, isValidWeight } =
+                  resolved;
+                const activeUnit: GroceryUnitOption = {
+                  label: unitLabel,
+                  price: mrpPrice,
+                  discountPrice: salePrice,
+                };
+                const baseRate = getItemBaseRate(item);
+                const compatibleUnits = getCompatibleUnits(item);
+                const discountPct =
+                  mrpPrice > salePrice && salePrice > 0
+                    ? Math.round(((mrpPrice - salePrice) / mrpPrice) * 100)
+                    : 0;
+                const inCartQty = getItemCartQuantity(item.id);
+                const outOfStock = item.stock <= 0;
+                const imgSrc = brokenImages[item.id]
+                  ? getGroceryCategoryImage(item.category)
+                  : item.imageUrl || getGroceryCategoryImage(item.category);
+                const primaryName = getItemPrimaryName(item);
+                const secondaryName = getItemSecondaryName(item);
+
+                return (
+                  <article
+                    key={item.id}
+                    className={`theme-card rounded-2xl border p-3 sm:p-3.5 shadow-2xs transition ${
+                      outOfStock ? 'opacity-75' : 'hover:border-emerald-400'
+                    }`}
+                  >
+                    <div className="flex items-stretch justify-between gap-2.5 sm:gap-3">
+                      {/* LEFT SIDE: Photo + Product Name + Preset Pills + Custom Weight Input */}
+                      <div className="flex gap-2.5 sm:gap-3 flex-1 min-w-0">
+                        <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-slate-100 relative overflow-hidden shrink-0 border border-black/5">
+                          <img
+                            src={imgSrc}
+                            alt={primaryName}
+                            onError={() =>
+                              setBrokenImages(prev => ({ ...prev, [item.id]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                          {discountPct > 0 && (
+                            <span className="absolute top-1 left-1 bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded tabular-nums">
+                              {discountPct}% OFF
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[9.5px] font-black px-1.5 py-0.5 rounded ${
+                                outOfStock
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {outOfStock
+                                ? isMl
+                                  ? 'സ്റ്റോക്കില്ല'
+                                  : 'Out of Stock'
+                                : isMl
+                                  ? 'ലഭ്യമാണ്'
+                                  : 'In Stock'}
+                            </span>
+                            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                              {isMl
+                                ? `അടിസ്ഥാന വില: ₹${baseRate.salePrice}/${baseRate.unitLabel}`
+                                : `Base: ₹${baseRate.salePrice}/${baseRate.unitLabel}`}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)] leading-snug line-clamp-2">
+                              {primaryName}
+                            </h3>
+                            {secondaryName && (
+                              <p className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
+                                {secondaryName}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Preset Weight Selector Pills */}
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
+                              {isMl ? 'പായ്ക്ക് / അളവ്:' : 'Quick Weight / Pack:'}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {unitOpts.map(opt => {
+                                const isSelected =
+                                  selection.mode === 'preset' && opt.label === unitLabel;
+                                return (
+                                  <button
+                                    key={opt.label}
+                                    type="button"
+                                    onClick={() => handleSelectPreset(item, opt)}
+                                    className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer tabular-nums ${
+                                      isSelected
+                                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                                        : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Custom Weight / Quantity Input + Unit Selector */}
+                          <div className="pt-0.5 space-y-1">
+                            <label className="block text-[10px] font-bold text-[var(--text-muted)]">
+                              {isMl
+                                ? 'ഇഷ്ടാനുസൃത തൂക്കം / അളവ് നൽകുക:'
+                                : 'Or Custom Weight / Qty:'}
+                            </label>
+                            <div
+                              className={`inline-flex items-center rounded-xl border overflow-hidden transition ${
+                                selection.mode === 'custom'
+                                  ? 'border-emerald-600 ring-2 ring-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/30'
+                                  : 'border-[var(--border-subtle)] bg-transparent'
+                              }`}
+                            >
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step="any"
+                                min="0.05"
+                                value={selection.customAmount}
+                                onFocus={() => {
+                                  if (selection.mode !== 'custom') {
+                                    setItemSelections(prev => ({
+                                      ...prev,
+                                      [item.id]: { ...selection, mode: 'custom' },
+                                    }));
+                                  }
+                                }}
+                                onChange={e => handleCustomAmountChange(item, e.target.value)}
+                                placeholder="e.g. 1.5"
+                                aria-label={
+                                  isMl
+                                    ? `${primaryName} തൂക്കം നൽകുക`
+                                    : `Enter custom weight for ${primaryName}`
+                                }
+                                className="w-16 sm:w-20 h-8 px-2 text-xs font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
+                              />
+                              <select
+                                value={selection.customUnit}
+                                onChange={e =>
+                                  handleCustomUnitChange(item, e.target.value as GroceryUnitKind)
+                                }
+                                aria-label={isMl ? 'യൂണിറ്റ്' : 'Unit'}
+                                className="h-8 px-1.5 border-l border-[var(--border-subtle)] text-[11px] font-extrabold bg-emerald-50/80 dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 outline-none cursor-pointer"
+                              >
+                                {compatibleUnits.map(u => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* RIGHT SIDE (Directly opposite weight selector): Live Rate + Add/Qty Control */}
+                      <div className="w-28 sm:w-32 shrink-0 border-l border-[var(--border-subtle)] pl-2.5 sm:pl-3 flex flex-col items-end justify-between text-right">
+                        <div className="space-y-0.5 tabular-nums">
+                          <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase">
+                            {isMl ? `${unitLabel} വില` : `${unitLabel} Rate`}
+                          </span>
+                          <p className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-400 leading-none">
+                            {isValidWeight ? `₹${salePrice}` : '₹--'}
+                          </p>
+                          {isValidWeight && mrpPrice > salePrice && (
+                            <p className="text-[11px] line-through text-[var(--text-muted)]">
+                              ₹{mrpPrice}
+                            </p>
+                          )}
+                          {inCartQty > 0 && (
+                            <span className="inline-block text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 mt-0.5">
+                              {isMl ? 'ബാസ്കറ്റിൽ' : 'In Basket'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="w-full flex flex-col items-end gap-1 pt-2">
+                          {outOfStock ? (
+                            <span className="text-[10.5px] font-extrabold text-rose-600">
+                              {isMl ? 'ലഭ്യമല്ല' : 'Sold Out'}
+                            </span>
+                          ) : inCartQty > 0 ? (
+                            <>
+                              <div className="inline-flex items-center rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden shadow-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartItem(item, activeUnit, -1)}
+                                  className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
+                                  aria-label="Decrease quantity"
+                                >
+                                  −
+                                </button>
+                                <span className="w-6 text-center tabular-nums">{inCartQty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartItem(item, activeUnit, 1)}
+                                  disabled={!isValidWeight}
+                                  className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer disabled:opacity-40"
+                                  aria-label="Increase quantity"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                = ₹{(isValidWeight ? salePrice : 0) * inCartQty}
+                              </span>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!isValidWeight}
+                              onClick={() => updateCartItem(item, activeUnit, 1)}
+                              className="w-full h-8 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs transition cursor-pointer shadow-2xs"
+                            >
+                              {isMl ? '+ ചേർക്കുക' : '+ Add'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Live Itemized Running Total Section (Inline when items are in basket) */}
+        {cart.length > 0 && (
+          <section
+            id="daily-mart-live-bill"
+            className="theme-card rounded-2xl border-2 border-emerald-500/60 p-4 space-y-3 shadow-sm"
+          >
+            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-2.5">
+              <div>
+                <h2 className="font-display text-sm sm:text-base font-black text-[var(--text-primary)]">
+                  🧾 {isMl ? `${storeBrandName} — തത്സമയ ബിൽ` : `${storeBrandName} — Live Itemized Bill`}
+                </h2>
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  {cartSummary.totalItems} {isMl ? 'സാധനങ്ങൾ തിരഞ്ഞെടുത്തു' : 'items added'} ·{' '}
+                  {deliveryPolicyLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCartDrawer(true)}
+                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+              >
+                {isMl ? 'തുടരുക →' : 'Continue →'}
+              </button>
+            </div>
+
+            <div className="divide-y divide-[var(--border-subtle)] text-xs tabular-nums">
+              {cart.map(entry => (
+                <div
+                  key={entry.key}
+                  className="py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-extrabold text-[var(--text-primary)] truncate">
+                      {getItemPrimaryName(entry)} - {entry.unitLabel}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      ₹{entry.price} × {entry.quantity}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="inline-flex items-center rounded-lg border border-emerald-500/50 text-xs font-extrabold">
+                      <button
+                        type="button"
+                        onClick={() => adjustEntryQuantity(entry, -1)}
+                        className="w-6 h-6 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="w-6 text-center">{entry.quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => adjustEntryQuantity(entry, 1)}
+                        className="w-6 h-6 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="font-black text-[var(--text-primary)] w-16 text-right">
+                      ₹{entry.price * entry.quantity}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl p-3 space-y-1.5 text-xs tabular-nums border border-emerald-200 dark:border-emerald-800/50">
+              <div className="flex justify-between text-[var(--text-muted)]">
+                <span>{isMl ? 'സാധനങ്ങളുടെ ആകെ തുക (Subtotal)' : 'Items Subtotal'}</span>
+                <span className="font-bold text-[var(--text-primary)]">
+                  ₹{cartSummary.totalAmount}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-[var(--text-muted)]">
+                <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
+                {deliveryInfo.deliveryFee === 0 ? (
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10.5px] font-black">
+                    {isMl ? 'സൗജന്യം (FREE)' : 'FREE'}
+                  </span>
+                ) : (
+                  <span className="font-extrabold text-[var(--text-primary)]">
+                    ₹{deliveryInfo.deliveryFee}
+                  </span>
+                )}
+              </div>
+              {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0 && (
+                <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-1 rounded-lg">
+                  {isMl
+                    ? `സൗജന്യ ഡെലിവറി ലഭിക്കാൻ ₹${deliveryInfo.amountToFree} കൂടി ചേർക്കുക!`
+                    : `Add ₹${deliveryInfo.amountToFree} more for FREE delivery!`}
+                </p>
+              )}
+              <div className="flex justify-between items-center font-black text-sm pt-1.5 border-t border-emerald-200 dark:border-emerald-800/60">
+                <span>{isMl ? 'ആകെ നൽകേണ്ട തുക (Grand Total)' : 'Grand Total'}</span>
+                <span className="text-emerald-700 dark:text-emerald-400 text-base">
+                  ₹{grandTotal}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCartDrawer(true)}
+              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm cursor-pointer tabular-nums"
+            >
+              {isMl
+                ? `തുടരുക · ₹${grandTotal} →`
+                : `Continue to Order Confirmation · ₹${grandTotal} →`}
+            </button>
+          </section>
+        )}
+
+        {/* Admin-Created Pre-Made Combo Packages / Family Boxes */}
         {paymentSettings.enableBundleBuilder !== false && visiblePackages.length > 0 && (
-          <section className="space-y-3">
+          <section className="space-y-3 pt-2">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
                   <h2 className="font-display text-base sm:text-lg font-black text-[var(--text-primary)]">
-                    🎁 Supermarket Combo Packs &amp; Family Boxes
+                    🎁 {isMl ? 'സൂപ്പർമാർക്കറ്റ് കോംബോ പായ്ക്കുകൾ' : 'Supermarket Combo Packs & Family Boxes'}
                   </h2>
                 </div>
                 <p className="text-xs text-[var(--text-muted)] font-medium">
-                  Curated all-in-one grocery packs with maximum savings · Added directly to basket
+                  {isMl
+                    ? 'കുടുംബത്തിന് ആവശ്യമായ സാധനങ്ങൾ ഉൾപ്പെടുന്ന പ്രത്യേക കോംബോ പായ്ക്കുകൾ'
+                    : 'Curated all-in-one grocery packs with maximum savings · Added directly to basket'}
                 </p>
               </div>
-              <span className="text-[11px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-300">
-                {visiblePackages.length} Combo Packs Ready
+              <span className="text-[11px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2.5 py-1 rounded-full border border-emerald-300 tabular-nums">
+                {visiblePackages.length} {isMl ? 'കോംബോ പായ്ക്കുകൾ ലഭ്യമാണ്' : 'Combo Packs Ready'}
               </span>
             </div>
 
@@ -828,12 +1627,8 @@ export default function GroceryView() {
                 const savings = Math.max(0, pkgOriginalPrice - pkgFinalPrice);
                 const inCartQty = getPackageCartQuantity(pkg.id);
                 const isOutOfStock = Number(pkg.stock ?? 30) <= 0;
-                const itemsArray = pkg.itemsList
-                  ? pkg.itemsList
-                      .split(/[,;\n]+/)
-                      .map(s => s.trim())
-                      .filter(Boolean)
-                  : [];
+                const packItemsList = getPackagePackItems(pkg);
+                const pkgTitle = getPkgPrimaryTitle(pkg);
 
                 return (
                   <article
@@ -844,7 +1639,7 @@ export default function GroceryView() {
                       <div className="aspect-[16/9] bg-emerald-900/10 relative overflow-hidden">
                         <img
                           src={pkg.imageUrl || GROCERY_EXPRESS_HERO_IMAGE}
-                          alt={pkg.title}
+                          alt={pkgTitle}
                           onError={e => {
                             (e.currentTarget as HTMLImageElement).src = GROCERY_EXPRESS_HERO_IMAGE;
                           }}
@@ -865,7 +1660,7 @@ export default function GroceryView() {
                         {isOutOfStock && (
                           <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                             <span className="bg-white text-slate-900 text-xs font-black px-3 py-1 rounded-lg">
-                              Out of Stock
+                              {isMl ? 'സ്റ്റോക്കില്ല' : 'Out of Stock'}
                             </span>
                           </div>
                         )}
@@ -874,34 +1669,33 @@ export default function GroceryView() {
                       <div className="p-3.5 space-y-2.5">
                         <div>
                           <h3 className="font-display font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight">
-                            {pkg.title}
+                            {pkgTitle}
                           </h3>
-                          {pkg.malayalamTitle && (
+                          {!isMl && pkg.malayalamTitle && (
                             <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
                               {pkg.malayalamTitle}
                             </p>
                           )}
                         </div>
 
-                        {/* Included Items Pills/List */}
                         <div className="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl p-2.5 border border-emerald-100 dark:border-emerald-900/40 space-y-1.5">
                           <p className="text-[10px] font-black uppercase tracking-wider text-emerald-900 dark:text-emerald-300 flex items-center gap-1">
-                            <span>📦</span> Included Inside:
+                            <span>📦</span> {isMl ? `പായ്ക്കിലുള്ള സാധനങ്ങൾ (${packItemsList.length}):` : `Included Inside (${packItemsList.length}):`}
                           </p>
-                          <div className="flex flex-wrap gap-1">
-                            {itemsArray.slice(0, 5).map((item, idx) => (
+                          <div className="flex flex-wrap gap-1.5">
+                            {packItemsList.map((packItem, idx) => (
                               <span
                                 key={idx}
-                                className="inline-flex items-center text-[10px] font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/60"
+                                className="inline-flex items-center gap-1 text-[10.5px] font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 px-2 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-800/60"
                               >
-                                ✓ {item}
+                                <span>✓ {packItem.name}</span>
+                                {packItem.weight && (
+                                  <span className="font-black text-emerald-700 dark:text-emerald-400">
+                                    · {packItem.weight}
+                                  </span>
+                                )}
                               </span>
                             ))}
-                            {itemsArray.length > 5 && (
-                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 px-1 py-0.5">
-                                +{itemsArray.length - 5} more items
-                              </span>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -922,12 +1716,11 @@ export default function GroceryView() {
                           </div>
                           {savings > 0 && (
                             <p className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400">
-                              You save ₹{savings} on this box
+                              {isMl ? `₹${savings} ലാഭം` : `You save ₹${savings} on this box`}
                             </p>
                           )}
                         </div>
 
-                        {/* Add to Cart / Quantity controls */}
                         <div>
                           {inCartQty > 0 ? (
                             <div className="inline-flex items-center rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xs">
@@ -959,7 +1752,7 @@ export default function GroceryView() {
                               onClick={() => updateCartPackage(pkg, 1)}
                               className="h-8 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer transition"
                             >
-                              <span>+ Add Pack</span>
+                              <span>{isMl ? '+ പായ്ക്ക് ചേർക്കുക' : '+ Add Pack'}</span>
                             </button>
                           )}
                         </div>
@@ -971,240 +1764,125 @@ export default function GroceryView() {
             </div>
           </section>
         )}
-
-        {/* Quick List / Note Order Option */}
-        {paymentSettings.enableQuickList !== false && (
-          <Link
-            to="/quick-list"
-            className="bg-gradient-to-r from-teal-600 to-emerald-600 text-white p-3.5 sm:p-4 rounded-2xl shadow-xs hover:shadow-md transition flex items-center justify-between gap-3 group"
-          >
-            <div className="space-y-0.5">
-              <span className="text-[9.5px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded">
-                📝 Quick Note Order
-              </span>
-              <h3 className="font-black text-sm sm:text-base leading-tight">
-                Type Daily Grocery List (Malayalam / English)
-              </h3>
-              <p className="text-[11px] text-emerald-100">
-                Type your daily essentials in simple text — our team packs and delivers!
-              </p>
-            </div>
-            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/20 group-hover:bg-white/30 flex items-center justify-center font-black text-sm sm:text-base shrink-0 transition">
-              →
-            </span>
-          </Link>
-        )}
-
-        {/* Product Grid */}
-        {filteredItems.length === 0 ? (
-          <div className="theme-card rounded-2xl border p-8 text-center space-y-2">
-            <p className="text-2xl">🧺</p>
-            <p className="text-sm font-extrabold text-[var(--text-primary)]">
-              No matching grocery items found
-            </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              Try another category or clear your search filter.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setSearchQuery('');
-              }}
-              className="mt-2 h-9 px-4 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
-            >
-              Show All Groceries
-            </button>
-          </div>
-        ) : (
-          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            {filteredItems.map(item => {
-              const unitOpts =
-                item.unitOptions && item.unitOptions.length > 0
-                  ? item.unitOptions
-                  : [
-                      {
-                        label: item.unit || '1kg',
-                        price: item.price,
-                        discountPrice: item.discountPrice,
-                      },
-                    ];
-              const activeUnit = getActiveUnitOption(item);
-              const salePrice =
-                activeUnit.discountPrice > 0 ? activeUnit.discountPrice : activeUnit.price;
-              const mrpPrice = Math.max(salePrice, activeUnit.price);
-              const discountPct =
-                mrpPrice > salePrice
-                  ? Math.round(((mrpPrice - salePrice) / mrpPrice) * 100)
-                  : 0;
-              const inCartQty = getCartQuantity(item.id, activeUnit.label);
-              const outOfStock = item.stock <= 0;
-              const imgSrc = brokenImages[item.id]
-                ? getGroceryCategoryImage(item.category)
-                : item.imageUrl || getGroceryCategoryImage(item.category);
-
-              return (
-                <article
-                  key={item.id}
-                  className="theme-card rounded-2xl border overflow-hidden flex flex-col justify-between shadow-2xs"
-                >
-                  <div>
-                    <div className="aspect-[4/3] bg-slate-100 relative overflow-hidden">
-                      <img
-                        src={imgSrc}
-                        alt={item.name}
-                        onError={() =>
-                          setBrokenImages(prev => ({ ...prev, [item.id]: true }))
-                        }
-                        className="w-full h-full object-cover"
-                      />
-                      {discountPct > 0 && (
-                        <span className="absolute top-2 left-2 bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs tabular-nums">
-                          {discountPct}% OFF
-                        </span>
-                      )}
-                      {outOfStock && (
-                        <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
-                          <span className="bg-white text-slate-900 text-[11px] font-black px-2.5 py-1 rounded-lg">
-                            Out of Stock
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="p-3 space-y-2">
-                      <p className="text-[10.5px] font-bold text-emerald-700 truncate">
-                        ⚡ {item.deliveryEta || '30–45 Mins Local Delivery'}
-                      </p>
-                      <div>
-                        <h3 className="text-xs sm:text-[13px] font-extrabold text-[var(--text-primary)] leading-snug line-clamp-2">
-                          {item.name}
-                        </h3>
-                        {item.malayalamName && (
-                          <p className="text-[11px] font-semibold text-[var(--text-muted)] truncate mt-0.5">
-                            {item.malayalamName}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Weight / Unit Options */}
-                      <div className="flex flex-wrap gap-1">
-                        {unitOpts.map(opt => {
-                          const isSelected = opt.label === activeUnit.label;
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() =>
-                                setSelectedUnits(prev => ({ ...prev, [item.id]: opt.label }))
-                              }
-                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition cursor-pointer tabular-nums ${
-                                isSelected
-                                  ? 'bg-emerald-600 text-white border-emerald-700'
-                                  : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:border-emerald-400'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
-                    <div className="tabular-nums">
-                      <span className="text-sm sm:text-base font-black text-[var(--text-primary)]">
-                        ₹{salePrice}
-                      </span>
-                      {mrpPrice > salePrice && (
-                        <span className="text-[11px] line-through text-[var(--text-muted)] ml-1">
-                          ₹{mrpPrice}
-                        </span>
-                      )}
-                    </div>
-
-                    {outOfStock ? (
-                      <span className="text-[11px] font-bold text-rose-600">Sold Out</span>
-                    ) : inCartQty > 0 ? (
-                      <div className="inline-flex items-center rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden shadow-xs">
-                        <button
-                          type="button"
-                          onClick={() => updateCartItem(item, activeUnit, -1)}
-                          className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
-                          aria-label="Decrease quantity"
-                        >
-                          −
-                        </button>
-                        <span className="w-6 text-center tabular-nums">{inCartQty}</span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartItem(item, activeUnit, 1)}
-                          className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
-                          aria-label="Increase quantity"
-                        >
-                          +
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => updateCartItem(item, activeUnit, 1)}
-                        className="h-8 px-3.5 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-600 hover:text-white font-extrabold text-xs transition cursor-pointer"
-                      >
-                        + Add
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        )}
       </main>
 
-      {/* Sticky Floating Basket Bar above Bottom Nav */}
+      {/* Sticky Floating Live Bill & Continue Bar above Bottom Nav */}
       {cartSummary.totalItems > 0 && !showCartDrawer && (
         <div className="fixed bottom-16 left-0 right-0 px-3 z-40 pointer-events-none">
-          <div className="max-w-3xl mx-auto pointer-events-auto">
-            <button
-              type="button"
-              onClick={() => setShowCartDrawer(true)}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl px-4 py-3 shadow-xl flex items-center justify-between gap-3 transition cursor-pointer"
-            >
-              <div className="text-left">
-                <p className="text-xs font-extrabold tabular-nums">
-                  {cartSummary.totalItems} {cartSummary.totalItems === 1 ? 'Item' : 'Items'} · ₹
-                  {cartSummary.totalAmount}
-                  {cartSummary.totalSavings > 0 && (
-                    <span className="text-emerald-200 font-bold ml-1.5">
-                      (Save ₹{cartSummary.totalSavings})
+          <div className="max-w-3xl mx-auto pointer-events-auto space-y-1.5">
+            {showLiveBill && (
+              <div className="theme-card border border-emerald-300 dark:border-emerald-700 rounded-2xl p-3.5 shadow-2xl space-y-2 text-xs">
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                  <span className="font-black text-[var(--text-primary)]">
+                    🧾 {isMl ? `${storeBrandName} തത്സമയ ബിൽ` : `${storeBrandName} Live Bill`} ({cartSummary.totalItems})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveBill(false)}
+                    className="text-[11px] font-bold text-[var(--text-muted)] hover:underline cursor-pointer"
+                  >
+                    {isMl ? 'മറയ്ക്കുക ▼' : 'Hide ▼'}
+                  </button>
+                </div>
+                <div className="space-y-1 max-h-40 overflow-y-auto pr-1 tabular-nums">
+                  {cart.map(c => (
+                    <div key={c.key} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[var(--text-primary)] font-semibold">
+                        {getItemPrimaryName(c)}{' '}
+                        <span className="text-[var(--text-muted)]">
+                          ({c.unitLabel} × {c.quantity})
+                        </span>
+                      </span>
+                      <span className="font-extrabold text-[var(--text-primary)] shrink-0">
+                        ₹{c.price * c.quantity}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-[var(--border-subtle)] pt-2 space-y-1 tabular-nums">
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>{isMl ? 'സാധനങ്ങളുടെ തുക' : 'Items Subtotal'}</span>
+                    <span className="font-bold text-[var(--text-primary)]">
+                      ₹{cartSummary.totalAmount}
                     </span>
-                  )}
-                </p>
-                <p className="text-[10.5px] text-emerald-100 font-semibold">
-                  30–45 Mins Local Delivery by Our Delivery Partner
-                </p>
+                  </div>
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
+                    <span
+                      className={`font-black ${
+                        deliveryInfo.deliveryFee === 0 ? 'text-emerald-600' : 'text-amber-600'
+                      }`}
+                    >
+                      {deliveryInfo.deliveryFee === 0
+                        ? isMl
+                          ? 'സൗജന്യം (FREE)'
+                          : 'FREE'
+                        : `₹${deliveryInfo.deliveryFee}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between font-black text-sm text-[var(--text-primary)] pt-1 border-t border-[var(--border-subtle)]">
+                    <span>{isMl ? 'ആകെ തുക' : 'Grand Total'}</span>
+                    <span className="text-emerald-600">₹{grandTotal}</span>
+                  </div>
+                </div>
               </div>
-              <span className="bg-white text-emerald-800 text-xs font-black px-3.5 py-1.5 rounded-xl shrink-0">
-                Checkout →
-              </span>
-            </button>
+            )}
+
+            <div className="bg-emerald-600 text-white rounded-2xl px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLiveBill(prev => !prev)}
+                className="text-left flex-1 min-w-0 cursor-pointer"
+              >
+                <p className="text-xs font-extrabold tabular-nums truncate">
+                  {cartSummary.totalItems} {isMl ? 'ഇനങ്ങൾ' : cartSummary.totalItems === 1 ? 'Item' : 'Items'} ·{' '}
+                  {isMl ? 'തുക' : 'Subtotal'} ₹{cartSummary.totalAmount} +{' '}
+                  {deliveryInfo.deliveryFee === 0
+                    ? isMl
+                      ? 'സൗജന്യ ഡെലിവറി'
+                      : 'FREE Delivery'
+                    : isMl
+                      ? `ഡെലിവറി ₹${deliveryInfo.deliveryFee}`
+                      : `Delivery ₹${deliveryInfo.deliveryFee}`}{' '}
+                  = <span className="underline">₹{grandTotal}</span>
+                </p>
+                <p className="text-[10.5px] text-emerald-100 font-semibold truncate">
+                  {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0
+                    ? isMl
+                      ? `സൗജന്യ ഡെലിവറിക്ക് ₹${deliveryInfo.amountToFree} കൂടി ചേർക്കുക`
+                      : `Add ₹${deliveryInfo.amountToFree} more for FREE delivery`
+                    : showLiveBill
+                      ? isMl
+                        ? 'ബിൽ മറയ്ക്കാൻ ടാപ്പ് ചെയ്യുക ▼'
+                        : 'Tap to hide live bill ▼'
+                      : isMl
+                        ? 'ബിൽ വിവരങ്ങൾ കാണാൻ ടാപ്പ് ചെയ്യുക ▲'
+                        : 'Tap to view itemized bill ▲'}
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCartDrawer(true)}
+                className="bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-black px-3.5 py-2 rounded-xl shrink-0 cursor-pointer"
+              >
+                {isMl ? `തുടരുക · ₹${grandTotal} →` : `Continue · ₹${grandTotal} →`}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Grocery Basket & Express Checkout Drawer */}
+      {/* Final Order Confirmation & Checkout Drawer */}
       {showCartDrawer && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="theme-card w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border shadow-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
                 <h2 className="font-display text-base font-extrabold text-[var(--text-primary)]">
-                  🧺 Fresh Grocery Basket ({cartSummary.totalItems})
+                  🧺 {storeBrandName} · {isMl ? 'ഓർഡർ സ്ഥിരീകരണം' : 'Order Confirmation'} ({cartSummary.totalItems})
                 </h2>
                 <p className="text-[11px] font-bold text-emerald-600">
-                  Express 30–45 Mins Local Delivery · Free Doorstep Delivery
+                  {isMl ? '30–45 മിനിറ്റിൽ ലോക്കൽ ഡെലിവറി' : '30–45 Mins Local Delivery'} · {deliveryPolicyLabel}
                 </p>
               </div>
               <button
@@ -1220,134 +1898,74 @@ export default function GroceryView() {
               <div className="py-8 text-center space-y-2">
                 <p className="text-3xl">🧺</p>
                 <p className="text-xs font-bold text-[var(--text-muted)]">
-                  Your grocery basket is empty. Add fresh vegetables, fish, rice, or essentials first.
+                  {isMl
+                    ? 'നിങ്ങളുടെ ബാസ്കറ്റ് ശൂന്യമാണ്. ആദ്യം സാധനങ്ങൾ ചേർക്കുക.'
+                    : 'Your basket is empty. Add rice, vegetables, fish, oil, or essentials first.'}
                 </p>
               </div>
             ) : (
               <form onSubmit={handleCheckoutSubmit} className="space-y-4">
                 {/* Itemized List */}
                 <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                  {cart.map(entry => {
-                    const matchedItem = items.find(i => i.id === entry.itemId);
-                    const matchedPkg = packages.find(p => p.id === entry.itemId);
-                    return (
-                      <div
-                        key={entry.key}
-                        className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-[var(--border-subtle)]"
-                      >
-                        <img
-                          src={entry.imageUrl}
-                          alt={entry.name}
-                          className="w-11 h-11 rounded-lg object-cover shrink-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-extrabold text-[var(--text-primary)] truncate">
-                            {entry.isPackage ? `🎁 ${entry.name}` : entry.name}
+                  {cart.map(entry => (
+                    <div
+                      key={entry.key}
+                      className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-[var(--border-subtle)]"
+                    >
+                      <img
+                        src={entry.imageUrl}
+                        alt={getItemPrimaryName(entry)}
+                        className="w-11 h-11 rounded-lg object-cover shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-extrabold text-[var(--text-primary)] truncate">
+                          {entry.isPackage ? `🎁 ${getItemPrimaryName(entry)}` : getItemPrimaryName(entry)}
+                        </p>
+                        {entry.isPackage && entry.itemsList && (
+                          <p className="text-[10px] text-emerald-700 dark:text-emerald-400 line-clamp-1">
+                            {entry.itemsList}
                           </p>
-                          {entry.isPackage && entry.itemsList && (
-                            <p className="text-[10px] text-emerald-700 dark:text-emerald-400 line-clamp-1">
-                              Includes: {entry.itemsList}
-                            </p>
-                          )}
-                          <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                            {entry.unitLabel} · ₹{entry.price} each{' '}
-                            {entry.originalPrice > entry.price && (
-                              <span className="line-through text-slate-400">
-                                ₹{entry.originalPrice}
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <div className="inline-flex items-center rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (entry.isPackage) {
-                                if (matchedPkg) {
-                                  updateCartPackage(matchedPkg, -1);
-                                } else {
-                                  const next = cart
-                                    .map(c =>
-                                      c.key === entry.key ? { ...c, quantity: c.quantity - 1 } : c
-                                    )
-                                    .filter(c => c.quantity > 0);
-                                  setCart(saveGroceryCart(next));
-                                }
-                              } else if (matchedItem) {
-                                updateCartItem(
-                                  matchedItem,
-                                  {
-                                    label: entry.unitLabel,
-                                    price: entry.originalPrice,
-                                    discountPrice: entry.price,
-                                  },
-                                  -1
-                                );
-                              } else {
-                                const next = cart
-                                  .map(c =>
-                                    c.key === entry.key ? { ...c, quantity: c.quantity - 1 } : c
-                                  )
-                                  .filter(c => c.quantity > 0);
-                                setCart(saveGroceryCart(next));
-                              }
-                            }}
-                            className="w-6 h-7 hover:bg-emerald-700 cursor-pointer"
-                          >
-                            −
-                          </button>
-                          <span className="w-6 text-center tabular-nums">{entry.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (entry.isPackage) {
-                                if (matchedPkg) {
-                                  updateCartPackage(matchedPkg, 1);
-                                } else {
-                                  const next = cart.map(c =>
-                                    c.key === entry.key ? { ...c, quantity: c.quantity + 1 } : c
-                                  );
-                                  setCart(saveGroceryCart(next));
-                                }
-                              } else if (matchedItem) {
-                                updateCartItem(
-                                  matchedItem,
-                                  {
-                                    label: entry.unitLabel,
-                                    price: entry.originalPrice,
-                                    discountPrice: entry.price,
-                                  },
-                                  1
-                                );
-                              } else {
-                                const next = cart.map(c =>
-                                  c.key === entry.key ? { ...c, quantity: c.quantity + 1 } : c
-                                );
-                                setCart(saveGroceryCart(next));
-                              }
-                            }}
-                            className="w-6 h-7 hover:bg-emerald-700 cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
+                        )}
+                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                          {entry.unitLabel} · ₹{entry.price} × {entry.quantity} ={' '}
+                          <b className="text-[var(--text-primary)]">
+                            ₹{entry.price * entry.quantity}
+                          </b>
+                        </p>
                       </div>
-                    );
-                  })}
+                      <div className="inline-flex items-center rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
+                        <button
+                          type="button"
+                          onClick={() => adjustEntryQuantity(entry, -1)}
+                          className="w-6 h-7 hover:bg-emerald-700 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="w-6 text-center tabular-nums">{entry.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => adjustEntryQuantity(entry, 1)}
+                          className="w-6 h-7 hover:bg-emerald-700 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Delivery Address Form */}
                 <div className="space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-extrabold text-[var(--text-primary)]">
-                      Local Delivery Address
+                      {isMl ? 'ഡെലിവറി വിലാസം' : 'Local Delivery Address'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowLocationModal(true)}
                       className="text-emerald-600 font-extrabold hover:underline cursor-pointer"
                     >
-                      📍 Pick GPS Location
+                      📍 {isMl ? 'GPS വഴി സ്ഥലം തിരഞ്ഞെടുക്കുക' : 'Pick GPS Location'}
                     </button>
                   </div>
 
@@ -1355,7 +1973,7 @@ export default function GroceryView() {
                     <input
                       type="text"
                       required
-                      placeholder="Full Name"
+                      placeholder={isMl ? 'പേര് (Full Name)' : 'Full Name'}
                       value={checkoutForm.customerName}
                       onChange={e =>
                         setCheckoutForm(prev => ({ ...prev, customerName: e.target.value }))
@@ -1365,7 +1983,7 @@ export default function GroceryView() {
                     <input
                       type="tel"
                       required
-                      placeholder="Mobile Number (10 digits)"
+                      placeholder={isMl ? 'മൊബൈൽ നമ്പർ (10 അക്കങ്ങൾ)' : 'Mobile Number (10 digits)'}
                       value={checkoutForm.phoneNumber}
                       onChange={e =>
                         setCheckoutForm(prev => ({ ...prev, phoneNumber: e.target.value }))
@@ -1377,7 +1995,9 @@ export default function GroceryView() {
                     <input
                       type="text"
                       required
-                      placeholder="House / Landmark / Street"
+                      placeholder={
+                        isMl ? 'വീട്ടുപേര് / ലാൻഡ്മാർക്ക് / സ്ഥലം' : 'House / Landmark / Street'
+                      }
                       value={checkoutForm.address}
                       onChange={e =>
                         setCheckoutForm(prev => ({ ...prev, address: e.target.value }))
@@ -1386,7 +2006,7 @@ export default function GroceryView() {
                     />
                     <input
                       type="text"
-                      placeholder="Pincode"
+                      placeholder={isMl ? 'പിൻകോഡ്' : 'Pincode'}
                       value={checkoutForm.pincode}
                       onChange={e =>
                         setCheckoutForm(prev => ({ ...prev, pincode: e.target.value }))
@@ -1398,7 +2018,9 @@ export default function GroceryView() {
 
                 {/* Payment Method Selection */}
                 <div className="space-y-2 text-xs">
-                  <p className="font-extrabold text-[var(--text-primary)]">Payment Method</p>
+                  <p className="font-extrabold text-[var(--text-primary)]">
+                    {isMl ? 'പേയ്‌മെന്റ് രീതി' : 'Payment Method'}
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {codAllowed && (
                       <button
@@ -1413,9 +2035,13 @@ export default function GroceryView() {
                             : 'border-[var(--border-subtle)]'
                         }`}
                       >
-                        <p className="font-extrabold">💵 Cash on Delivery (COD)</p>
+                        <p className="font-extrabold">
+                          💵 {isMl ? 'ക്യാഷ് ഓൺ ഡെലിവറി (COD)' : 'Cash on Delivery (COD)'}
+                        </p>
                         <p className="text-[10.5px] opacity-80 mt-0.5">
-                          Pay our local delivery boy on delivery
+                          {isMl
+                            ? 'ഡെലിവറി ബോയ് വരുമ്പോൾ പണം നൽകുക'
+                            : 'Pay our local delivery boy on delivery'}
                         </p>
                       </button>
                     )}
@@ -1433,11 +2059,17 @@ export default function GroceryView() {
                             : 'border-[var(--border-subtle)]'
                         }`}
                       >
-                        <p className="font-extrabold">💳 Online Pay (UPI / Card)</p>
+                        <p className="font-extrabold">
+                          💳 {isMl ? 'ഓൺലൈൻ പേയ്‌മെന്റ് (UPI / കാർഡ്)' : 'Online Pay (UPI / Card)'}
+                        </p>
                         <p className="text-[10.5px] opacity-80 mt-0.5">
                           {gatewayMeta.hasApiKey
-                            ? 'Instant gateway checkout'
-                            : 'Requires Admin API Key'}
+                            ? isMl
+                              ? 'വേഗത്തിലുള്ള ഓൺലൈൻ പേയ്‌മെന്റ്'
+                              : 'Instant gateway checkout'
+                            : isMl
+                              ? 'അഡ്മിൻ API കീ ആവശ്യമാണ്'
+                              : 'Requires Admin API Key'}
                         </p>
                       </button>
                     )}
@@ -1445,7 +2077,9 @@ export default function GroceryView() {
 
                   {checkoutForm.paymentMethod === 'ONLINE' && !gatewayMeta.hasApiKey && (
                     <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                      Online Payment Gateway is not active yet. Please add the Payment Gateway API Key in the Admin Panel, or select Cash on Delivery (COD).
+                      {isMl
+                        ? 'ഓൺലൈൻ പേയ്‌മെന്റ് ഗേറ്റ്‌വേ ഇപ്പോൾ സജീവമല്ല. ക്യാഷ് ഓൺ ഡെലിവറി (COD) തിരഞ്ഞെടുക്കുക.'
+                        : 'Online Payment Gateway is not active yet. Please add the Payment Gateway API Key in the Admin Panel, or select Cash on Delivery (COD).'}
                     </p>
                   )}
                 </div>
@@ -1462,24 +2096,72 @@ export default function GroceryView() {
                   </p>
                 )}
 
-                <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
-                  <div className="flex items-center justify-between text-sm font-black tabular-nums">
-                    <span>Payable Total</span>
-                    <span className="text-emerald-700">₹{cartSummary.totalAmount}</span>
+                {/* Complete Itemized Bill & Delivery Breakdown */}
+                <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-2xl p-3.5 space-y-2 text-xs tabular-nums">
+                  <div className="flex justify-between text-[var(--text-muted)]">
+                    <span>
+                      {isMl
+                        ? `സാധനങ്ങളുടെ തുക (${cartSummary.totalItems} എണ്ണം)`
+                        : `Items Subtotal (${cartSummary.totalItems} items)`}
+                    </span>
+                    <span className="font-bold text-[var(--text-primary)]">
+                      ₹{cartSummary.totalAmount}
+                    </span>
                   </div>
+                  {cartSummary.totalSavings > 0 && (
+                    <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
+                      <span>{isMl ? 'ആകെ ലാഭം' : 'Savings'}</span>
+                      <span>−₹{cartSummary.totalSavings}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center text-[var(--text-muted)]">
+                    <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
+                    {deliveryInfo.deliveryFee === 0 ? (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10.5px] font-black">
+                        {isMl ? 'സൗജന്യം (FREE)' : 'FREE'}
+                      </span>
+                    ) : (
+                      <span className="font-extrabold text-[var(--text-primary)]">
+                        ₹{deliveryInfo.deliveryFee}
+                      </span>
+                    )}
+                  </div>
+                  {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0 && (
+                    <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-1.5 rounded-xl">
+                      {isMl
+                        ? `₹${deliveryInfo.freeThreshold}-ന് മുകളിൽ സൗജന്യ ഡെലിവറി! (₹${deliveryInfo.amountToFree} കൂടി ചേർക്കൂ)`
+                        : `Add ₹${deliveryInfo.amountToFree} more to unlock FREE delivery (above ₹${deliveryInfo.freeThreshold})!`}
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between text-sm font-black pt-2 border-t border-emerald-200 dark:border-emerald-800/60">
+                    <span>{isMl ? 'ആകെ നൽകേണ്ട തുക (Grand Total)' : 'Grand Total'}</span>
+                    <span className="text-emerald-700 dark:text-emerald-400 text-base">
+                      ₹{grandTotal}
+                    </span>
+                  </div>
+                </div>
 
+                <div className="pt-1 space-y-2">
                   <button
                     type="submit"
                     disabled={submittingOrder || processingGateway || (!codAllowed && !onlineAllowed)}
                     className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md transition disabled:opacity-60 cursor-pointer tabular-nums"
                   >
                     {processingGateway
-                      ? 'Opening Payment Gateway...'
+                      ? isMl
+                        ? 'പേയ്‌മെന്റ് ഗേറ്റ്‌വേ തുറക്കുന്നു...'
+                        : 'Opening Payment Gateway...'
                       : submittingOrder
-                        ? 'Placing Local Grocery Order...'
+                        ? isMl
+                          ? 'ഓർഡർ നൽകുന്നു...'
+                          : 'Placing Order...'
                         : checkoutForm.paymentMethod === 'ONLINE'
-                          ? `Pay ₹${cartSummary.totalAmount}`
-                          : `Confirm COD Order · ₹${cartSummary.totalAmount}`}
+                          ? isMl
+                            ? `പണമടച്ച് ബുക്കിംഗ് സ്ഥിരീകരിക്കുക · ₹${grandTotal}`
+                            : `Pay & Confirm Booking · ₹${grandTotal}`
+                          : isMl
+                            ? `ബുക്കിംഗ് സ്ഥിരീകരിക്കുക / ഓർഡർ നൽകുക · ₹${grandTotal}`
+                            : `Confirm Booking / Place Order · ₹${grandTotal}`}
                   </button>
                 </div>
               </form>
@@ -1499,7 +2181,7 @@ export default function GroceryView() {
             pincode: loc.pincode || prev.pincode,
           }));
         }}
-        title="Set Local Grocery Delivery Location"
+        title={isMl ? `${storeBrandName} — ഡെലിവറി സ്ഥലം` : `${storeBrandName} — Delivery Location`}
       />
     </div>
   );
