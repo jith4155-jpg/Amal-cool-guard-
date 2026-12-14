@@ -1239,7 +1239,7 @@ export default function GroceryView() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
               {filteredItems.map(item => {
                 const resolved = resolveItemSelection(item);
                 const { selection, unitOpts, unitLabel, salePrice, mrpPrice, isValidWeight } =
@@ -1266,210 +1266,189 @@ export default function GroceryView() {
                 return (
                   <article
                     key={item.id}
-                    className={`theme-card rounded-2xl border p-3 sm:p-3.5 shadow-2xs transition ${
+                    className={`theme-card rounded-2xl border p-3 flex flex-col justify-between gap-3 shadow-2xs transition ${
                       outOfStock ? 'opacity-75' : 'hover:border-emerald-400'
                     }`}
                   >
-                    <div className="flex items-stretch justify-between gap-2.5 sm:gap-3">
-                      {/* LEFT SIDE: Photo + Product Name + Preset Pills + Custom Weight Input */}
-                      <div className="flex gap-2.5 sm:gap-3 flex-1 min-w-0">
-                        <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-slate-100 relative overflow-hidden shrink-0 border border-black/5">
-                          <img
-                            src={imgSrc}
-                            alt={primaryName}
-                            onError={() =>
-                              setBrokenImages(prev => ({ ...prev, [item.id]: true }))
-                            }
-                            className="w-full h-full object-cover"
-                          />
-                          {discountPct > 0 && (
-                            <span className="absolute top-1 left-1 bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded tabular-nums">
-                              {discountPct}% OFF
-                            </span>
-                          )}
+                    {/* Top: Image + Badges */}
+                    <div className="relative w-full h-32 sm:h-36 rounded-xl bg-slate-100 overflow-hidden border border-black/5">
+                      <img
+                        src={imgSrc}
+                        alt={primaryName}
+                        onError={() =>
+                          setBrokenImages(prev => ({ ...prev, [item.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2 left-2 flex items-center gap-1 flex-wrap">
+                        <span
+                          className={`text-[9.5px] font-black px-1.5 py-0.5 rounded shadow-xs ${
+                            outOfStock
+                              ? 'bg-rose-100 text-rose-700'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {outOfStock
+                            ? isMl
+                              ? 'സ്റ്റോക്കില്ല'
+                              : 'Out of Stock'
+                            : isMl
+                              ? 'ലഭ്യമാണ്'
+                              : 'In Stock'}
+                        </span>
+                        {discountPct > 0 && (
+                          <span className="bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded tabular-nums shadow-xs">
+                            {discountPct}% OFF
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Middle: Title, Base Rate, Quick Weight Pills & Custom Weight Input */}
+                    <div className="space-y-2 flex-1 min-w-0">
+                      <div>
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          <span className="truncate">{item.category}</span>
+                          <span className="shrink-0">
+                            {isMl
+                              ? `₹${baseRate.salePrice}/${baseRate.unitLabel}`
+                              : `Base: ₹${baseRate.salePrice}/${baseRate.unitLabel}`}
+                          </span>
                         </div>
-
-                        <div className="flex-1 min-w-0 space-y-1.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-[9.5px] font-black px-1.5 py-0.5 rounded ${
-                                outOfStock
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-emerald-100 text-emerald-800'
-                              }`}
-                            >
-                              {outOfStock
-                                ? isMl
-                                  ? 'സ്റ്റോക്കില്ല'
-                                  : 'Out of Stock'
-                                : isMl
-                                  ? 'ലഭ്യമാണ്'
-                                  : 'In Stock'}
-                            </span>
-                            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                              {isMl
-                                ? `അടിസ്ഥാന വില: ₹${baseRate.salePrice}/${baseRate.unitLabel}`
-                                : `Base: ₹${baseRate.salePrice}/${baseRate.unitLabel}`}
-                            </span>
-                          </div>
-
-                          <div>
-                            <h3 className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)] leading-snug line-clamp-2">
-                              {primaryName}
-                            </h3>
-                            {secondaryName && (
-                              <p className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
-                                {secondaryName}
-                              </p>
-                            )}
-                          </div>
-
-                          {/* Preset Weight Selector Pills */}
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
-                              {isMl ? 'പായ്ക്ക് / അളവ്:' : 'Quick Weight / Pack:'}
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {unitOpts.map(opt => {
-                                const isSelected =
-                                  selection.mode === 'preset' && opt.label === unitLabel;
-                                return (
-                                  <button
-                                    key={opt.label}
-                                    type="button"
-                                    onClick={() => handleSelectPreset(item, opt)}
-                                    className={`px-2 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer tabular-nums ${
-                                      isSelected
-                                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
-                                        : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
-                                    }`}
-                                  >
-                                    {opt.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Custom Weight / Quantity Input + Unit Selector */}
-                          <div className="pt-0.5 space-y-1">
-                            <label className="block text-[10px] font-bold text-[var(--text-muted)]">
-                              {isMl
-                                ? 'ഇഷ്ടാനുസൃത തൂക്കം / അളവ് നൽകുക:'
-                                : 'Or Custom Weight / Qty:'}
-                            </label>
-                            <div
-                              className={`inline-flex items-center rounded-xl border overflow-hidden transition ${
-                                selection.mode === 'custom'
-                                  ? 'border-emerald-600 ring-2 ring-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/30'
-                                  : 'border-[var(--border-subtle)] bg-transparent'
-                              }`}
-                            >
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                step="any"
-                                min="0.05"
-                                value={selection.customAmount}
-                                onFocus={() => {
-                                  if (selection.mode !== 'custom') {
-                                    setItemSelections(prev => ({
-                                      ...prev,
-                                      [item.id]: { ...selection, mode: 'custom' },
-                                    }));
-                                  }
-                                }}
-                                onChange={e => handleCustomAmountChange(item, e.target.value)}
-                                placeholder="e.g. 1.5"
-                                aria-label={
-                                  isMl
-                                    ? `${primaryName} തൂക്കം നൽകുക`
-                                    : `Enter custom weight for ${primaryName}`
-                                }
-                                className="w-16 sm:w-20 h-8 px-2 text-xs font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
-                              />
-                              <select
-                                value={selection.customUnit}
-                                onChange={e =>
-                                  handleCustomUnitChange(item, e.target.value as GroceryUnitKind)
-                                }
-                                aria-label={isMl ? 'യൂണിറ്റ്' : 'Unit'}
-                                className="h-8 px-1.5 border-l border-[var(--border-subtle)] text-[11px] font-extrabold bg-emerald-50/80 dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 outline-none cursor-pointer"
-                              >
-                                {compatibleUnits.map(u => (
-                                  <option key={u} value={u}>
-                                    {u}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        </div>
+                        <h3 className="text-xs sm:text-sm font-extrabold text-[var(--text-primary)] leading-snug line-clamp-2 mt-0.5">
+                          {primaryName}
+                        </h3>
+                        {secondaryName && (
+                          <p className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
+                            {secondaryName}
+                          </p>
+                        )}
                       </div>
 
-                      {/* RIGHT SIDE (Directly opposite weight selector): Live Rate + Add/Qty Control */}
-                      <div className="w-28 sm:w-32 shrink-0 border-l border-[var(--border-subtle)] pl-2.5 sm:pl-3 flex flex-col items-end justify-between text-right">
-                        <div className="space-y-0.5 tabular-nums">
-                          <span className="block text-[10px] font-bold text-[var(--text-muted)] uppercase">
-                            {isMl ? `${unitLabel} വില` : `${unitLabel} Rate`}
-                          </span>
-                          <p className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-400 leading-none">
+                      {/* Quick Weight Selector Pills (NO helper label) */}
+                      <div className="flex flex-wrap gap-1">
+                        {unitOpts.map(opt => {
+                          const isSelected =
+                            selection.mode === 'preset' && opt.label === unitLabel;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => handleSelectPreset(item, opt)}
+                              className={`px-2 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer tabular-nums ${
+                                isSelected
+                                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                                  : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Custom Weight / Qty Input (NO helper label) */}
+                      <div
+                        className={`flex items-center rounded-xl border overflow-hidden transition w-full ${
+                          selection.mode === 'custom'
+                            ? 'border-emerald-600 ring-2 ring-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/30'
+                            : 'border-[var(--border-subtle)] bg-transparent'
+                        }`}
+                      >
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0.05"
+                          value={selection.customAmount}
+                          onFocus={() => {
+                            if (selection.mode !== 'custom') {
+                              setItemSelections(prev => ({
+                                ...prev,
+                                [item.id]: { ...selection, mode: 'custom' },
+                              }));
+                            }
+                          }}
+                          onChange={e => handleCustomAmountChange(item, e.target.value)}
+                          placeholder="Qty (e.g. 1.5)"
+                          aria-label={
+                            isMl
+                              ? `${primaryName} തൂക്കം നൽകുക`
+                              : `Enter custom weight for ${primaryName}`
+                          }
+                          className="flex-1 h-8 px-2 text-xs font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums min-w-0"
+                        />
+                        <select
+                          value={selection.customUnit}
+                          onChange={e =>
+                            handleCustomUnitChange(item, e.target.value as GroceryUnitKind)
+                          }
+                          aria-label={isMl ? 'യൂണിറ്റ്' : 'Unit'}
+                          className="h-8 px-1.5 border-l border-[var(--border-subtle)] text-[11px] font-extrabold bg-emerald-50/80 dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 outline-none cursor-pointer shrink-0"
+                        >
+                          {compatibleUnits.map(u => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Bottom Bar: Live Price & Add/Stepper Button */}
+                    <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                      <div className="tabular-nums min-w-0">
+                        <span className="block text-[9.5px] font-bold text-[var(--text-muted)] uppercase truncate">
+                          {unitLabel} Rate
+                        </span>
+                        <div className="flex items-baseline gap-1 flex-wrap">
+                          <p className="text-sm sm:text-base font-black text-emerald-700 dark:text-emerald-400 leading-none">
                             {isValidWeight ? `₹${salePrice}` : '₹--'}
                           </p>
                           {isValidWeight && mrpPrice > salePrice && (
-                            <p className="text-[11px] line-through text-[var(--text-muted)]">
+                            <p className="text-[10px] line-through text-[var(--text-muted)]">
                               ₹{mrpPrice}
                             </p>
                           )}
-                          {inCartQty > 0 && (
-                            <span className="inline-block text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 mt-0.5">
-                              {isMl ? 'ബാസ്കറ്റിൽ' : 'In Basket'}
-                            </span>
-                          )}
                         </div>
+                      </div>
 
-                        <div className="w-full flex flex-col items-end gap-1 pt-2">
-                          {outOfStock ? (
-                            <span className="text-[10.5px] font-extrabold text-rose-600">
-                              {isMl ? 'ലഭ്യമല്ല' : 'Sold Out'}
-                            </span>
-                          ) : inCartQty > 0 ? (
-                            <>
-                              <div className="inline-flex items-center rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden shadow-xs">
-                                <button
-                                  type="button"
-                                  onClick={() => updateCartItem(item, activeUnit, -1)}
-                                  className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer"
-                                  aria-label="Decrease quantity"
-                                >
-                                  −
-                                </button>
-                                <span className="w-6 text-center tabular-nums">{inCartQty}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateCartItem(item, activeUnit, 1)}
-                                  disabled={!isValidWeight}
-                                  className="w-7 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer disabled:opacity-40"
-                                  aria-label="Increase quantity"
-                                >
-                                  +
-                                </button>
-                              </div>
-                              <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                = ₹{(isValidWeight ? salePrice : 0) * inCartQty}
-                              </span>
-                            </>
-                          ) : (
+                      <div className="shrink-0">
+                        {outOfStock ? (
+                          <span className="text-[11px] font-extrabold text-rose-600">
+                            {isMl ? 'ലഭ്യമല്ല' : 'Sold Out'}
+                          </span>
+                        ) : inCartQty > 0 ? (
+                          <div className="inline-flex items-center rounded-xl bg-emerald-600 text-white font-extrabold text-xs overflow-hidden shadow-xs">
                             <button
                               type="button"
-                              disabled={!isValidWeight}
-                              onClick={() => updateCartItem(item, activeUnit, 1)}
-                              className="w-full h-8 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs transition cursor-pointer shadow-2xs"
+                              onClick={() => updateCartItem(item, activeUnit, -1)}
+                              className="w-6 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer text-sm"
+                              aria-label="Decrease quantity"
                             >
-                              {isMl ? '+ ചേർക്കുക' : '+ Add'}
+                              −
                             </button>
-                          )}
-                        </div>
+                            <span className="w-5 text-center text-xs tabular-nums">{inCartQty}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartItem(item, activeUnit, 1)}
+                              disabled={!isValidWeight}
+                              className="w-6 h-8 hover:bg-emerald-700 flex items-center justify-center cursor-pointer disabled:opacity-40 text-sm"
+                              aria-label="Increase quantity"
+                            >
+                              +
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isValidWeight}
+                            onClick={() => updateCartItem(item, activeUnit, 1)}
+                            className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs transition cursor-pointer shadow-xs whitespace-nowrap"
+                          >
+                            {isMl ? '+ ചേർക്കുക' : '+ Add'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

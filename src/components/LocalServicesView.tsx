@@ -24,6 +24,7 @@ import {
   mergeRemoteServiceBookings,
   mergeRemoteServiceItems,
   saveLocalServiceBookings,
+  getOrCreateServiceDeviceId,
   syncDeletedServiceIds,
   type ServiceBooking,
   type ServiceBookingLineItem,
@@ -269,10 +270,12 @@ export default function LocalServicesView() {
     selectionSummary.subtotal > 0 ? selectionSummary.subtotal + visitingInfo.fee : 0;
 
   const recentCustomerBookings = useMemo(() => {
+    const currentDevId = getOrCreateServiceDeviceId();
     const guestUid = localStorage.getItem('amal_guest_uid') || '';
     const phoneDigits = bookingForm.phoneNumber.replace(/\D/g, '').slice(-10);
     return allBookings
       .filter(b => {
+        if (b.deviceId && b.deviceId === currentDevId) return true;
         if (user?.uid && b.userId === user.uid) return true;
         if (guestUid && b.userId === guestUid) return true;
         if (phoneDigits.length >= 8 && b.phoneNumber.replace(/\D/g, '').endsWith(phoneDigits)) {
@@ -339,6 +342,7 @@ export default function LocalServicesView() {
     const payload = mapServiceBookingToDb({
       bookingId,
       userId: (fbUser?.uid || appUser?.uid || guestUid).slice(0, 128),
+      deviceId: getOrCreateServiceDeviceId(),
       customerName: cleanName,
       phoneNumber: cleanPhone,
       address: cleanAddress,

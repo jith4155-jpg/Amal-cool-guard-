@@ -77,6 +77,7 @@ export interface ServiceBooking {
   docId?: string;
   bookingId: string;
   userId: string;
+  deviceId?: string;
   customerName: string;
   phoneNumber: string;
   address: string;
@@ -279,6 +280,15 @@ function safeSetStorage(key: string, val: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function getOrCreateServiceDeviceId(): string {
+  let devId = localStorage.getItem('amal_service_device_id');
+  if (!devId) {
+    devId = `dev_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    localStorage.setItem('amal_service_device_id', devId);
+  }
+  return devId;
 }
 
 export function notifyServicesUpdated() {
