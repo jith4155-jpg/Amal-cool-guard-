@@ -148,7 +148,6 @@ const APPAREL_KEYWORDS = [
   'glove',
   'scarf',
   'uniform',
-  'raincoat',
   'rider',
 ];
 

@@ -360,7 +360,7 @@ export default function ComboPackagesManager({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <datalist id="combo-grocery-item-suggestions">
         {catalogSuggestions.map(it => (
           <option
@@ -374,33 +374,33 @@ export default function ComboPackagesManager({
       <form
         ref={formRef}
         onSubmit={handleSaveGroceryPackage}
-        className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-4 text-xs"
+        className="bg-white p-3 sm:p-3.5 rounded-xl shadow-sm border border-emerald-200 space-y-3 text-xs"
       >
-        <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-3">
+        <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-2">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900">
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
               {editingPkgId
                 ? '✏️ Edit Combo Pack'
                 : '➕ Create New Combo Pack (Unlimited Packs & Custom Items)'}
             </h3>
-            <p className="text-[11px] text-gray-500 mt-0.5">
-              Build supermarket combo boxes with custom items and exact weights. Every pack appears immediately in Amal Daily Mart.
+            <p className="text-[11px] text-gray-500">
+              Build supermarket combo boxes with custom items and exact weights.
             </p>
           </div>
           <button
             type="button"
             onClick={handleSyncStarterPackages}
             disabled={savingPkg}
-            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold text-[11px] cursor-pointer"
           >
             🔄 Restore Starter 4 Packs
           </button>
         </div>
 
         {/* Titles */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
-            <label className="block font-bold text-gray-700 mb-1">
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">
               Combo Pack Title (English)
             </label>
             <input
@@ -409,11 +409,11 @@ export default function ComboPackagesManager({
               value={pkgForm.title}
               onChange={e => setPkgForm(prev => ({ ...prev, title: e.target.value }))}
               placeholder="e.g. Weekly Family Grocery Pack"
-              className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
+              className="w-full p-2 rounded-lg border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
             />
           </div>
           <div>
-            <label className="block font-bold text-gray-700 mb-1">
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">
               Malayalam Title (മലയാളം പേര്)
             </label>
             <input
@@ -421,15 +421,15 @@ export default function ComboPackagesManager({
               value={pkgForm.malayalamTitle}
               onChange={e => setPkgForm(prev => ({ ...prev, malayalamTitle: e.target.value }))}
               placeholder="e.g. ആഴ്ചയിലെ കുടുംബ പലവ്യഞ്ജന കിറ്റ്"
-              className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full p-2 rounded-lg border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         </div>
 
         {/* Pricing & Discount Badge */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Original / MRP Price (₹)</label>
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">Original / MRP ₹</label>
             <input
               type="number"
               required
@@ -438,11 +438,11 @@ export default function ComboPackagesManager({
               onChange={e =>
                 setPkgForm(prev => ({ ...prev, originalPrice: Number(e.target.value || 0) }))
               }
-              className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
+              className="w-full p-2 rounded-lg border bg-gray-50 font-bold"
             />
           </div>
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Pack Price (Final ₹)</label>
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">Pack Price ₹</label>
             <input
               type="number"
               required
@@ -451,48 +451,40 @@ export default function ComboPackagesManager({
               onChange={e =>
                 setPkgForm(prev => ({ ...prev, price: Number(e.target.value || 0) }))
               }
-              className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold text-emerald-700"
+              className="w-full p-2 rounded-lg border bg-gray-50 font-bold text-emerald-700"
             />
           </div>
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Calculated Discount</label>
-            <div className="h-10 px-3 rounded-xl border bg-emerald-50 text-emerald-800 font-black flex items-center tabular-nums">
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">Discount</label>
+            <div className="h-[34px] px-2.5 rounded-lg border bg-emerald-50 text-emerald-800 font-black text-[11px] flex items-center tabular-nums truncate">
               {pkgForm.originalPrice > pkgForm.price
-                ? `${Math.round(((pkgForm.originalPrice - pkgForm.price) / pkgForm.originalPrice) * 100)}% OFF (Save ₹${pkgForm.originalPrice - pkgForm.price})`
+                ? `${Math.round(((pkgForm.originalPrice - pkgForm.price) / pkgForm.originalPrice) * 100)}% OFF (₹${pkgForm.originalPrice - pkgForm.price})`
                 : 'No discount'}
             </div>
           </div>
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Discount / Offer Badge</label>
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">Offer Badge</label>
             <input
               type="text"
               value={pkgForm.badge}
               onChange={e => setPkgForm(prev => ({ ...prev, badge: e.target.value }))}
               placeholder="e.g. SUPER SAVER"
-              className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
+              className="w-full p-2 rounded-lg border bg-gray-50 font-bold"
             />
           </div>
         </div>
 
         {/* Dynamic "Add Item to Pack" Builder */}
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <h4 className="font-extrabold text-sm text-emerald-950 flex items-center gap-1.5">
-                <span>📦</span> Add Item to Pack ({packItems.length} items added)
-              </h4>
-              <p className="text-[11px] text-emerald-800">
-                Add as many items as needed with each item&apos;s exact weight or quantity (e.g. Matta Rice + 5 kg, Sugar + 2 kg).
-              </p>
-            </div>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 sm:p-3 space-y-2">
+          <div className="flex items-center justify-between flex-wrap gap-1.5">
+            <h4 className="font-extrabold text-xs text-emerald-950 flex items-center gap-1.5">
+              <span>📦</span> Add Item to Pack ({packItems.length} items)
+            </h4>
           </div>
 
           {/* Add New Item + Weight Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
             <div className="sm:col-span-6">
-              <label className="block font-bold text-emerald-950 mb-1">
-                Item Name (English / Malayalam)
-              </label>
               <input
                 type="text"
                 list="combo-grocery-item-suggestions"
@@ -504,14 +496,11 @@ export default function ComboPackagesManager({
                     handleAddItemToPack();
                   }
                 }}
-                placeholder="e.g. Matta Rice / മട്ട അരി, Sugar / പഞ്ചസാര"
-                className="w-full p-2.5 rounded-xl border border-emerald-300 bg-white font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+                placeholder="Item Name (e.g. Matta Rice / മട്ട അരി)"
+                className="w-full p-2 rounded-lg border border-emerald-300 bg-white font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
             <div className="sm:col-span-4">
-              <label className="block font-bold text-emerald-950 mb-1">
-                Exact Weight / Quantity
-              </label>
               <input
                 type="text"
                 value={newItemWeight}
@@ -522,30 +511,30 @@ export default function ComboPackagesManager({
                     handleAddItemToPack();
                   }
                 }}
-                placeholder="e.g. 5 kg, 500 g, 1 L, 2 Packets"
-                className="w-full p-2.5 rounded-xl border border-emerald-300 bg-white font-bold text-emerald-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                placeholder="Weight/Qty (e.g. 5 kg, 10 pcs)"
+                className="w-full p-2 rounded-lg border border-emerald-300 bg-white font-bold text-emerald-800 outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
-            <div className="sm:col-span-2 flex items-end">
+            <div className="sm:col-span-2">
               <button
                 type="button"
                 onClick={handleAddItemToPack}
-                className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl px-3 cursor-pointer shadow-2xs"
+                className="w-full h-[34px] bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-2.5 cursor-pointer shadow-2xs"
               >
-                + Add Item
+                + Add
               </button>
             </div>
           </div>
 
           {/* Quick Weight Preset Chips */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10.5px] font-bold text-emerald-900">Quick Weights:</span>
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[10px] font-bold text-emerald-900">Quick:</span>
             {WEIGHT_PRESETS.map(preset => (
               <button
                 key={preset}
                 type="button"
                 onClick={() => setNewItemWeight(preset)}
-                className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border cursor-pointer transition ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition ${
                   newItemWeight === preset
                     ? 'bg-emerald-600 text-white border-emerald-700'
                     : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
@@ -558,17 +547,14 @@ export default function ComboPackagesManager({
 
           {/* Added Items Editable List */}
           {packItems.length > 0 ? (
-            <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-black uppercase tracking-wider text-emerald-900">
-                Included Inside This Pack ({packItems.length}):
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="space-y-1.5 pt-0.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                 {packItems.map((it, idx) => (
                   <div
                     key={idx}
-                    className="bg-white border border-emerald-200 rounded-xl p-2 flex items-center gap-2 shadow-2xs"
+                    className="bg-white border border-emerald-200 rounded-lg p-1.5 flex items-center gap-1.5 shadow-2xs"
                   >
-                    <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-800 font-black text-[10px] flex items-center justify-center shrink-0">
+                    <span className="w-5 h-5 rounded bg-emerald-100 text-emerald-800 font-black text-[10px] flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <input
@@ -576,20 +562,20 @@ export default function ComboPackagesManager({
                       value={it.name}
                       onChange={e => handleUpdatePackItem(idx, 'name', e.target.value)}
                       placeholder="Item name"
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-gray-200 font-bold text-gray-900 text-xs"
+                      className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 font-bold text-gray-900 text-xs"
                     />
                     <input
                       type="text"
                       value={it.weight}
                       onChange={e => handleUpdatePackItem(idx, 'weight', e.target.value)}
                       placeholder="Weight"
-                      className="w-24 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50/50 font-extrabold text-emerald-800 text-xs text-center"
+                      className="w-20 px-1.5 py-1 rounded border border-emerald-200 bg-emerald-50/50 font-extrabold text-emerald-800 text-xs text-center"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemovePackItem(idx)}
                       title="Remove item"
-                      className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-black cursor-pointer shrink-0"
+                      className="w-6 h-6 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-black cursor-pointer shrink-0 text-[11px]"
                     >
                       ✕
                     </button>
@@ -598,16 +584,16 @@ export default function ComboPackagesManager({
               </div>
             </div>
           ) : (
-            <div className="bg-white/80 border border-dashed border-emerald-300 rounded-xl p-3 text-center text-[11px] text-emerald-800 font-semibold">
-              No items added to this pack yet. Type an item name &amp; weight above and click <b>+ Add Item</b>.
+            <div className="bg-white/80 border border-dashed border-emerald-300 rounded-lg p-2 text-center text-[11px] text-emerald-800 font-semibold">
+              No items added yet. Type item &amp; weight above and click <b>+ Add</b>.
             </div>
           )}
         </div>
 
         {/* Image + Stock */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="sm:col-span-2">
-            <label className="block font-bold text-gray-700 mb-1">
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">
               Package Image URL or 📷 Upload
             </label>
             <div className="flex gap-1.5">
@@ -616,9 +602,9 @@ export default function ComboPackagesManager({
                 value={pkgForm.imageUrl}
                 onChange={e => setPkgForm(prev => ({ ...prev, imageUrl: e.target.value }))}
                 placeholder="Auto grocery pack photo if blank"
-                className="flex-1 p-2.5 rounded-xl border bg-gray-50"
+                className="flex-1 p-2 rounded-lg border bg-gray-50"
               />
-              <label className="px-3 py-2 rounded-xl bg-slate-900 text-white font-bold cursor-pointer flex items-center shrink-0">
+              <label className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer flex items-center shrink-0">
                 {uploadingPkgPhoto ? '...' : '📷 Upload'}
                 <input
                   type="file"
@@ -630,7 +616,7 @@ export default function ComboPackagesManager({
             </div>
           </div>
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Stock Count</label>
+            <label className="block font-bold text-gray-700 mb-0.5 text-[11px]">Stock Count</label>
             <input
               type="number"
               min="0"
@@ -638,56 +624,56 @@ export default function ComboPackagesManager({
               onChange={e =>
                 setPkgForm(prev => ({ ...prev, stock: Number(e.target.value || 0) }))
               }
-              className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold"
+              className="w-full p-2 rounded-lg border bg-gray-50 font-bold"
             />
           </div>
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex items-center gap-2 pt-0.5">
           <button
             type="submit"
             disabled={savingPkg}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-lg shadow-xs cursor-pointer disabled:opacity-50"
           >
             {savingPkg
-              ? 'Saving Combo Pack...'
+              ? 'Saving...'
               : editingPkgId
-                ? '✓ Save Combo Pack Changes'
-                : '➕ Save & Publish Combo Pack'}
+                ? '✓ Save Changes'
+                : '➕ Save & Publish Pack'}
           </button>
           {editingPkgId && (
             <button
               type="button"
               onClick={resetPkgForm}
-              className="bg-gray-100 text-gray-700 font-bold px-4 py-2.5 rounded-xl cursor-pointer"
+              className="bg-gray-100 text-gray-700 font-bold px-3 py-2 rounded-lg cursor-pointer"
             >
-              Cancel Edit
+              Cancel
             </button>
           )}
         </div>
       </form>
 
       {/* Active Combo Packages List */}
-      <div className="space-y-3">
+      <div className="space-y-2">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h4 className="font-extrabold text-sm text-gray-900">
-            🎁 Active Combo Packs ({groceryPackages.length} Packs Saved)
+          <h4 className="font-extrabold text-xs sm:text-sm text-gray-900">
+            🎁 Active Combo Packs ({groceryPackages.length})
           </h4>
-          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-            {groceryPackages.filter(p => p.visible !== false).length} Shown to Customers
+          <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            {groceryPackages.filter(p => p.visible !== false).length} Shown
           </span>
         </div>
 
         {groceryPackages.length === 0 ? (
-          <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center space-y-2">
-            <p className="text-3xl">🎁</p>
-            <p className="font-extrabold text-sm text-gray-800">No Combo Packs Created Yet</p>
-            <p className="text-xs text-gray-500">
-              Use the form above to add unlimited custom combo packs or click &quot;Restore Starter 4 Packs&quot;.
+          <div className="bg-white p-5 rounded-xl border border-gray-200 text-center space-y-1.5">
+            <p className="text-2xl">🎁</p>
+            <p className="font-extrabold text-xs text-gray-800">No Combo Packs Created Yet</p>
+            <p className="text-[11px] text-gray-500">
+              Use the form above or click &quot;Restore Starter 4 Packs&quot;.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {groceryPackages.map(pkg => {
               const discount =
                 pkg.originalPrice > pkg.price
@@ -699,14 +685,14 @@ export default function ComboPackagesManager({
               return (
                 <div
                   key={pkg.id}
-                  className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-xs flex flex-col justify-between"
+                  className="bg-white rounded-xl border border-emerald-200 p-2.5 space-y-2 shadow-2xs flex flex-col justify-between"
                 >
-                  <div className="space-y-3">
-                    <div className="flex gap-3 items-start">
+                  <div className="space-y-2">
+                    <div className="flex gap-2.5 items-start">
                       <img
                         src={pkg.imageUrl || getGroceryCategoryImage('Rice, Grains & Staples')}
                         alt={pkg.title}
-                        className="w-20 h-20 rounded-xl object-cover shrink-0 border"
+                        className="w-14 h-14 rounded-lg object-cover shrink-0 border"
                       />
                       <div className="flex-1 min-w-0 space-y-1 text-xs">
                         <div className="flex items-center gap-1.5 flex-wrap">

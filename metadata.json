@@ -1,6 +1,6 @@
 {
   "name": "Amal Coolguard",
-  "description": "Official website for Amal Coolguard, featuring premium cooling vests with booking and admin management.",
+  "description": "Amal Coolguard (www.amalcoolguard.in) — Official sun-protection coat store by Amal from Kenichira, Wayanad (Kerala). Sun protection only (not a raincoat), up to 70% sunlight & heat shield made 100% from specialized fabric with zero electricity or batteries, plus handmade chemical-free body creams, USB chargers, headsets, Bluetooth devices, watches & clothing. Launching in February.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -62,7 +62,7 @@ const SAMPLE_LIVE_MODELS: Array<{
   { title: 'Delivery Hero Cooling Kit', modelName: 'Model V5-Rider', category: 'Vests', originalPrice: 2699, discountPercent: 25 },
   { title: 'UV50+ Arm Sleeves Pair', modelName: 'Model A6-Flex', category: 'Accessories', originalPrice: 599, discountPercent: 20 },
   { title: 'Dual-Fan Evaporative Vest', modelName: 'Model V7-Turbo', category: 'Vests', originalPrice: 3499, discountPercent: 10 },
-  { title: 'Kerala Monsoon + Sun Shell', modelName: 'Model K8-Shield', category: 'Kerala Special', originalPrice: 1999, discountPercent: 20 },
+  { title: 'Kerala Sun Shield Coat', modelName: 'Model K8-Shield', category: 'Kerala Special', originalPrice: 1999, discountPercent: 20 },
   { title: 'Helmet Cool Liner Pad', modelName: 'Model H9-Cool', category: 'Accessories', originalPrice: 749, discountPercent: 10 },
   { title: 'Solar Reflective Rider Cap', modelName: 'Model S10-Cap', category: 'Sun Protection', originalPrice: 699, discountPercent: 20 },
   { title: 'Executive Commuter Cool Coat', modelName: 'Model C11-Lite', category: 'Coats', originalPrice: 2399, discountPercent: 10 },
@@ -738,78 +738,78 @@ export default function AdminLiveTab({
     : '';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* 1. LIVE HEADER, TIMER & MASTER OFFER CONTROLS */}
-      <div ref={liveControlCenterRef} className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-rose-200 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+      <div ref={liveControlCenterRef} className="bg-white p-3 sm:p-4 rounded-xl shadow-xs border border-rose-200 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5">
               <span
-                className={`inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-2.5 py-1 rounded-md ${
+                className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded ${
                   liveConfig.active
                     ? 'bg-rose-600 text-white'
                     : 'bg-gray-200 text-gray-700'
                 }`}
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${
+                  className={`w-1.5 h-1.5 rounded-full ${
                     liveConfig.active ? 'bg-white animate-pulse' : 'bg-gray-500'
                   }`}
                 />
                 {liveConfig.headerLabel || 'LIVE'}
               </span>
-              <h2 className="font-extrabold text-base text-gray-900">
-                Live Sale, Timer &amp; Offer Control Center
+              <h2 className="font-extrabold text-xs sm:text-sm text-gray-900">
+                Live Sale, Timer &amp; Offer Control
               </h2>
             </div>
-            <p className="text-xs text-gray-500">
-              Control Live header, custom countdown timer, 10%/20%+ offers, multiple horizontal offer boxes, and 10–15+ photo/video cards on Home &amp; Profile.
+            <p className="text-[11px] text-gray-500">
+              Live header, timer, quick % offers, offer boxes, and photo/video cards.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             <button
               type="button"
               onClick={handleToggleLiveActive}
-              className={`h-10 px-4 rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-2 whitespace-nowrap ${
+              className={`h-8 px-3 rounded-lg text-xs font-extrabold shadow-2xs transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 liveConfig.active
                   ? 'bg-rose-600 hover:bg-rose-700 text-white'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white'
               }`}
             >
-              <span>{liveConfig.active ? '🔴 LIVE IS ON (Click to Pause)' : '▶ Turn ON LIVE Now'}</span>
+              <span>{liveConfig.active ? '🔴 LIVE ON (Pause)' : '▶ Turn ON LIVE'}</span>
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
           <div>
-            <label className="block font-bold text-gray-700 mb-1">Top Header Label (e.g. LIVE)</label>
+            <label className="block font-bold text-gray-700 mb-0.5">Header Label</label>
             <input
               type="text"
               value={liveConfig.headerLabel}
               onChange={e => setLiveConfig({ ...liveConfig, headerLabel: e.target.value })}
               placeholder="LIVE"
-              className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 font-black text-rose-700 uppercase outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50 font-black text-rose-700 uppercase outline-none focus:ring-2 focus:ring-rose-500"
             />
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block font-bold text-gray-700 mb-1">Live Sub-Heading / Promo Text</label>
+            <label className="block font-bold text-gray-700 mb-0.5">Sub-Heading / Promo Text</label>
             <input
               type="text"
               value={liveConfig.subtitle}
               onChange={e => setLiveConfig({ ...liveConfig, subtitle: e.target.value })}
               placeholder="Special Live Cooling Gear Deals • Extra 10% - 20% Off"
-              className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 font-medium outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50 font-medium outline-none focus:ring-2 focus:ring-rose-500"
             />
           </div>
 
           <div>
-            <label className="block font-bold text-gray-700 mb-1">
-              Live Timer Preview ({timeStatus.scheduled ? 'Starts In' : timeStatus.expired ? 'Stopped' : 'Ends In'})
+            <label className="block font-bold text-gray-700 mb-0.5">
+              Timer ({timeStatus.scheduled ? 'Starts In' : timeStatus.expired ? 'Stopped' : 'Ends In'})
             </label>
-            <div className="h-[42px] px-3 bg-slate-900 text-white rounded-xl flex items-center justify-between font-mono font-black tabular-nums">
+            <div className="h-8 px-2.5 bg-slate-900 text-white rounded-lg flex items-center justify-between font-mono font-black tabular-nums">
               <span className="text-[10px] text-rose-400 uppercase">
                 {liveConfig.active
                   ? timeStatus.scheduled
@@ -819,7 +819,7 @@ export default function AdminLiveTab({
                     : liveConfig.headerLabel || 'LIVE'
                   : 'OFF'}
               </span>
-              <span className="text-sm">
+              <span className="text-xs">
                 {timeStatus.expired ? '00:00:00' : timeStatus.countdownText}
               </span>
             </div>
@@ -827,17 +827,17 @@ export default function AdminLiveTab({
         </div>
 
         {/* Editable Duration / Start-to-End Timer + Offer Percentage & Price */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-rose-50/70 p-4 rounded-2xl border border-rose-200 text-xs">
-          <div className="space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 bg-rose-50/70 p-3 rounded-xl border border-rose-200 text-[11px]">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="font-extrabold text-rose-950">⏱️ Live Timer &amp; Start-to-End Auto-Stop</p>
+              <p className="font-extrabold text-rose-950">⏱️ Timer &amp; Auto-Stop</p>
               <span className="text-[10px] font-bold bg-white text-rose-800 border border-rose-200 px-2 py-0.5 rounded-full">
-                {liveConfig.endsAt ? `Ends at ${new Date(liveConfig.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Auto-Turns OFF when time ends'}
+                {liveConfig.endsAt ? `Ends ${new Date(liveConfig.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Auto-OFF on end'}
               </span>
             </div>
 
             {/* Quick Duration Presets (1h to 48h) */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap">
               {[
                 { label: '30m', h: 0, m: 30 },
                 { label: '1h', h: 1, m: 0 },
@@ -852,9 +852,9 @@ export default function AdminLiveTab({
                   key={preset.label}
                   type="button"
                   onClick={() => applyQuickDurationPreset(preset.h, preset.m)}
-                  className={`px-2.5 py-1 rounded-lg font-extrabold border text-[11px] transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded font-extrabold border text-[10.5px] transition cursor-pointer ${
                     liveConfig.durationHours === preset.h && liveConfig.durationMinutes === preset.m
-                      ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
+                      ? 'bg-rose-600 text-white border-rose-700'
                       : 'bg-white text-gray-800 border-rose-200 hover:bg-rose-100'
                   }`}
                 >
@@ -864,9 +864,9 @@ export default function AdminLiveTab({
             </div>
 
             {/* Start Time & End Time Date/Time Pickers */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Start Time (From)</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Start Time</label>
                 <input
                   type="datetime-local"
                   value={toLocalDateTimeInputValue(liveConfig.startedAt)}
@@ -876,11 +876,11 @@ export default function AdminLiveTab({
                       liveConfig.endsAt
                     )
                   }
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-bold text-[11px]"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-bold text-[10.5px]"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">End Time (Auto-Stop At)</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">End Time</label>
                 <input
                   type="datetime-local"
                   value={toLocalDateTimeInputValue(liveConfig.endsAt)}
@@ -890,14 +890,14 @@ export default function AdminLiveTab({
                       fromLocalDateTimeInputValue(e.target.value)
                     )
                   }
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-bold text-[11px]"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-bold text-[10.5px]"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Hours</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Hours</label>
                 <input
                   type="number"
                   min="0"
@@ -917,11 +917,11 @@ export default function AdminLiveTab({
                       endsAt: computeLiveEndsAt(nextH, prev.durationMinutes, startMs),
                     }));
                   }}
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-extrabold text-center tabular-nums"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-extrabold text-center tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Minutes</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Minutes</label>
                 <input
                   type="number"
                   min="0"
@@ -941,51 +941,51 @@ export default function AdminLiveTab({
                       endsAt: computeLiveEndsAt(prev.durationHours, nextM, startMs),
                     }));
                   }}
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-extrabold text-center tabular-nums"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-extrabold text-center tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Custom Duration Note</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Note</label>
                 <input
                   type="text"
                   value={liveConfig.durationText}
                   onChange={e => setLiveConfig({ ...liveConfig, durationText: e.target.value })}
-                  placeholder="e.g. Ends 10 PM"
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-bold"
+                  placeholder="Ends 10 PM"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-bold"
                 />
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 pt-1">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 disabled={savingConfig}
                 onClick={() => handleSaveLiveConfig(true)}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-4 py-2 rounded-xl shadow-xs text-xs transition"
+                className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
               >
-                ▶ Start / Reset Timer Now ({liveConfig.durationHours}h {liveConfig.durationMinutes}m)
+                ▶ Start Timer ({liveConfig.durationHours}h {liveConfig.durationMinutes}m)
               </button>
               <button
                 type="button"
                 disabled={savingConfig}
                 onClick={() => handleSaveLiveConfig(false)}
-                className="bg-slate-900 hover:bg-black text-white font-bold px-4 py-2 rounded-xl text-xs transition"
+                className="bg-slate-900 hover:bg-black text-white font-bold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
               >
-                {savingConfig ? 'Saving...' : '💾 Save Start-End Schedule'}
+                {savingConfig ? 'Saving...' : '💾 Save Schedule'}
               </button>
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <p className="font-extrabold text-rose-950">🏷️ Quick Offer % &amp; Live Offer Amount</p>
-            <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="space-y-2">
+            <p className="font-extrabold text-rose-950">🏷️ Quick Offer % &amp; Amount</p>
+            <div className="flex items-center gap-1 flex-wrap">
               {[10, 15, 20, 25, 30, 50].map(pct => (
                 <button
                   key={pct}
                   type="button"
                   onClick={() => handleApplyGlobalPercentToAll(pct)}
-                  className={`px-3 py-1.5 rounded-lg font-extrabold border text-xs transition ${
+                  className={`px-2 py-1 rounded font-extrabold border text-[10.5px] transition cursor-pointer ${
                     liveConfig.defaultDiscountPercent === pct
-                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                      ? 'bg-emerald-600 text-white border-emerald-700'
                       : 'bg-white text-gray-800 border-rose-200 hover:bg-emerald-50'
                   }`}
                 >
@@ -997,7 +997,7 @@ export default function AdminLiveTab({
                   type="number"
                   min="0"
                   max="95"
-                  placeholder="Custom %"
+                  placeholder="%"
                   value={liveConfig.defaultDiscountPercent || ''}
                   onChange={e =>
                     setLiveConfig({
@@ -1005,21 +1005,21 @@ export default function AdminLiveTab({
                       defaultDiscountPercent: Math.max(0, Math.min(95, Number(e.target.value || 0))),
                     })
                   }
-                  className="w-20 p-1.5 border border-rose-300 rounded-lg bg-white font-bold text-center"
+                  className="w-14 h-7 px-1.5 border border-rose-300 rounded bg-white font-bold text-center"
                 />
                 <button
                   type="button"
                   onClick={() => handleApplyGlobalPercentToAll(liveConfig.defaultDiscountPercent || 10)}
-                  className="bg-blue-600 text-white font-bold px-2.5 py-1.5 rounded-lg"
+                  className="h-7 bg-blue-600 text-white font-bold px-2 rounded text-[10.5px] cursor-pointer"
                 >
                   Apply All
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                  Special Live Offer Amount ₹ (Optional)
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">
+                  Live Offer Amount ₹
                 </label>
                 <input
                   type="number"
@@ -1032,13 +1032,13 @@ export default function AdminLiveTab({
                       defaultOfferAmount: Math.max(0, Number(e.target.value || 0)),
                     })
                   }
-                  className="w-full p-2 border border-rose-300 rounded-xl bg-white font-extrabold text-emerald-700"
+                  className="w-full h-8 px-2 border border-rose-300 rounded-lg bg-white font-extrabold text-emerald-700"
                 />
               </div>
               <div className="flex items-end">
-                <span className="text-[11px] text-gray-600 bg-white border border-rose-200 rounded-xl p-2 w-full">
-                  Active Offer: <b>{liveConfig.defaultDiscountPercent || 0}% OFF</b>
-                  {liveConfig.defaultOfferAmount > 0 ? ` · ₹${liveConfig.defaultOfferAmount} Deal` : ''}
+                <span className="text-[10.5px] text-gray-600 bg-white border border-rose-200 rounded-lg h-8 px-2 flex items-center w-full truncate">
+                  Active: <b className="ml-1">{liveConfig.defaultDiscountPercent || 0}% OFF</b>
+                  {liveConfig.defaultOfferAmount > 0 ? ` · ₹${liveConfig.defaultOfferAmount}` : ''}
                 </span>
               </div>
             </div>
@@ -1047,20 +1047,20 @@ export default function AdminLiveTab({
       </div>
 
       {/* 2. HORIZONTAL SIDE-BY-SIDE LIVE BOXES MANAGER */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-amber-200 space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
+      <div className="bg-white p-3 sm:p-4 rounded-xl shadow-xs border border-amber-200 space-y-2.5">
+        <div className="flex items-center justify-between flex-wrap gap-1.5">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900">
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
               📦 Horizontal Live Offer Boxes ({(liveConfig.liveBoxes || []).length})
             </h3>
-            <p className="text-xs text-gray-500">
-              Add multiple side-by-side scrollable offer boxes (e.g., 10% Off Box, 20% Off Box, Video Flash Box) displayed at the top of the Live strip.
+            <p className="text-[11px] text-gray-500">
+              Side-by-side scrollable offer boxes at top of Live strip.
             </p>
           </div>
         </div>
 
         {(liveConfig.liveBoxes || []).length > 0 && (
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div className="flex gap-2 overflow-x-auto pb-1">
             {liveConfig.liveBoxes.map(box => {
               const displaySectionName = box.sectionName || box.title;
               const assignedCount = liveItems.filter(it => it.boxId === box.id).length;
@@ -1069,28 +1069,28 @@ export default function AdminLiveTab({
               return (
                 <div
                   key={box.id}
-                  className="w-64 shrink-0 rounded-2xl p-3.5 border border-gray-200 bg-gradient-to-br from-slate-900 to-slate-800 text-white relative space-y-2"
+                  className="w-56 shrink-0 rounded-xl p-2.5 border border-gray-200 bg-gradient-to-br from-slate-900 to-slate-800 text-white relative space-y-1.5"
                 >
                   <button
                     type="button"
                     onClick={() => handleRemoveHorizontalBox(box.id)}
                     title="Delete box"
-                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
+                    className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-red-600 hover:bg-red-700 text-white text-[9px] font-bold flex items-center justify-center cursor-pointer"
                   >
                     ✕
                   </button>
 
                   {isEditingThis ? (
-                    <div className="space-y-1.5 pr-6 text-xs">
+                    <div className="space-y-1 pr-5 text-[11px]">
                       <input
                         type="text"
                         maxLength={80}
-                        placeholder="Section Name / Label"
+                        placeholder="Section Name"
                         value={editBoxDraft.sectionName}
                         onChange={e =>
                           setEditBoxDraft(prev => ({ ...prev, sectionName: e.target.value }))
                         }
-                        className="w-full p-1.5 rounded-lg bg-slate-950 border border-slate-600 text-white font-bold outline-none"
+                        className="w-full p-1 rounded bg-slate-950 border border-slate-600 text-white font-bold outline-none"
                       />
                       <input
                         type="text"
@@ -1100,7 +1100,7 @@ export default function AdminLiveTab({
                         onChange={e =>
                           setEditBoxDraft(prev => ({ ...prev, title: e.target.value }))
                         }
-                        className="w-full p-1.5 rounded-lg bg-slate-950 border border-slate-600 text-white outline-none"
+                        className="w-full p-1 rounded bg-slate-950 border border-slate-600 text-white outline-none"
                       />
                       <input
                         type="text"
@@ -1110,20 +1110,20 @@ export default function AdminLiveTab({
                         onChange={e =>
                           setEditBoxDraft(prev => ({ ...prev, offerBadge: e.target.value }))
                         }
-                        className="w-full p-1.5 rounded-lg bg-slate-950 border border-slate-600 text-amber-300 font-bold outline-none"
+                        className="w-full p-1 rounded bg-slate-950 border border-slate-600 text-amber-300 font-bold outline-none"
                       />
-                      <div className="flex gap-1.5 pt-0.5">
+                      <div className="flex gap-1 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleSaveBoxEdit(box.id)}
-                          className="flex-1 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                          className="flex-1 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10.5px]"
                         >
                           ✓ Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingBoxId(null)}
-                          className="flex-1 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[11px]"
+                          className="flex-1 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[10.5px]"
                         >
                           Cancel
                         </button>
@@ -1131,19 +1131,16 @@ export default function AdminLiveTab({
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center gap-1.5 flex-wrap pr-6">
-                        <span className="inline-block text-[10px] font-black bg-amber-400 text-slate-950 px-2 py-0.5 rounded">
+                      <div className="flex items-center gap-1 flex-wrap pr-5">
+                        <span className="inline-block text-[9.5px] font-black bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded">
                           {box.offerBadge}
                         </span>
-                        <span className="inline-block text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30 px-2 py-0.5 rounded truncate max-w-[130px]">
+                        <span className="inline-block text-[9.5px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30 px-1.5 py-0.5 rounded truncate max-w-[110px]">
                           🏷️ {displaySectionName}
                         </span>
                       </div>
-                      <p className="font-extrabold text-xs pr-6 truncate">{box.title}</p>
-                      {box.subtitle && (
-                        <p className="text-[11px] text-slate-300 line-clamp-1">{box.subtitle}</p>
-                      )}
-                      <div className="flex items-center justify-between gap-1.5 pt-1 text-[10.5px]">
+                      <p className="font-extrabold text-[11.5px] pr-5 truncate">{box.title}</p>
+                      <div className="flex items-center justify-between gap-1 pt-0.5 text-[10px]">
                         <span className="text-slate-300 font-bold tabular-nums">
                           {assignedCount} {assignedCount === 1 ? 'card' : 'cards'}
                         </span>
@@ -1158,9 +1155,9 @@ export default function AdminLiveTab({
                                 offerBadge: box.offerBadge || '',
                               });
                             }}
-                            className="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"
+                            className="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold cursor-pointer"
                           >
-                            ✏️ Rename
+                            ✏️
                           </button>
                           <button
                             type="button"
@@ -1173,9 +1170,9 @@ export default function AdminLiveTab({
                               itemFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                               showToast(`Uploading card into "${displaySectionName}"!`);
                             }}
-                            className="px-2 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-extrabold cursor-pointer whitespace-nowrap"
+                            className="px-1.5 py-0.5 rounded bg-sky-500 hover:bg-sky-600 text-white font-extrabold cursor-pointer whitespace-nowrap"
                           >
-                            + Upload Card
+                            + Card
                           </button>
                         </div>
                       </div>
@@ -1187,41 +1184,41 @@ export default function AdminLiveTab({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200 text-xs">
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-1.5 bg-amber-50/70 p-2.5 rounded-xl border border-amber-200 text-[11px]">
           <input
             type="text"
             maxLength={80}
-            placeholder="Custom Section Name (e.g. Cooling Vests)"
+            placeholder="Section Name"
             value={newBox.sectionName}
             onChange={e => setNewBox({ ...newBox, sectionName: e.target.value })}
-            className="p-2.5 border border-amber-300 rounded-xl bg-white font-bold outline-none"
+            className="h-8 px-2 border border-amber-300 rounded-lg bg-white font-bold outline-none"
           />
           <input
             type="text"
             maxLength={100}
-            placeholder="Box Title (e.g. 20% Live Deal)"
+            placeholder="Box Title"
             value={newBox.title}
             onChange={e => setNewBox({ ...newBox, title: e.target.value })}
-            className="p-2.5 border border-amber-300 rounded-xl bg-white font-bold outline-none"
+            className="h-8 px-2 border border-amber-300 rounded-lg bg-white font-bold outline-none"
           />
           <input
             type="text"
-            placeholder="Subtitle (e.g. Instant Savings)"
+            placeholder="Subtitle"
             value={newBox.subtitle}
             onChange={e => setNewBox({ ...newBox, subtitle: e.target.value })}
-            className="p-2.5 border border-amber-300 rounded-xl bg-white outline-none"
+            className="h-8 px-2 border border-amber-300 rounded-lg bg-white outline-none"
           />
           <input
             type="text"
-            placeholder="Badge (e.g. 10% OFF)"
+            placeholder="Badge (10% OFF)"
             value={newBox.offerBadge}
             onChange={e => setNewBox({ ...newBox, offerBadge: e.target.value })}
-            className="p-2.5 border border-amber-300 rounded-xl bg-white font-extrabold outline-none"
+            className="h-8 px-2 border border-amber-300 rounded-lg bg-white font-extrabold outline-none"
           />
           <select
             value={newBox.theme}
             onChange={e => setNewBox({ ...newBox, theme: e.target.value as LiveBoxTheme })}
-            className="p-2.5 border border-amber-300 rounded-xl bg-white font-bold outline-none"
+            className="h-8 px-2 border border-amber-300 rounded-lg bg-white font-bold outline-none"
           >
             <option value="crimson">Red Live</option>
             <option value="amber">Gold Offer</option>
@@ -1231,45 +1228,32 @@ export default function AdminLiveTab({
           <button
             type="button"
             onClick={handleAddHorizontalBox}
-            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-3 py-2.5 rounded-xl shadow-xs transition whitespace-nowrap"
+            className="h-8 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-2.5 rounded-lg transition whitespace-nowrap cursor-pointer"
           >
-            + Add Live Box
+            + Add Box
           </button>
         </div>
       </div>
 
       {/* 3. ADD / EDIT MULTIPLE LIVE MODELS (IMAGES + VIDEOS + PRICING) */}
-      <div ref={itemFormRef} className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-blue-200 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
+      <div ref={itemFormRef} className="bg-white p-3 sm:p-4 rounded-xl shadow-xs border border-blue-200 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
-              <span>➕</span> {editingItemId ? '✏️ Edit Live Model / Card' : 'Add Live Product or Image (Dedicated Live Uploader)'}
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900 flex items-center gap-1.5">
+              <span>➕</span> {editingItemId ? '✏️ Edit Live Card' : 'Add Live Product or Image'}
             </h3>
-            <p className="text-xs text-gray-500">
-              Upload clean images with no extra box colors, attach pricing &amp; offers, and publish strictly selected items live.
+            <p className="text-[11px] text-gray-500">
+              Upload photos/videos, attach pricing &amp; offers, and publish live.
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {editingItemId && (
               <button
                 type="button"
                 onClick={resetItemForm}
-                className="text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg cursor-pointer"
+                className="text-[11px] font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-lg cursor-pointer"
               >
                 ✕ Cancel Edit
-              </button>
-            )}
-            {!editingItemId && (
-              <button
-                type="button"
-                onClick={() => {
-                  resetItemForm();
-                  itemFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  showToast('Fill in title, image, and price below, then click Save & Publish Live Product!');
-                }}
-                className="text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl transition shadow-xs cursor-pointer"
-              >
-                + Add New Live Product / Image
               </button>
             )}
           </div>
@@ -1277,8 +1261,8 @@ export default function AdminLiveTab({
 
         {/* Optional Quick-Pick from Existing Products */}
         {products.length > 0 && !editingItemId && (
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
-            <span className="font-bold text-slate-700 shrink-0">Quick Fill from Catalog:</span>
+          <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center gap-1.5 text-[11px]">
+            <span className="font-bold text-slate-700 shrink-0">Quick Fill:</span>
             <select
               value={itemForm.linkedProductId}
               onChange={e => {
@@ -1310,9 +1294,9 @@ export default function AdminLiveTab({
                   images: pics,
                 }));
               }}
-              className="flex-1 p-2 border border-slate-300 rounded-lg bg-white font-bold outline-none"
+              className="flex-1 h-8 px-2 border border-slate-300 rounded bg-white font-bold outline-none"
             >
-              <option value="">-- Choose an existing product to copy into Live (Optional) --</option>
+              <option value="">-- Choose an existing product (Optional) --</option>
               {products.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.name} (₹{p.discountPrice || p.price})
@@ -1322,35 +1306,35 @@ export default function AdminLiveTab({
           </div>
         )}
 
-        <form onSubmit={handleSaveLiveItem} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form onSubmit={handleSaveLiveItem} className="space-y-2.5 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Product / Card Title *</label>
+              <label className="block font-bold text-gray-700 mb-0.5">Title *</label>
               <input
                 type="text"
                 required
                 value={itemForm.title}
                 onChange={e => setItemForm({ ...itemForm, title: e.target.value })}
                 placeholder="e.g. Amal CoolGuard Pro Vest"
-                className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 font-bold outline-none"
+                className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50 font-bold outline-none"
               />
             </div>
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Model Name / Variant</label>
+              <label className="block font-bold text-gray-700 mb-0.5">Model / Variant</label>
               <input
                 type="text"
                 value={itemForm.modelName}
                 onChange={e => setItemForm({ ...itemForm, modelName: e.target.value })}
-                placeholder="e.g. Model V2-Ice / Edition 2026"
-                className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 outline-none"
+                placeholder="Model V2-Ice"
+                className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50 outline-none"
               />
             </div>
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Category</label>
+              <label className="block font-bold text-gray-700 mb-0.5">Category</label>
               <select
                 value={itemForm.category}
                 onChange={e => setItemForm({ ...itemForm, category: e.target.value })}
-                className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 font-bold outline-none"
+                className="w-full h-8 px-2 border border-gray-300 rounded-lg bg-gray-50 font-bold outline-none"
               >
                 {Array.from(new Set([...categories, itemForm.category, 'Vests', 'Coats', 'Live Deals'])).map(
                   c => (
@@ -1364,10 +1348,10 @@ export default function AdminLiveTab({
           </div>
 
           {/* Named Section / Live Box Assignment */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-indigo-50/70 p-2.5 rounded-xl border border-indigo-200">
             <div>
-              <label className="block font-bold text-indigo-950 mb-1">
-                📦 Assign to Named Live Box / Section
+              <label className="block font-bold text-indigo-950 mb-0.5">
+                📦 Assign to Live Box
               </label>
               <select
                 value={itemForm.boxId}
@@ -1382,9 +1366,9 @@ export default function AdminLiveTab({
                       : prev.sectionName,
                   }));
                 }}
-                className="w-full p-2.5 border border-indigo-300 rounded-xl bg-white font-bold outline-none"
+                className="w-full h-8 px-2 border border-indigo-300 rounded-lg bg-white font-bold outline-none"
               >
-                <option value="">General Live Feed (No specific box)</option>
+                <option value="">General Live Feed</option>
                 {(liveConfig.liveBoxes || []).map(box => (
                   <option key={box.id} value={box.id}>
                     {box.sectionName || box.title} ({box.offerBadge})
@@ -1393,8 +1377,8 @@ export default function AdminLiveTab({
               </select>
             </div>
             <div>
-              <label className="block font-bold text-indigo-950 mb-1">
-                🏷️ Custom Card / Section Name (Label)
+              <label className="block font-bold text-indigo-950 mb-0.5">
+                🏷️ Section Label
               </label>
               <input
                 type="text"
@@ -1402,22 +1386,22 @@ export default function AdminLiveTab({
                 placeholder="e.g. Rider Coats Flash Deal"
                 value={itemForm.sectionName}
                 onChange={e => setItemForm({ ...itemForm, sectionName: e.target.value })}
-                className="w-full p-2.5 border border-indigo-300 rounded-xl bg-white font-bold outline-none"
+                className="w-full h-8 px-2.5 border border-indigo-300 rounded-lg bg-white font-bold outline-none"
               />
             </div>
           </div>
 
           {/* Pricing + Offer Percentage + Offer Amount Calculator */}
-          <div className="bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-200 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <span className="font-extrabold text-emerald-950">💰 Live Pricing &amp; Quick Offer %</span>
-              <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200 space-y-2">
+            <div className="flex items-center justify-between flex-wrap gap-1.5">
+              <span className="font-extrabold text-emerald-950">💰 Pricing &amp; Quick Offer %</span>
+              <div className="flex items-center gap-1 flex-wrap">
                 {[10, 15, 20, 25, 30, 50].map(pct => (
                   <button
                     key={pct}
                     type="button"
                     onClick={() => updatePricingFromPercent(itemForm.originalPrice, pct)}
-                    className={`px-2.5 py-1 rounded-lg font-extrabold border text-[11px] ${
+                    className={`px-2 py-0.5 rounded font-extrabold border text-[10.5px] cursor-pointer ${
                       itemForm.discountPercent === pct
                         ? 'bg-emerald-600 text-white border-emerald-700'
                         : 'bg-white text-gray-700 border-emerald-200'
@@ -1429,9 +1413,9 @@ export default function AdminLiveTab({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Original Price ₹ *</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Original ₹ *</label>
                 <input
                   type="number"
                   min="1"
@@ -1441,11 +1425,11 @@ export default function AdminLiveTab({
                     const orig = Math.max(0, Number(e.target.value || 0));
                     updatePricingFromPercent(orig, itemForm.discountPercent);
                   }}
-                  className="w-full p-2.5 border border-emerald-300 rounded-xl bg-white font-bold"
+                  className="w-full h-8 px-2 border border-emerald-300 rounded-lg bg-white font-bold"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Offer % (e.g. 10 / 20)</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Offer %</label>
                 <input
                   type="number"
                   min="0"
@@ -1455,11 +1439,11 @@ export default function AdminLiveTab({
                     const pct = Math.max(0, Math.min(95, Number(e.target.value || 0)));
                     updatePricingFromPercent(itemForm.originalPrice, pct);
                   }}
-                  className="w-full p-2.5 border border-emerald-300 rounded-xl bg-white font-extrabold text-rose-700"
+                  className="w-full h-8 px-2 border border-emerald-300 rounded-lg bg-white font-extrabold text-rose-700"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Discount Amount ₹ Off</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Discount ₹ Off</label>
                 <input
                   type="number"
                   min="0"
@@ -1468,11 +1452,11 @@ export default function AdminLiveTab({
                     const amt = Math.max(0, Number(e.target.value || 0));
                     updatePricingFromOfferAmount(itemForm.originalPrice, amt);
                   }}
-                  className="w-full p-2.5 border border-emerald-300 rounded-xl bg-white font-bold"
+                  className="w-full h-8 px-2 border border-emerald-300 rounded-lg bg-white font-bold"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 mb-1">Final Live Offer Price ₹ *</label>
+                <label className="block text-[10px] font-bold text-gray-700 mb-0.5">Final Price ₹ *</label>
                 <input
                   type="number"
                   min="1"
@@ -1482,63 +1466,63 @@ export default function AdminLiveTab({
                     const offerP = Math.max(0, Number(e.target.value || 0));
                     updatePricingFromOfferPrice(itemForm.originalPrice, offerP);
                   }}
-                  className="w-full p-2.5 border border-emerald-400 rounded-xl bg-white font-black text-emerald-800"
+                  className="w-full h-8 px-2 border border-emerald-400 rounded-lg bg-white font-black text-emerald-800"
                 />
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Offer Tag Badge</label>
+              <label className="block font-bold text-gray-700 mb-0.5">Offer Tag Badge</label>
               <input
                 type="text"
                 value={itemForm.tag}
                 onChange={e => setItemForm({ ...itemForm, tag: e.target.value })}
-                placeholder="e.g. LIVE 20% OFF / FLASH DEAL"
-                className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50 font-bold"
+                placeholder="LIVE 20% OFF"
+                className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50 font-bold"
               />
             </div>
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Live Card Description</label>
+              <label className="block font-bold text-gray-700 mb-0.5">Description</label>
               <input
                 type="text"
                 value={itemForm.description}
                 onChange={e => setItemForm({ ...itemForm, description: e.target.value })}
-                placeholder="Highlights or limited time deal details..."
-                className="w-full p-2.5 border border-gray-300 rounded-xl bg-gray-50"
+                placeholder="Highlights or deal details..."
+                className="w-full h-8 px-2.5 border border-gray-300 rounded-lg bg-gray-50"
               />
             </div>
           </div>
 
-          {/* Multi-Image Uploader (Crisp ~35-80 KB Auto Compression) */}
-          <div className="bg-blue-50/70 p-3.5 rounded-2xl border border-blue-200 space-y-2.5">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <label className="font-extrabold text-blue-950">
-                📸 Multiple Photos for This Live Card ({itemForm.images.length}/15)
-              </label>
-              <span className="text-[10px] font-bold text-blue-700">Auto-compressed ~35-80 KB</span>
-            </div>
+          {/* Multi-Image & Video Uploaders Side by Side */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+            <div className="bg-blue-50/70 p-2.5 rounded-xl border border-blue-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="font-extrabold text-blue-950">
+                  📸 Photos ({itemForm.images.length}/15)
+                </label>
+                <span className="text-[9.5px] font-bold text-blue-700">Auto-compressed</span>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-3 rounded-xl cursor-pointer transition">
-                <span>{uploadingMedia ? '⏳ Processing...' : '📷 Upload Multi Photos (Gallery)'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={uploadingMedia}
-                  onChange={handleLiveImagesUpload}
-                  className="hidden"
-                />
-              </label>
               <div className="flex gap-1.5">
+                <label className="flex items-center justify-center gap-1 bg-blue-600 hover:bg-blue-700 text-white font-bold h-8 px-2.5 rounded-lg cursor-pointer transition shrink-0">
+                  <span>{uploadingMedia ? '⏳...' : '📷 Upload'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingMedia}
+                    onChange={handleLiveImagesUpload}
+                    className="hidden"
+                  />
+                </label>
                 <input
                   type="text"
-                  placeholder="Or paste photo URL..."
+                  placeholder="Paste photo URL..."
                   value={imageUrlInput}
                   onChange={e => setImageUrlInput(e.target.value)}
-                  className="flex-1 p-2 border border-blue-300 rounded-xl bg-white outline-none"
+                  className="flex-1 min-w-0 h-8 px-2 border border-blue-300 rounded-lg bg-white outline-none"
                 />
                 <button
                   type="button"
@@ -1551,72 +1535,64 @@ export default function AdminLiveTab({
                       setImageUrlInput('');
                     }
                   }}
-                  className="bg-blue-700 text-white font-bold px-3 rounded-xl"
+                  className="h-8 bg-blue-700 text-white font-bold px-2.5 rounded-lg cursor-pointer shrink-0"
                 >
                   + Add
                 </button>
               </div>
-            </div>
 
-            {itemForm.images.length > 0 && (
-              <div className="flex gap-2.5 overflow-x-auto pb-1">
-                {itemForm.images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    className="relative w-16 h-16 rounded-xl overflow-hidden border border-blue-300 bg-transparent shrink-0"
-                  >
-                    <img src={img} alt="live preview" className="w-full h-full object-cover object-center" />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setItemForm(prev => ({
-                          ...prev,
-                          images: prev.images.filter((_, i) => i !== idx),
-                        }))
-                      }
-                      className="absolute top-0 right-0 w-5 h-5 bg-red-600 text-white text-[10px] font-bold flex items-center justify-center rounded-bl-md"
+              {itemForm.images.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  {itemForm.images.map((img, idx) => (
+                    <div
+                      key={idx}
+                      className="relative w-12 h-12 rounded-lg overflow-hidden border border-blue-300 bg-transparent shrink-0"
                     >
-                      ✕
-                    </button>
-                    {idx === 0 && (
-                      <span className="absolute bottom-0 inset-x-0 bg-blue-700/85 text-white text-[9px] font-bold text-center py-0.5">
-                        MAIN
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Multi-Video Uploader / Linker */}
-          <div className="bg-purple-50/70 p-3.5 rounded-2xl border border-purple-200 space-y-2.5">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <label className="font-extrabold text-purple-950">
-                🎬 Multiple Videos for This Live Card ({itemForm.videos.length}/10)
-              </label>
-              <span className="text-[10px] font-bold text-purple-700">MP4 / WebM / YouTube URLs</span>
+                      <img src={img} alt="live preview" className="w-full h-full object-cover object-center" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setItemForm(prev => ({
+                            ...prev,
+                            images: prev.images.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="absolute top-0 right-0 w-4 h-4 bg-red-600 text-white text-[9px] font-bold flex items-center justify-center rounded-bl"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="flex items-center justify-center gap-2 bg-purple-700 hover:bg-purple-800 text-white font-bold py-2.5 px-3 rounded-xl cursor-pointer transition">
-                <span>{uploadingMedia ? '⏳ Uploading Video...' : '🎥 Upload Video(s)'}</span>
-                <input
-                  type="file"
-                  accept="video/*"
-                  multiple
-                  disabled={uploadingMedia}
-                  onChange={handleLiveVideosUpload}
-                  className="hidden"
-                />
-              </label>
+            <div className="bg-purple-50/70 p-2.5 rounded-xl border border-purple-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="font-extrabold text-purple-950">
+                  🎬 Videos ({itemForm.videos.length}/10)
+                </label>
+                <span className="text-[9.5px] font-bold text-purple-700">MP4 / YouTube</span>
+              </div>
+
               <div className="flex gap-1.5">
+                <label className="flex items-center justify-center gap-1 bg-purple-700 hover:bg-purple-800 text-white font-bold h-8 px-2.5 rounded-lg cursor-pointer transition shrink-0">
+                  <span>{uploadingMedia ? '⏳...' : '🎥 Upload'}</span>
+                  <input
+                    type="file"
+                    accept="video/*"
+                    multiple
+                    disabled={uploadingMedia}
+                    onChange={handleLiveVideosUpload}
+                    className="hidden"
+                  />
+                </label>
                 <input
                   type="text"
-                  placeholder="Or paste MP4 / YouTube link..."
+                  placeholder="Paste MP4 / YouTube link..."
                   value={videoUrlInput}
                   onChange={e => setVideoUrlInput(e.target.value)}
-                  className="flex-1 p-2 border border-purple-300 rounded-xl bg-white outline-none"
+                  className="flex-1 min-w-0 h-8 px-2 border border-purple-300 rounded-lg bg-white outline-none"
                 />
                 <button
                   type="button"
@@ -1629,57 +1605,54 @@ export default function AdminLiveTab({
                       setVideoUrlInput('');
                     }
                   }}
-                  className="bg-purple-700 text-white font-bold px-3 rounded-xl"
+                  className="h-8 bg-purple-700 text-white font-bold px-2.5 rounded-lg cursor-pointer shrink-0"
                 >
                   + Add
                 </button>
               </div>
-            </div>
 
-            {itemForm.videos.length > 0 && (
-              <div className="flex gap-3 overflow-x-auto pb-1">
-                {itemForm.videos.map((vidUrl, idx) => {
-                  const yt = getYoutubeEmbedUrl(vidUrl);
-                  return (
-                    <div
-                      key={idx}
-                      className="relative w-36 h-24 rounded-xl overflow-hidden border border-purple-300 bg-black shrink-0"
-                    >
-                      {yt ? (
-                        <iframe
-                          src={yt}
-                          title={`live video ${idx + 1}`}
-                          className="w-full h-full border-0 pointer-events-none"
-                        />
-                      ) : (
-                        <video src={vidUrl} muted className="w-full h-full object-cover" />
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setItemForm(prev => ({
-                            ...prev,
-                            videos: prev.videos.filter((_, i) => i !== idx),
-                          }))
-                        }
-                        className="absolute top-1 right-1 w-5 h-5 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow"
+              {itemForm.videos.length > 0 && (
+                <div className="flex gap-2 overflow-x-auto pb-0.5">
+                  {itemForm.videos.map((vidUrl, idx) => {
+                    const yt = getYoutubeEmbedUrl(vidUrl);
+                    return (
+                      <div
+                        key={idx}
+                        className="relative w-24 h-16 rounded-lg overflow-hidden border border-purple-300 bg-black shrink-0"
                       >
-                        ✕
-                      </button>
-                      <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                        ▶ Video {idx + 1}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                        {yt ? (
+                          <iframe
+                            src={yt}
+                            title={`live video ${idx + 1}`}
+                            className="w-full h-full border-0 pointer-events-none"
+                          />
+                        ) : (
+                          <video src={vidUrl} muted className="w-full h-full object-cover" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setItemForm(prev => ({
+                              ...prev,
+                              videos: prev.videos.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={savingItem || uploadingMedia}
-            className="w-full h-11 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold rounded-xl shadow-sm transition text-xs sm:text-sm"
+            className="w-full h-9 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold rounded-lg shadow-2xs transition text-xs cursor-pointer"
           >
             {savingItem
               ? 'Saving Live Card...'
@@ -1691,14 +1664,14 @@ export default function AdminLiveTab({
       </div>
 
       {/* 4. MANAGE ALL LIVE MODELS / CARDS (10-15+ GRID) */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-gray-200 space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
+      <div className="bg-white p-3 sm:p-4 rounded-xl shadow-xs border border-gray-200 space-y-2.5">
+        <div className="flex items-center justify-between flex-wrap gap-1.5">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900">
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
               🔴 Active Live Models &amp; Cards ({liveItems.length})
             </h3>
-            <p className="text-xs text-gray-500">
-              All visible cards appear side-by-side in the horizontal Live strip on Home Page and in the lower Profile Live section.
+            <p className="text-[11px] text-gray-500">
+              Visible cards appear in the Live strip on Home &amp; Profile.
             </p>
           </div>
           {liveItems.length > 0 && (
@@ -1729,24 +1702,24 @@ export default function AdminLiveTab({
                   },
                 })
               }
-              className="text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg"
+              className="text-[11px] font-bold bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-lg cursor-pointer"
             >
-              🗑️ Clear All Live Cards
+              🗑️ Clear All
             </button>
           )}
         </div>
 
         {liveItems.length === 0 ? (
-          <div className="py-10 px-4 bg-gray-50 rounded-2xl border border-dashed border-gray-300 text-center space-y-3">
+          <div className="py-6 px-3 bg-gray-50 rounded-xl border border-dashed border-gray-300 text-center space-y-2">
             <p className="text-xs font-bold text-gray-600">
-              No Live models added yet. Add cards above or click &ldquo;Quick Add 12 Live Models&rdquo;.
+              No Live models added yet.
             </p>
             <button
               type="button"
               onClick={handlePopulate12LiveModels}
-              className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs"
+              className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg cursor-pointer"
             >
-              ✨ Populate 12 Ready-to-Edit Live Cards
+              ✨ Populate 12 Starter Cards
             </button>
           </div>
         ) : (() => {
@@ -1772,19 +1745,19 @@ export default function AdminLiveTab({
           });
 
           return (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {/* Filter by Named Live Box / Section */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
                 <button
                   type="button"
                   onClick={() => setLiveSectionFilter('all')}
-                  className={`h-8 px-3 rounded-xl text-xs font-extrabold border whitespace-nowrap transition cursor-pointer ${
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap transition cursor-pointer ${
                     liveSectionFilter === 'all'
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-gray-700 border-gray-200 hover:border-rose-400'
                   }`}
                 >
-                  All Cards ({liveItems.length})
+                  All ({liveItems.length})
                 </button>
                 {(liveConfig.liveBoxes || []).map(box => {
                   const key = `box:${box.id}`;
@@ -1794,7 +1767,7 @@ export default function AdminLiveTab({
                       key={key}
                       type="button"
                       onClick={() => setLiveSectionFilter(key)}
-                      className={`h-8 px-3 rounded-xl text-xs font-extrabold border whitespace-nowrap transition cursor-pointer ${
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap transition cursor-pointer ${
                         liveSectionFilter === key
                           ? 'bg-rose-600 text-white border-rose-700'
                           : 'bg-rose-50 text-rose-800 border-rose-200 hover:border-rose-400'
@@ -1812,7 +1785,7 @@ export default function AdminLiveTab({
                       key={key}
                       type="button"
                       onClick={() => setLiveSectionFilter(key)}
-                      className={`h-8 px-3 rounded-xl text-xs font-extrabold border whitespace-nowrap transition cursor-pointer ${
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap transition cursor-pointer ${
                         liveSectionFilter === key
                           ? 'bg-indigo-600 text-white border-indigo-700'
                           : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:border-indigo-400'
@@ -1824,7 +1797,7 @@ export default function AdminLiveTab({
                 })}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {filteredLiveItems.map(item => {
                   const assignedBox = (liveConfig.liveBoxes || []).find(b => b.id === item.boxId);
                   const sectionBadgeText =
@@ -1832,60 +1805,54 @@ export default function AdminLiveTab({
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-2xl border p-3.5 space-y-3 transition ${
+                      className={`rounded-xl border p-2.5 space-y-2 transition ${
                         item.visible !== false
                           ? 'bg-white border-gray-200 shadow-2xs'
                           : 'bg-gray-50 border-gray-200 opacity-70'
                       }`}
                     >
-                      <div className="flex items-start gap-3">
-                        <div className="w-20 h-20 rounded-xl overflow-hidden bg-transparent border border-gray-200 shrink-0 relative">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-14 h-14 rounded-lg overflow-hidden bg-transparent border border-gray-200 shrink-0 relative">
                           <img
                             src={item.images?.[0] || getCategoryAutoImage(item.category || 'Coats')}
                             alt={item.title}
                             className="w-full h-full object-cover object-center"
                           />
                           {item.videos && item.videos.length > 0 && (
-                            <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                              ▶ {item.videos.length} Vid
+                            <span className="absolute bottom-0.5 left-0.5 bg-black/75 text-white text-[8.5px] font-bold px-1 py-0.2 rounded">
+                              ▶ {item.videos.length}
                             </span>
                           )}
                         </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-extrabold px-1.5 py-0.5 rounded truncate max-w-[140px]">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-extrabold px-1.5 py-0.2 rounded truncate max-w-[110px]">
                               🏷️ {sectionBadgeText}
                             </span>
                             {item.discountPercent > 0 && (
-                              <span className="bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded tabular-nums">
+                              <span className="bg-rose-600 text-white text-[9.5px] font-black px-1.5 py-0.2 rounded tabular-nums">
                                 {item.discountPercent}% OFF
                               </span>
                             )}
-                            <span className="text-[10px] font-bold text-gray-500 uppercase truncate">
-                              {item.category}
-                            </span>
                           </div>
-                          <h4 className="font-extrabold text-xs text-gray-900 line-clamp-2">{item.title}</h4>
-                          {item.modelName && (
-                            <p className="text-[11px] font-semibold text-blue-700 truncate">{item.modelName}</p>
-                          )}
+                          <h4 className="font-extrabold text-xs text-gray-900 line-clamp-1">{item.title}</h4>
                           <div className="flex items-baseline gap-1.5 tabular-nums">
-                            <span className="text-sm font-black text-emerald-700">₹{item.offerPrice}</span>
+                            <span className="text-xs font-black text-emerald-700">₹{item.offerPrice}</span>
                             {item.originalPrice > item.offerPrice && (
-                              <span className="text-[11px] text-gray-400 line-through">₹{item.originalPrice}</span>
+                              <span className="text-[10px] text-gray-400 line-through">₹{item.originalPrice}</span>
                             )}
-                            <span className="text-[10px] text-gray-500 ml-auto">
+                            <span className="text-[9.5px] text-gray-500 ml-auto">
                               {item.images?.length || 1}📸 {item.videos?.length || 0}🎬
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-gray-100 text-[11px] font-bold">
+                      <div className="grid grid-cols-4 gap-1 pt-1.5 border-t border-gray-100 text-[10.5px] font-bold">
                         <button
                           type="button"
                           onClick={() => handleToggleItemVisible(item)}
-                          className={`py-1.5 rounded-lg border ${
+                          className={`py-1 rounded border cursor-pointer ${
                             item.visible !== false
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-gray-200 text-gray-700 border-gray-300'
@@ -1916,21 +1883,21 @@ export default function AdminLiveTab({
                             });
                             itemFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                           }}
-                          className="py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                          className="py-1 rounded bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 cursor-pointer"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDuplicateItem(item)}
-                          className="py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                          className="py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 cursor-pointer"
                         >
                           + Copy
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteLiveItem(item)}
-                          className="py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-100"
+                          className="py-1 rounded bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer"
                         >
                           Del
                         </button>

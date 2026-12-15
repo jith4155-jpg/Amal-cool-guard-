@@ -547,18 +547,18 @@ export default function AdminServicesTab({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {/* Top Banner & Visibility Control */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-gray-900">
-            Local Services & Repair Control
+      <div className="bg-white rounded-xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+        <div className="min-w-0">
+          <h2 className="text-xs sm:text-sm font-extrabold text-gray-900">
+            Local Services &amp; Repair Control
           </h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Manage repair/service rates, visiting charge, technician roster, and live customer bookings.
+          <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+            Manage repair/service rates, visiting charge, technician roster, and bookings.
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => {
@@ -576,77 +576,77 @@ export default function AdminServicesTab({
                   : '🚫 Local Services & Repair Section is now HIDDEN from Customer View.'
               );
             }}
-            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer transition ${
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold border cursor-pointer transition ${
               isServicesSectionEnabled(paymentSettings)
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-gray-100 text-gray-600 border-gray-300 hover:bg-gray-200'
             }`}
           >
             {isServicesSectionEnabled(paymentSettings)
-              ? '✓ Local Services Section: SHOWN (ON)'
-              : '✕ Local Services Section: HIDDEN (OFF)'}
+              ? '✓ Services Section: SHOWN (ON)'
+              : '✕ Services Section: HIDDEN (OFF)'}
           </button>
         </div>
       </div>
 
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => setSubView('bookings')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
             subView === 'bookings'
               ? 'bg-slate-900 text-white'
               : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
           }`}
         >
-          Service Requests ({serviceBookings.length}
+          Requests ({serviceBookings.length}
           {pendingBookingsCount > 0 ? ` · ${pendingBookingsCount} Pending` : ''})
         </button>
         <button
           type="button"
           onClick={() => setSubView('catalog')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
             subView === 'catalog'
               ? 'bg-slate-900 text-white'
               : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
           }`}
         >
-          Services & Rates Catalog ({serviceItems.length})
+          Services &amp; Rates ({serviceItems.length})
         </button>
         <button
           type="button"
           onClick={() => setSubView('ledger')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition tabular-nums ${
+          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition tabular-nums ${
             subView === 'ledger'
               ? 'bg-slate-900 text-white'
               : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
           }`}
         >
-          Commission Ledger (
+          Ledger (
           {overallLedger.unsettledCommissionDue > 0
-            ? `-₹${overallLedger.unsettledCommissionDue} Due`
-            : '₹0 Settled'}
+            ? `-₹${overallLedger.unsettledCommissionDue}`
+            : '₹0'}
           )
         </button>
         <button
           type="button"
           onClick={() => setSubView('settings')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
             subView === 'settings'
               ? 'bg-slate-900 text-white'
               : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
           }`}
         >
-          Visiting, Commission & Technicians ({visitingPreview.isFree ? 'FREE' : `₹${visitingPreview.fee}`})
+          Rates &amp; Techs ({visitingPreview.isFree ? 'FREE' : `₹${visitingPreview.fee}`})
         </button>
       </div>
 
       {/* SUBVIEW 1: SERVICE BOOKINGS */}
       {subView === 'bookings' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="space-y-3">
+          <div className="bg-white rounded-xl border border-gray-200 p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 flex-wrap">
               {(
                 ['all', 'pending', 'assigned', 'picked_up', 'on_the_way', 'completed', 'cancelled'] as const
               ).map(st => (
@@ -654,7 +654,7 @@ export default function AdminServicesTab({
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${
                     statusFilter === st
                       ? 'bg-sky-600 text-white'
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -670,34 +670,34 @@ export default function AdminServicesTab({
                 </button>
               ))}
             </div>
-            <span className="text-xs font-semibold text-gray-500 tabular-nums">
-              Showing {filteredBookings.length} requests
+            <span className="text-[11px] font-semibold text-gray-500 tabular-nums">
+              {filteredBookings.length} requests
             </span>
           </div>
 
           {filteredBookings.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-xs text-gray-500">
-              No service bookings found for this filter yet. Customer requests submitted on /services appear here automatically.
+            <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-xs text-gray-500">
+              No service bookings found for this filter yet.
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {filteredBookings.map(bk => {
                 const statusMeta = getServiceBookingStatusMeta(bk.status, false);
                 return (
                   <div
                     key={bk.docId || bk.bookingId}
-                    className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3 shadow-2xs"
+                    className="bg-white rounded-xl border border-gray-200 p-3 space-y-2 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-extrabold text-gray-900 tabular-nums">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-extrabold text-gray-900 tabular-nums">
                           #{bk.bookingId} ·{' '}
                           <span className={statusMeta.toneClass}>{statusMeta.label}</span>
                         </p>
-                        <p className="text-sm font-extrabold text-gray-900 mt-0.5">
+                        <p className="text-xs font-extrabold text-gray-900 mt-0.5 truncate">
                           {bk.customerName}
                         </p>
-                        <p className="text-xs text-gray-600">
+                        <p className="text-[11px] text-gray-600">
                           <a
                             href={`tel:${bk.phoneNumber}`}
                             className="text-sky-600 font-bold hover:underline tabular-nums"
@@ -707,24 +707,24 @@ export default function AdminServicesTab({
                           · {new Date(bk.createdAt).toLocaleString()}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-base font-extrabold text-gray-900 tabular-nums">
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-extrabold text-gray-900 tabular-nums">
                           ₹{bk.totalEstimate}
                         </p>
-                        <p className="text-[11px] text-gray-500 tabular-nums">
+                        <p className="text-[10.5px] text-gray-500 tabular-nums">
                           Sub ₹{bk.subtotal} + Visit ₹{bk.visitingCharge}
                         </p>
                       </div>
                     </div>
 
-                    <div className="bg-gray-50 rounded-xl p-3 text-xs space-y-1">
+                    <div className="bg-gray-50 rounded-lg p-2 text-[11px] space-y-0.5">
                       <p className="font-bold text-gray-900">{bk.servicesSummary}</p>
                       <p className="text-gray-600">
                         Address: {bk.address}
                         {bk.pincode ? ` (${bk.pincode})` : ''}
                       </p>
                       <p className="text-gray-600">
-                        Preferred Time: {bk.preferredTime || 'Anytime Today'}
+                        Preferred: {bk.preferredTime || 'Anytime Today'}
                       </p>
                       {bk.issueNotes && (
                         <p className="text-gray-700 font-medium">Notes: {bk.issueNotes}</p>
@@ -767,18 +767,18 @@ export default function AdminServicesTab({
 
                       {bk.status === 'completed' &&
                         (bk.workTotal != null || (bk.workItems && bk.workItems.length > 0)) && (
-                          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-xs space-y-1">
+                          <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2 text-[11px] space-y-0.5">
                             <div className="flex justify-between font-extrabold text-emerald-950 tabular-nums">
                               <span>Completed Work Billed</span>
                               <span>₹{bk.workTotal ?? bk.totalEstimate}</span>
                             </div>
                             {(bk.workItems || []).map(wi => (
-                              <div key={wi.id} className="flex justify-between text-[11px] text-gray-700 tabular-nums">
+                              <div key={wi.id} className="flex justify-between text-[10.5px] text-gray-700 tabular-nums">
                                 <span>{wi.title}</span>
                                 <span className="font-bold">₹{wi.amount}</span>
                               </div>
                             ))}
-                            <div className="pt-1 border-t border-emerald-200 flex justify-between text-[11px] font-bold tabular-nums">
+                            <div className="pt-0.5 border-t border-emerald-200 flex justify-between text-[10.5px] font-bold tabular-nums">
                               <span>Platform Commission</span>
                               <span
                                 className={
@@ -796,8 +796,8 @@ export default function AdminServicesTab({
                         )}
 
                       {/* Assign Technician */}
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <label className="font-bold text-gray-700">Technician:</label>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <label className="font-bold text-gray-700">Tech:</label>
                         <select
                           value={bk.technicianId || ''}
                           onChange={e => {
@@ -833,7 +833,7 @@ export default function AdminServicesTab({
                               );
                             }
                           }}
-                          className="h-9 px-2.5 rounded-lg border border-gray-300 bg-white font-semibold"
+                          className="h-8 px-2 rounded-lg border border-gray-300 bg-white font-semibold"
                         >
                           <option value="">Unassigned</option>
                           {technicians.map(tech => (
@@ -845,8 +845,8 @@ export default function AdminServicesTab({
                       </div>
 
                       {/* Status Buttons */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                        <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-gray-100">
+                        <div className="flex flex-wrap gap-1">
                           {(
                             [
                               { id: 'pending', label: 'Pending' },
@@ -879,7 +879,7 @@ export default function AdminServicesTab({
                                   `Status set to ${btn.label}`
                                 )
                               }
-                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                              className={`px-2 py-1 rounded text-[10.5px] font-bold cursor-pointer transition ${
                                 bk.status === btn.id
                                   ? 'bg-slate-900 text-white'
                                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -892,7 +892,7 @@ export default function AdminServicesTab({
                       <button
                         type="button"
                         onClick={() => handleDeleteBooking(bk)}
-                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        className="px-2 py-1 rounded text-[10.5px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
                       >
                         Delete
                       </button>
@@ -907,55 +907,54 @@ export default function AdminServicesTab({
 
       {/* SUBVIEW 2: SERVICES & RATES CATALOG */}
       {subView === 'catalog' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           <form
             ref={formRef}
             onSubmit={handleSaveServiceItem}
-            className="lg:col-span-5 bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 space-y-3 text-xs shadow-sm"
+            className="lg:col-span-5 bg-white rounded-xl border border-gray-200 p-3 space-y-2 text-[11px] shadow-xs"
           >
-            <div className="flex items-center justify-between border-b pb-2.5">
-              <h3 className="text-sm font-extrabold text-gray-900">
-                {editingId ? 'Edit Service & Rate' : 'Add New Service Item'}
+            <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
+              <h3 className="text-xs font-extrabold text-gray-900">
+                {editingId ? 'Edit Service & Rate' : 'Add Service Item'}
               </h3>
               {editingId && (
                 <button
                   type="button"
                   onClick={resetItemForm}
-                  className="text-xs font-bold text-gray-500 hover:text-gray-900 cursor-pointer"
+                  className="text-[11px] font-bold text-gray-500 hover:text-gray-900 cursor-pointer"
                 >
-                  Cancel Edit
+                  Cancel
                 </button>
               )}
             </div>
 
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">Service Name (English) *</label>
-              <input
-                type="text"
-                required
-                value={itemForm.name}
-                onChange={e => setItemForm(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="e.g. Fan / Switch Check"
-                className="w-full h-10 px-3 rounded-xl border border-gray-300 font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">
-                Malayalam Name (മലയാളം പേര്)
-              </label>
-              <input
-                type="text"
-                value={itemForm.malayalamName}
-                onChange={e => setItemForm(prev => ({ ...prev, malayalamName: e.target.value }))}
-                placeholder="ഉദാ: ഫാൻ / സ്വിച്ച് പരിശോധന"
-                className="w-full h-10 px-3 rounded-xl border border-gray-300 font-semibold"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Category</label>
+                <label className="block font-bold text-gray-700 mb-0.5">Name (English) *</label>
+                <input
+                  type="text"
+                  required
+                  value={itemForm.name}
+                  onChange={e => setItemForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="e.g. Fan / Switch Check"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-0.5">Malayalam Name</label>
+                <input
+                  type="text"
+                  value={itemForm.malayalamName}
+                  onChange={e => setItemForm(prev => ({ ...prev, malayalamName: e.target.value }))}
+                  placeholder="ഉദാ: ഫാൻ പരിശോധന"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block font-bold text-gray-700 mb-0.5">Category</label>
                 <select
                   value={itemForm.category}
                   onChange={e =>
@@ -964,7 +963,7 @@ export default function AdminServicesTab({
                       category: e.target.value as ServiceCategory,
                     }))
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 font-semibold bg-white"
+                  className="w-full h-8 px-2 rounded-lg border border-gray-300 font-semibold bg-white"
                 >
                   {SERVICE_CATEGORIES.map(c => (
                     <option key={c.id} value={c.id}>
@@ -974,74 +973,68 @@ export default function AdminServicesTab({
                 </select>
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Base Rate (₹) *</label>
+                <label className="block font-bold text-gray-700 mb-0.5">Rate (₹) *</label>
                 <input
                   type="number"
                   min={0}
                   required
                   value={itemForm.basePrice}
                   onChange={e => setItemForm(prev => ({ ...prev, basePrice: e.target.value }))}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 font-extrabold tabular-nums"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-extrabold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-0.5">Duration</label>
+                <input
+                  type="text"
+                  value={itemForm.estimatedDuration}
+                  onChange={e =>
+                    setItemForm(prev => ({ ...prev, estimatedDuration: e.target.value }))
+                  }
+                  placeholder="30-45m"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="block font-bold text-gray-700 mb-0.5">Description (EN)</label>
+                <textarea
+                  rows={2}
+                  value={itemForm.description}
+                  onChange={e => setItemForm(prev => ({ ...prev, description: e.target.value }))}
+                  placeholder="What is included"
+                  className="w-full p-2 rounded-lg border border-gray-300 font-semibold resize-none"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-0.5">Description (ML)</label>
+                <textarea
+                  rows={2}
+                  value={itemForm.malayalamDescription}
+                  onChange={e =>
+                    setItemForm(prev => ({ ...prev, malayalamDescription: e.target.value }))
+                  }
+                  placeholder="സേവന വിവരങ്ങൾ"
+                  className="w-full p-2 rounded-lg border border-gray-300 font-semibold resize-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-bold text-gray-700 mb-1">Estimated Duration</label>
-              <input
-                type="text"
-                value={itemForm.estimatedDuration}
-                onChange={e =>
-                  setItemForm(prev => ({ ...prev, estimatedDuration: e.target.value }))
-                }
-                placeholder="e.g. 30–45 mins"
-                className="w-full h-10 px-3 rounded-xl border border-gray-300 font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">
-                Description (English)
-              </label>
-              <textarea
-                rows={2}
-                value={itemForm.description}
-                onChange={e => setItemForm(prev => ({ ...prev, description: e.target.value }))}
-                placeholder="Short breakdown of what is included"
-                className="w-full p-2.5 rounded-xl border border-gray-300 font-semibold resize-none"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">
-                Image / Photo URL (Optional)
-              </label>
+              <label className="block font-bold text-gray-700 mb-0.5">Photo URL (Optional)</label>
               <input
                 type="url"
                 value={itemForm.imageUrl}
                 onChange={e => setItemForm(prev => ({ ...prev, imageUrl: e.target.value }))}
                 placeholder="https://example.com/service.jpg"
-                className="w-full h-10 px-3 rounded-xl border border-gray-300 font-semibold"
+                className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
               />
             </div>
 
-            <div>
-              <label className="block font-bold text-gray-700 mb-1">
-                Malayalam Description (ഐച്ഛികം)
-              </label>
-              <textarea
-                rows={2}
-                value={itemForm.malayalamDescription}
-                onChange={e =>
-                  setItemForm(prev => ({ ...prev, malayalamDescription: e.target.value }))
-                }
-                placeholder="സേവനത്തിൽ ഉൾപ്പെടുന്ന കാര്യങ്ങൾ"
-                className="w-full p-2.5 rounded-xl border border-gray-300 font-semibold resize-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-4 pt-1">
-              <label className="inline-flex items-center gap-2 font-bold text-gray-700 cursor-pointer">
+            <div className="flex items-center gap-3 pt-0.5">
+              <label className="inline-flex items-center gap-1.5 font-bold text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={itemForm.available}
@@ -1049,22 +1042,22 @@ export default function AdminServicesTab({
                     setItemForm(prev => ({ ...prev, available: e.target.checked }))
                   }
                 />
-                <span>Available for Booking</span>
+                <span>Available</span>
               </label>
-              <label className="inline-flex items-center gap-2 font-bold text-gray-700 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 font-bold text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={itemForm.visible}
                   onChange={e => setItemForm(prev => ({ ...prev, visible: e.target.checked }))}
                 />
-                <span>Visible to Customers</span>
+                <span>Visible</span>
               </label>
             </div>
 
             <button
               type="submit"
               disabled={savingItem}
-              className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer transition"
+              className="w-full h-9 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer transition"
             >
               {savingItem
                 ? 'Saving...'
@@ -1075,97 +1068,99 @@ export default function AdminServicesTab({
           </form>
 
           {/* Service List */}
-          <div className="lg:col-span-7 space-y-3">
-            <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="lg:col-span-7 space-y-2">
+            <div className="bg-white rounded-xl border border-gray-200 p-2 flex flex-wrap items-center justify-between gap-2">
               <input
                 type="search"
                 value={catalogSearch}
                 onChange={e => setCatalogSearch(e.target.value)}
                 placeholder="Search services..."
-                className="flex-1 min-w-[180px] h-9 px-3 rounded-lg border border-gray-300 text-xs font-semibold"
+                className="flex-1 min-w-[160px] h-8 px-2.5 rounded-lg border border-gray-300 text-xs font-semibold"
               />
               <button
                 type="button"
                 onClick={handleRestoreDefaults}
-                className="h-9 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold cursor-pointer"
+                className="h-8 px-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-[11px] font-bold cursor-pointer"
               >
-                Restore Starter Services
+                Restore Starters
               </button>
             </div>
 
-            {filteredServices.map(item => (
-              <div
-                key={item.id}
-                className="bg-white rounded-2xl border border-gray-200 p-4 flex items-start justify-between gap-3"
-              >
-                <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-semibold text-gray-500">
-                    {item.category} · {item.estimatedDuration || '30–45 mins'} ·{' '}
-                    {item.visible !== false ? 'Visible' : 'Hidden'} ·{' '}
-                    {item.available !== false ? 'Available' : 'Paused'}
-                  </p>
-                  <h4 className="text-sm font-extrabold text-gray-900">{item.name}</h4>
-                  {item.malayalamName && (
-                    <p className="text-xs text-gray-600 font-medium">{item.malayalamName}</p>
-                  )}
-                  {item.description && (
-                    <p className="text-xs text-gray-500 line-clamp-2">{item.description}</p>
-                  )}
-                </div>
-                <div className="shrink-0 text-right space-y-2">
-                  <p className="text-base font-extrabold text-gray-900 tabular-nums">
-                    ₹{item.basePrice}
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleEditItem(item)}
-                      className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 text-[11px] font-bold hover:bg-sky-100 cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteItem(item)}
-                      className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100 cursor-pointer"
-                    >
-                      Delete
-                    </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {filteredServices.map(item => (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-xl border border-gray-200 p-2.5 flex items-start justify-between gap-2 shadow-2xs"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[10px] font-semibold text-gray-500 truncate">
+                      {item.category} · {item.estimatedDuration || '30–45m'} ·{' '}
+                      {item.visible !== false ? 'Visible' : 'Hidden'} ·{' '}
+                      {item.available !== false ? 'Active' : 'Paused'}
+                    </p>
+                    <h4 className="text-xs font-extrabold text-gray-900 truncate">{item.name}</h4>
+                    {item.malayalamName && (
+                      <p className="text-[11px] text-gray-600 font-medium truncate">{item.malayalamName}</p>
+                    )}
+                    {item.description && (
+                      <p className="text-[11px] text-gray-500 line-clamp-1">{item.description}</p>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right space-y-1">
+                    <p className="text-sm font-extrabold text-gray-900 tabular-nums">
+                      ₹{item.basePrice}
+                    </p>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleEditItem(item)}
+                        className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 text-[10.5px] font-bold hover:bg-sky-100 cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item)}
+                        className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-[10.5px] font-bold hover:bg-rose-100 cursor-pointer"
+                      >
+                        Del
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}
 
       {/* SUBVIEW 3: COMMISSION LEDGER & SETTLEMENTS */}
       {subView === 'ledger' && (
-        <div className="space-y-5">
+        <div className="space-y-3">
           {/* Overall Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-white rounded-2xl border border-gray-200 p-4">
-              <p className="text-xs font-semibold text-gray-500">Total Completed Service Work</p>
-              <p className="text-2xl font-extrabold text-gray-900 mt-1 tabular-nums">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-white rounded-xl border border-gray-200 p-2.5">
+              <p className="text-[10.5px] font-semibold text-gray-500 truncate">Total Work</p>
+              <p className="text-base font-extrabold text-gray-900 mt-0.5 tabular-nums">
                 ₹{overallLedger.totalWorkBilled}
               </p>
             </div>
             <div
-              className={`rounded-2xl border p-4 ${
+              className={`rounded-xl border p-2.5 ${
                 overallLedger.unsettledCommissionDue > 0
                   ? 'bg-rose-50 border-rose-200'
                   : 'bg-emerald-50 border-emerald-200'
               }`}
             >
               <p
-                className={`text-xs font-semibold ${
+                className={`text-[10.5px] font-semibold truncate ${
                   overallLedger.unsettledCommissionDue > 0 ? 'text-rose-700' : 'text-emerald-700'
                 }`}
               >
-                Pending Commission Balance (All Technicians)
+                Pending Due
               </p>
               <p
-                className={`text-2xl font-extrabold mt-1 tabular-nums ${
+                className={`text-base font-extrabold mt-0.5 tabular-nums ${
                   overallLedger.unsettledCommissionDue > 0 ? 'text-rose-700' : 'text-emerald-800'
                 }`}
               >
@@ -1174,37 +1169,37 @@ export default function AdminServicesTab({
                   : '₹0'}
               </p>
             </div>
-            <div className="bg-white rounded-2xl border border-gray-200 p-4">
-              <p className="text-xs font-semibold text-gray-500">Total Settled Commission</p>
-              <p className="text-2xl font-extrabold text-emerald-700 mt-1 tabular-nums">
+            <div className="bg-white rounded-xl border border-gray-200 p-2.5">
+              <p className="text-[10.5px] font-semibold text-gray-500 truncate">Settled</p>
+              <p className="text-base font-extrabold text-emerald-700 mt-0.5 tabular-nums">
                 ₹{overallLedger.settledCommissionTotal}
               </p>
             </div>
           </div>
 
           {/* Per-Technician Ledger Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {technicians.map(tech => {
               const tLedger = computeTechnicianLedger(serviceBookings, tech.id);
               const isSettling = settlingTechId === tech.id;
               return (
                 <div
                   key={tech.id}
-                  className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 space-y-3 shadow-2xs"
+                  className="bg-white rounded-xl border border-gray-200 p-3 space-y-2 shadow-2xs"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm sm:text-base font-extrabold text-gray-900">
+                      <h3 className="text-xs font-extrabold text-gray-900">
                         {tech.name}
                       </h3>
-                      <p className="text-xs text-gray-500 tabular-nums">
-                        {tech.phone} · {tLedger.completedJobs.length} completed jobs
+                      <p className="text-[11px] text-gray-500 tabular-nums">
+                        {tech.phone} · {tLedger.completedJobs.length} jobs
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] font-semibold text-gray-500">Commission Balance</p>
+                      <p className="text-[10px] font-semibold text-gray-500">Balance</p>
                       <p
-                        className={`text-xl font-extrabold tabular-nums ${
+                        className={`text-sm font-extrabold tabular-nums ${
                           tLedger.unsettledCommissionDue > 0 ? 'text-rose-700' : 'text-emerald-700'
                         }`}
                       >
@@ -1215,36 +1210,36 @@ export default function AdminServicesTab({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 rounded-xl p-3 border border-gray-200 tabular-nums">
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] bg-gray-50 rounded-lg p-2 border border-gray-200 tabular-nums">
                     <div>
-                      <p className="text-[10.5px] text-gray-500">Work Billed</p>
+                      <p className="text-[10px] text-gray-500">Billed</p>
                       <p className="font-extrabold text-gray-900">₹{tLedger.totalWorkBilled}</p>
                     </div>
                     <div>
-                      <p className="text-[10.5px] text-gray-500">Tech Net Pay</p>
+                      <p className="text-[10px] text-gray-500">Net Pay</p>
                       <p className="font-extrabold text-emerald-700">
                         ₹{tLedger.netTechnicianEarnings}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10.5px] text-gray-500">Settled</p>
+                      <p className="text-[10px] text-gray-500">Settled</p>
                       <p className="font-extrabold text-gray-900">
                         ₹{tLedger.settledCommissionTotal}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="text-[11px] font-semibold text-gray-500">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-semibold text-gray-500">
                       {tLedger.unsettledJobCount > 0
-                        ? `${tLedger.unsettledJobCount} unsettled completed job(s)`
-                        : 'All completed jobs settled'}
+                        ? `${tLedger.unsettledJobCount} unsettled`
+                        : 'All settled'}
                     </span>
                     <button
                       type="button"
                       disabled={tLedger.unsettledCommissionDue <= 0 || isSettling}
                       onClick={() => handleSettleTechnicianCommission(tech.id, tech.name)}
-                      className={`h-9 px-3.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
                         tLedger.unsettledCommissionDue > 0
                           ? 'bg-slate-900 hover:bg-slate-800 text-white'
                           : 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
@@ -1253,8 +1248,8 @@ export default function AdminServicesTab({
                       {isSettling
                         ? 'Settling...'
                         : tLedger.unsettledCommissionDue > 0
-                          ? `Mark Settled / Reset to ₹0`
-                          : '✓ Settled (₹0)'}
+                          ? `Settle / Reset ₹0`
+                          : '✓ Settled'}
                     </button>
                   </div>
                 </div>
@@ -1263,46 +1258,45 @@ export default function AdminServicesTab({
           </div>
 
           {overallLedger.unsettledCommissionDue > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white rounded-xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-extrabold text-gray-900">
-                  Bulk Settle All Unsettled Completed Jobs
+                  Bulk Settle All Completed Jobs
                 </p>
                 <p className="text-[11px] text-gray-500 tabular-nums">
-                  Clears -₹{overallLedger.unsettledCommissionDue} across{' '}
-                  {overallLedger.unsettledJobCount} completed jobs (including unassigned jobs).
+                  Clears -₹{overallLedger.unsettledCommissionDue} across {overallLedger.unsettledJobCount} jobs.
                 </p>
               </div>
               <button
                 type="button"
                 disabled={settlingTechId === 'all'}
                 onClick={() => handleSettleTechnicianCommission('all', 'All Technicians')}
-                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
               >
-                {settlingTechId === 'all' ? 'Settling...' : 'Mark All Settled (Reset to ₹0)'}
+                {settlingTechId === 'all' ? 'Settling...' : 'Mark All Settled'}
               </button>
             </div>
           )}
 
           {/* Recent Settlement History */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-gray-900">Settlement History</h3>
+          <div className="bg-white rounded-xl border border-gray-200 p-3 space-y-2">
+            <h3 className="text-xs font-extrabold text-gray-900">Settlement History</h3>
             {(!paymentSettings.serviceSettlementHistory ||
               paymentSettings.serviceSettlementHistory.length === 0) ? (
-              <p className="text-xs text-gray-500">
-                No settlements recorded yet. When commission is paid and marked settled, records appear here.
+              <p className="text-[11px] text-gray-500">
+                No settlements recorded yet.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {paymentSettings.serviceSettlementHistory.map(rec => (
                   <div
                     key={rec.id}
-                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs tabular-nums"
+                    className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-gray-50 border border-gray-200 text-[11px] tabular-nums"
                   >
                     <div>
                       <p className="font-extrabold text-gray-900">{rec.technicianName}</p>
-                      <p className="text-[11px] text-gray-500">
-                        {rec.jobCount} jobs · Settled by {rec.settledBy || 'Admin'} ·{' '}
+                      <p className="text-[10px] text-gray-500">
+                        {rec.jobCount} jobs · {rec.settledBy || 'Admin'} ·{' '}
                         {new Date(rec.settledAt).toLocaleString()}
                       </p>
                     </div>
@@ -1317,18 +1311,18 @@ export default function AdminServicesTab({
 
       {/* SUBVIEW 4: VISITING CHARGE, COMMISSION & TECHNICIANS */}
       {subView === 'settings' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {/* Visiting Charge, Commission & Hub Coords Config */}
           <form
             onSubmit={handleSaveVisitingSettings}
-            className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4 text-xs shadow-sm"
+            className="bg-white rounded-xl border border-gray-200 p-3 space-y-2.5 text-[11px] shadow-xs"
           >
             <div>
-              <h3 className="text-sm font-extrabold text-gray-900">
-                Visiting Charge, Commission &amp; Hub Coordinates
+              <h3 className="text-xs font-extrabold text-gray-900">
+                Visiting Charge, Commission &amp; Hub Coords
               </h3>
-              <p className="text-gray-500 mt-0.5">
-                Configure doorstep visiting charge, platform service commission, and dispatch hub GPS coordinates.
+              <p className="text-gray-500">
+                Doorstep visiting fee, commission, and dispatch GPS.
               </p>
             </div>
 
@@ -1336,150 +1330,135 @@ export default function AdminServicesTab({
               <button
                 type="button"
                 onClick={() => setVisitingMode('free')}
-                className={`p-3 rounded-xl border text-left cursor-pointer transition ${
+                className={`p-2 rounded-lg border text-left cursor-pointer transition ${
                   visitingMode === 'free'
                     ? 'border-sky-600 bg-sky-50 text-sky-950 font-extrabold'
                     : 'border-gray-200 text-gray-700'
                 }`}
               >
                 <p className="font-extrabold">Free Visiting (₹0)</p>
-                <p className="text-[11px] opacity-75 mt-0.5">Only base service rates apply</p>
+                <p className="text-[10px] opacity-75">Base rates only</p>
               </button>
               <button
                 type="button"
                 onClick={() => setVisitingMode('fixed')}
-                className={`p-3 rounded-xl border text-left cursor-pointer transition ${
+                className={`p-2 rounded-lg border text-left cursor-pointer transition ${
                   visitingMode === 'fixed'
                     ? 'border-sky-600 bg-sky-50 text-sky-950 font-extrabold'
                     : 'border-gray-200 text-gray-700'
                 }`}
               >
                 <p className="font-extrabold">Fixed Visiting Fee</p>
-                <p className="text-[11px] opacity-75 mt-0.5">Add flat inspection charge</p>
+                <p className="text-[10px] opacity-75">Flat inspection fee</p>
               </button>
             </div>
 
             {visitingMode === 'fixed' && (
               <div>
-                <label className="block font-bold text-gray-700 mb-1">
-                  Visiting / Service Fee (₹)
+                <label className="block font-bold text-gray-700 mb-0.5">
+                  Visiting Fee (₹)
                 </label>
                 <input
                   type="number"
                   min={0}
                   value={visitingFeeInput}
                   onChange={e => setVisitingFeeInput(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 font-extrabold tabular-nums"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-extrabold tabular-nums"
                 />
               </div>
             )}
 
             {/* Platform Commission Setting */}
-            <div className="pt-3 border-t border-gray-100 space-y-2.5">
+            <div className="pt-2 border-t border-gray-100 space-y-1.5">
               <label className="block font-extrabold text-gray-900">
-                Platform Commission on Completed Jobs
+                Platform Commission
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setCommissionType('percent')}
-                  className={`p-2.5 rounded-xl border text-left cursor-pointer ${
+                  className={`h-8 px-2 rounded-lg border text-center cursor-pointer ${
                     commissionType === 'percent'
                       ? 'border-slate-900 bg-slate-900 text-white font-extrabold'
                       : 'border-gray-200 text-gray-700 font-bold'
                   }`}
                 >
-                  Percentage (%)
+                  Percent (%)
                 </button>
                 <button
                   type="button"
                   onClick={() => setCommissionType('fixed')}
-                  className={`p-2.5 rounded-xl border text-left cursor-pointer ${
+                  className={`h-8 px-2 rounded-lg border text-center cursor-pointer ${
                     commissionType === 'fixed'
                       ? 'border-slate-900 bg-slate-900 text-white font-extrabold'
                       : 'border-gray-200 text-gray-700 font-bold'
                   }`}
                 >
-                  Fixed ₹ / Job
+                  Fixed (₹)
                 </button>
-              </div>
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">
-                  {commissionType === 'percent'
-                    ? 'Commission Percentage (%)'
-                    : 'Flat Commission per Completed Job (₹)'}
-                </label>
                 <input
                   type="number"
                   min={0}
                   max={commissionType === 'percent' ? 100 : 10000}
                   value={commissionValueInput}
                   onChange={e => setCommissionValueInput(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-gray-300 font-extrabold tabular-nums"
+                  className="h-8 px-2 rounded-lg border border-gray-300 font-extrabold tabular-nums text-center"
                 />
               </div>
             </div>
 
             {/* Dispatch Hub Coordinates */}
-            <div className="pt-3 border-t border-gray-100 space-y-2">
+            <div className="pt-2 border-t border-gray-100 space-y-1.5">
               <label className="block font-extrabold text-gray-900">
-                Porter Dispatch Hub GPS Coordinates
+                Dispatch Hub GPS
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                    Pickup Latitude
-                  </label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    value={pickupLatInput}
-                    onChange={e => setPickupLatInput(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-gray-300 font-bold tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                    Pickup Longitude
-                  </label>
-                  <input
-                    type="number"
-                    step="0.0001"
-                    value={pickupLngInput}
-                    onChange={e => setPickupLngInput(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-gray-300 font-bold tabular-nums"
-                  />
-                </div>
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={pickupLatInput}
+                  onChange={e => setPickupLatInput(e.target.value)}
+                  placeholder="Lat"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-bold tabular-nums"
+                />
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={pickupLngInput}
+                  onChange={e => setPickupLngInput(e.target.value)}
+                  placeholder="Lng"
+                  className="w-full h-8 px-2.5 rounded-lg border border-gray-300 font-bold tabular-nums"
+                />
               </div>
             </div>
 
             <button
               type="submit"
               disabled={savingSettings}
-              className="w-full h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold cursor-pointer"
+              className="w-full h-9 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
             >
-              {savingSettings ? 'Saving...' : 'Save Service & Commission Settings'}
+              {savingSettings ? 'Saving...' : 'Save Settings'}
             </button>
           </form>
 
           {/* Technicians Roster */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4 text-xs shadow-sm">
+          <div className="bg-white rounded-xl border border-gray-200 p-3 space-y-2.5 text-[11px] shadow-xs">
             <div>
-              <h3 className="text-sm font-extrabold text-gray-900">Local Technician Roster</h3>
-              <p className="text-gray-500 mt-0.5">
-                Assign incoming service requests directly from the Admin Panel.
+              <h3 className="text-xs font-extrabold text-gray-900">Local Technician Roster</h3>
+              <p className="text-gray-500">
+                Assign incoming service requests from Admin.
               </p>
             </div>
 
-            <form onSubmit={handleAddTechnician} className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
+            <form onSubmit={handleAddTechnician} className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   required
                   value={newTech.name}
                   onChange={e => setNewTech(prev => ({ ...prev, name: e.target.value }))}
                   placeholder="Technician Name"
-                  className="h-9 px-3 rounded-lg border border-gray-300 font-semibold"
+                  className="h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
                 />
                 <input
                   type="tel"
@@ -1487,42 +1466,42 @@ export default function AdminServicesTab({
                   value={newTech.phone}
                   onChange={e => setNewTech(prev => ({ ...prev, phone: e.target.value }))}
                   placeholder="Phone Number"
-                  className="h-9 px-3 rounded-lg border border-gray-300 font-semibold tabular-nums"
+                  className="h-8 px-2.5 rounded-lg border border-gray-300 font-semibold tabular-nums"
                 />
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-1.5">
                 <input
                   type="text"
                   value={newTech.specialty}
                   onChange={e => setNewTech(prev => ({ ...prev, specialty: e.target.value }))}
-                  placeholder="Specialty (e.g. Electrical & Plumbing)"
-                  className="flex-1 h-9 px-3 rounded-lg border border-gray-300 font-semibold"
+                  placeholder="Specialty (e.g. Electrical)"
+                  className="flex-1 h-8 px-2.5 rounded-lg border border-gray-300 font-semibold"
                 />
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold cursor-pointer shrink-0"
+                  className="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold cursor-pointer shrink-0"
                 >
                   + Add
                 </button>
               </div>
             </form>
 
-            <div className="space-y-2 pt-2 border-t border-gray-100">
+            <div className="space-y-1.5 pt-1.5 border-t border-gray-100">
               {technicians.map(tech => (
                 <div
                   key={tech.id}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200"
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-gray-50 border border-gray-200"
                 >
                   <div>
-                    <p className="font-extrabold text-gray-900">{tech.name}</p>
-                    <p className="text-[11px] text-gray-600 tabular-nums">
+                    <p className="font-extrabold text-gray-900 text-xs">{tech.name}</p>
+                    <p className="text-[10.5px] text-gray-600 tabular-nums">
                       {tech.phone} · {tech.specialty || 'General'}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleRemoveTechnician(tech.id)}
-                    className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100 cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-[10.5px] font-bold hover:bg-rose-100 cursor-pointer"
                   >
                     Remove
                   </button>

@@ -63,21 +63,21 @@ export default function AdminQuickListTab({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="font-extrabold text-base text-gray-900 flex items-center gap-2">
-            <span>📝</span> Quick List / Note Order Option Control
+    <div className="space-y-3">
+      <div className="bg-white p-3 sm:p-3.5 rounded-xl shadow-sm border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="space-y-0.5">
+          <h2 className="font-extrabold text-sm text-gray-900 flex items-center gap-1.5">
+            <span>📝</span> Quick List / Note Order Control
           </h2>
-          <p className="text-xs text-gray-600">
-            Show or hide the Quick List everyday item request form on your storefront and quote prices for customer lists.
+          <p className="text-[11px] text-gray-600">
+            Show or hide Quick List requests on storefront and quote prices.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleToggle}
-          className={`px-4 py-2.5 rounded-xl font-extrabold text-xs shadow-xs transition whitespace-nowrap cursor-pointer ${
+          className={`px-3 py-2 rounded-lg font-extrabold text-[11px] shadow-xs transition whitespace-nowrap cursor-pointer ${
             isEnabled
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
               : 'bg-slate-700 hover:bg-slate-800 text-white'
@@ -87,75 +87,77 @@ export default function AdminQuickListTab({
         </button>
       </div>
 
-      <div className="space-y-3">
-        <h3 className="font-extrabold text-sm text-gray-900">
+      <div className="space-y-2.5">
+        <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
           📝 Quick List Requests ({quickListOrders.length})
         </h3>
 
         {quickListOrders.length === 0 ? (
-          <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center space-y-2">
-            <p className="text-3xl">📝</p>
-            <p className="font-extrabold text-sm text-gray-800">No Quick List Requests Yet</p>
-            <p className="text-xs text-gray-500">
-              When customers type everyday item lists in Malayalam or English, they appear here for you to quote and confirm.
+          <div className="bg-white p-5 rounded-xl border border-gray-200 text-center space-y-1.5">
+            <p className="text-2xl">📝</p>
+            <p className="font-extrabold text-xs text-gray-800">No Quick List Requests Yet</p>
+            <p className="text-[11px] text-gray-500">
+              Customer everyday item lists appear here for quoting and confirmation.
             </p>
           </div>
         ) : (
-          quickListOrders.map(order => {
-            const orderKey = String(order.orderId || order.id);
-            const currentDraft = quotePriceInput[orderKey] ?? String(order.price || '');
-            return (
-              <div
-                key={orderKey}
-                className="bg-white p-4 sm:p-5 rounded-2xl border border-emerald-200 shadow-xs space-y-3 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2 flex-wrap border-b pb-3">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-gray-900">QUICK LIST ORDER #{orderKey}</span>
-                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                        {order.paymentMethod}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold uppercase">
-                        {order.status}
-                      </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {quickListOrders.map(order => {
+              const orderKey = String(order.orderId || order.id);
+              const currentDraft = quotePriceInput[orderKey] ?? String(order.price || '');
+              return (
+                <div
+                  key={orderKey}
+                  className="bg-white p-3 rounded-xl border border-emerald-200 shadow-2xs space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2 flex-wrap border-b pb-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-black text-gray-900">#{orderKey}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                          {order.paymentMethod}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold uppercase text-[10px]">
+                          {order.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-600 mt-0.5">
+                        <b>{order.customerName}</b> · {order.phoneNumber} · {order.address}
+                      </p>
                     </div>
-                    <p className="text-gray-600 mt-1">
-                      <b>{order.customerName}</b> · {order.phoneNumber} · {order.address}
+                    <p className="text-sm font-black text-emerald-700 tabular-nums">
+                      {order.price > 0 ? `₹${order.price}` : 'Awaiting Quote'}
                     </p>
                   </div>
-                  <p className="text-base font-black text-emerald-700 tabular-nums">
-                    {order.price > 0 ? `₹${order.price}` : 'Awaiting Quote'}
-                  </p>
-                </div>
 
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-emerald-950 font-medium">
-                  <b>Customer Item List:</b>
-                  <p className="mt-1 whitespace-pre-wrap text-sm font-bold">{order.quickListText}</p>
-                </div>
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2 text-[11px] text-emerald-950 font-medium">
+                    <b>Customer List:</b>
+                    <p className="mt-0.5 whitespace-pre-wrap text-xs font-bold">{order.quickListText}</p>
+                  </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-gray-800">Quote Total Price (₹):</span>
-                  <input
-                    type="number"
-                    value={currentDraft}
-                    onChange={e =>
-                      setQuotePriceInput(prev => ({ ...prev, [orderKey]: e.target.value }))
-                    }
-                    placeholder="Enter total ₹"
-                    className="w-32 p-2 rounded-lg border bg-white font-bold"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleQuoteAndConfirm(order)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-lg cursor-pointer"
-                  >
-                    ✓ Quote Price &amp; Confirm Order
-                  </button>
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-gray-800 text-[11px]">Quote ₹:</span>
+                    <input
+                      type="number"
+                      value={currentDraft}
+                      onChange={e =>
+                        setQuotePriceInput(prev => ({ ...prev, [orderKey]: e.target.value }))
+                      }
+                      placeholder="Total ₹"
+                      className="w-24 p-1.5 rounded-md border bg-white font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleQuoteAndConfirm(order)}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] rounded-md cursor-pointer"
+                    >
+                      ✓ Quote &amp; Confirm
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

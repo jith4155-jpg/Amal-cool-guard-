@@ -326,7 +326,7 @@ export default function AdminGroceryTab({
     const opts =
       itemForm.unitOptions.length > 0
         ? itemForm.unitOptions
-        : generatePresetOptionsFromBaseRate(cleanBaseUnit, cleanBasePrice, cleanBaseMrp).slice(0, 3);
+        : generatePresetOptionsFromBaseRate(cleanBaseUnit, cleanBasePrice, cleanBaseMrp).slice(0, 4);
     const primaryOpt = opts[0];
     const cleanItem: GroceryItem = {
       id: itemId,
@@ -617,25 +617,25 @@ export default function AdminGroceryTab({
   const activeDeliveryPreview = calculateGroceryDeliveryFee(150, paymentSettings);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {/* 1. MASTER STOREFRONT VISIBILITY CONTROL */}
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="font-extrabold text-base text-gray-900 flex items-center gap-2">
-            <span>🛒</span> Hyperlocal Grocery &amp; Daily Essentials Control
+      <div className="bg-white p-3 rounded-xl shadow-xs border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="space-y-0.5 min-w-0">
+          <h2 className="font-extrabold text-xs sm:text-sm text-gray-900 flex items-center gap-1.5">
+            <span>🛒</span> Hyperlocal Grocery &amp; Daily Essentials
           </h2>
-          <p className="text-xs text-gray-600">
-            Show or hide the 6th <b>Grocery</b> tab in the customer bottom navigation bar and manage local delivery partners, delivery charges &amp; quick-commerce catalog.
+          <p className="text-[11px] text-gray-600 line-clamp-2">
+            Show/hide the Grocery tab, manage delivery charges, local riders &amp; catalog items (kg, g, L, ml, pcs).
           </p>
-          <div className="flex items-center gap-2 pt-1 flex-wrap">
+          <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
             <button
               type="button"
               onClick={() => setSubView('delivery')}
-              className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
             >
-              <span>🚚 Delivery Policy:</span>
+              <span>🚚 Policy:</span>
               <span>{activeDeliveryPreview.summaryLabel}</span>
-              <span className="underline ml-1">Change</span>
+              <span className="underline ml-0.5">Change</span>
             </button>
           </div>
         </div>
@@ -643,24 +643,24 @@ export default function AdminGroceryTab({
         <button
           type="button"
           onClick={handleToggleGroceryTab}
-          className={`px-4 py-2.5 rounded-xl font-extrabold text-xs shadow-xs transition whitespace-nowrap cursor-pointer ${
+          className={`px-3 py-2 rounded-xl font-extrabold text-[11px] shadow-xs transition whitespace-nowrap cursor-pointer shrink-0 ${
             isTabEnabled
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
               : 'bg-slate-700 hover:bg-slate-800 text-white'
           }`}
         >
           {isTabEnabled
-            ? '✓ Grocery / Daily Mart Section: SHOWN (ON)'
-            : '✕ Grocery / Daily Mart Section: HIDDEN (OFF)'}
+            ? '✓ Grocery Section: SHOWN (ON)'
+            : '✕ Grocery Section: HIDDEN (OFF)'}
         </button>
       </div>
 
       {/* Sub-navigation inside Grocery Tab */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {[
           {
             id: 'orders' as const,
-            label: `🛵 Local Delivery Orders (${localGroceryOrders.length})`,
+            label: `🛵 Local Orders (${localGroceryOrders.length})`,
           },
           {
             id: 'catalog' as const,
@@ -672,18 +672,18 @@ export default function AdminGroceryTab({
           },
           {
             id: 'packages' as const,
-            label: `🎁 Combo Packages (${groceryPackages.length})`,
+            label: `🎁 Combo Packs (${groceryPackages.length})`,
           },
           {
             id: 'riders' as const,
-            label: `🧑‍🚀 Delivery Boys (${deliveryBoys.length})`,
+            label: `🧑‍🚀 Riders (${deliveryBoys.length})`,
           },
         ].map(btn => (
           <button
             key={btn.id}
             type="button"
             onClick={() => setSubView(btn.id)}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
               subView === btn.id
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'bg-white border border-gray-200 text-gray-700 hover:bg-emerald-50'
@@ -696,202 +696,204 @@ export default function AdminGroceryTab({
 
       {/* SUBVIEW 1: LOCAL GROCERY ORDERS & DELIVERY BOY ASSIGNMENT */}
       {subView === 'orders' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {localGroceryOrders.length === 0 ? (
-            <div className="bg-white p-8 rounded-2xl border border-gray-200 text-center space-y-2">
-              <p className="text-3xl">🛵</p>
-              <p className="font-extrabold text-sm text-gray-800">
+            <div className="bg-white p-6 rounded-xl border border-gray-200 text-center space-y-1.5">
+              <p className="text-2xl">🛵</p>
+              <p className="font-extrabold text-xs text-gray-800">
                 No Local Grocery Orders Yet
               </p>
-              <p className="text-xs text-gray-500">
-                Orders placed from the 6th Grocery tab appear here so you can assign them directly to your local delivery boys.
+              <p className="text-[11px] text-gray-500">
+                Orders placed from the Grocery tab appear here so you can assign them directly to local riders.
               </p>
             </div>
           ) : (
-            localGroceryOrders.map(order => {
-              const orderKey = String(order.orderId || order.id);
-              const matchedRider = deliveryBoys.find(
-                b => b.name === order.deliveryPartnerName || b.phone === order.deliveryPartnerPhone
-              );
-              const draftRiderId =
-                selectedRiderDraft[orderKey] ?? matchedRider?.id ?? deliveryBoys[0]?.id ?? '';
-              const isBusy = assigningOrderKey === orderKey;
-              const isCod = order.paymentMethod === 'COD';
-              const isCodCollected =
-                order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+              {localGroceryOrders.map(order => {
+                const orderKey = String(order.orderId || order.id);
+                const matchedRider = deliveryBoys.find(
+                  b => b.name === order.deliveryPartnerName || b.phone === order.deliveryPartnerPhone
+                );
+                const draftRiderId =
+                  selectedRiderDraft[orderKey] ?? matchedRider?.id ?? deliveryBoys[0]?.id ?? '';
+                const isBusy = assigningOrderKey === orderKey;
+                const isCod = order.paymentMethod === 'COD';
+                const isCodCollected =
+                  order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
 
-              return (
-                <div
-                  key={orderKey}
-                  className="bg-white p-4 sm:p-5 rounded-2xl border border-emerald-200 shadow-xs space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2 flex-wrap border-b border-gray-100 pb-3">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-black text-gray-900">
-                          GROCERY ORDER #{orderKey}
-                        </span>
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          30–45 MINS LOCAL
-                        </span>
-                        <span
-                          className={`text-[10px] font-black px-2 py-0.5 rounded ${
-                            isCodCollected
-                              ? 'bg-emerald-600 text-white'
-                              : isCod
-                                ? 'bg-amber-100 text-amber-900'
-                                : 'bg-blue-100 text-blue-800'
-                          }`}
-                        >
-                          {isCod ? order.paymentStatus || 'COD Pending' : order.paymentStatus || 'Paid'}
-                        </span>
+                return (
+                  <div
+                    key={orderKey}
+                    className="bg-white p-3 rounded-xl border border-emerald-200 shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2 flex-wrap border-b border-gray-100 pb-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-black text-gray-900">
+                            #{orderKey}
+                          </span>
+                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            30–45m
+                          </span>
+                          <span
+                            className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                              isCodCollected
+                                ? 'bg-emerald-600 text-white'
+                                : isCod
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-blue-100 text-blue-800'
+                            }`}
+                          >
+                            {isCod ? order.paymentStatus || 'COD Pending' : order.paymentStatus || 'Paid'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-gray-600 mt-0.5 line-clamp-2">
+                          <b>{order.customerName}</b> · {order.phoneNumber} · {order.address}{' '}
+                          {order.pincode ? `(${order.pincode})` : ''}
+                        </p>
                       </div>
-                      <p className="text-xs text-gray-600 mt-1">
-                        <b>{order.customerName}</b> · {order.phoneNumber} · {order.address}{' '}
-                        {order.pincode ? `(${order.pincode})` : ''}
+                      <p className="text-sm font-black text-emerald-700 tabular-nums shrink-0">
+                        ₹{order.price}
                       </p>
                     </div>
-                    <p className="text-base font-black text-emerald-700 tabular-nums">
-                      ₹{order.price}
-                    </p>
-                  </div>
 
-                  {order.groceryItemsSummary && (
-                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-xs text-emerald-950">
-                      <b>Items:</b> {order.groceryItemsSummary}
-                    </div>
-                  )}
+                    {order.groceryItemsSummary && (
+                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2 text-[11px] text-emerald-950 line-clamp-3">
+                        <b>Items:</b> {order.groceryItemsSummary}
+                      </div>
+                    )}
 
-                  {/* Delivery Boy Assignment Row */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <span className="font-extrabold text-slate-900">
-                        🛵 Assign Our Local Delivery Boy:
-                      </span>
-                      {order.deliveryPartnerName ? (
-                        <span className="text-[11px] font-extrabold text-emerald-700">
-                          Active: {order.deliveryPartnerName} ({order.deliveryPartnerPhone}) ·{' '}
-                          {(order.deliveryBoyStatus || 'assigned').replace(/_/g, ' ').toUpperCase()}
+                    {/* Delivery Boy Assignment Row */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2 text-[11px]">
+                      <div className="flex items-center justify-between flex-wrap gap-1.5">
+                        <span className="font-extrabold text-slate-900">
+                          🛵 Local Rider:
                         </span>
-                      ) : (
-                        <span className="text-[11px] font-bold text-amber-700">
-                          Unassigned — Choose rider below
-                        </span>
+                        {order.deliveryPartnerName ? (
+                          <span className="text-[10.5px] font-extrabold text-emerald-700">
+                            {order.deliveryPartnerName} ({order.deliveryPartnerPhone}) ·{' '}
+                            {(order.deliveryBoyStatus || 'assigned').replace(/_/g, ' ').toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="text-[10.5px] font-bold text-amber-700">
+                            Unassigned
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5">
+                        <select
+                          value={draftRiderId}
+                          onChange={e =>
+                            setSelectedRiderDraft(prev => ({ ...prev, [orderKey]: e.target.value }))
+                          }
+                          className="sm:col-span-2 h-8 px-2 rounded-lg border border-slate-300 bg-white font-bold text-[11px] outline-none"
+                        >
+                          {deliveryBoys.length === 0 && (
+                            <option value="">Add rider in Riders tab first</option>
+                          )}
+                          {deliveryBoys.map(boy => (
+                            <option key={boy.id} value={boy.id}>
+                              {boy.name} ({boy.phone}) — {boy.vehicle || 'Bike'}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || !draftRiderId}
+                          onClick={() =>
+                            handleAssignDeliveryBoy(order, draftRiderId, 'out_for_delivery')
+                          }
+                          className="h-8 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[11px] disabled:opacity-50 cursor-pointer"
+                        >
+                          {isBusy ? 'Saving...' : '🛵 Out for Deliv'}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || !draftRiderId}
+                          onClick={() => handleAssignDeliveryBoy(order, draftRiderId, 'delivered')}
+                          className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] disabled:opacity-50 cursor-pointer"
+                        >
+                          ✓ Delivered
+                        </button>
+                      </div>
+
+                      {isCod && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleMarkCodCollected(order)}
+                          className={`w-full h-8 rounded-lg font-extrabold text-[11px] transition cursor-pointer ${
+                            isCodCollected
+                              ? 'bg-white border border-emerald-300 text-emerald-900'
+                              : 'bg-amber-500 hover:bg-amber-600 text-white'
+                          }`}
+                        >
+                          {isCodCollected
+                            ? '✓ COD Collected (Revert)'
+                            : `💵 Mark COD Collected (₹${order.price})`}
+                        </button>
                       )}
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                      <select
-                        value={draftRiderId}
-                        onChange={e =>
-                          setSelectedRiderDraft(prev => ({ ...prev, [orderKey]: e.target.value }))
-                        }
-                        className="sm:col-span-2 h-9 px-2.5 rounded-xl border border-slate-300 bg-white font-bold text-xs outline-none"
-                      >
-                        {deliveryBoys.length === 0 && (
-                          <option value="">Add delivery boy in Riders tab first</option>
-                        )}
-                        {deliveryBoys.map(boy => (
-                          <option key={boy.id} value={boy.id}>
-                            {boy.name} ({boy.phone}) — {boy.vehicle || 'Bike'}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        disabled={isBusy || !draftRiderId}
-                        onClick={() =>
-                          handleAssignDeliveryBoy(order, draftRiderId, 'out_for_delivery')
-                        }
-                        className="h-9 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs disabled:opacity-50 cursor-pointer"
-                      >
-                        {isBusy ? 'Saving...' : '🛵 Out for Delivery'}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isBusy || !draftRiderId}
-                        onClick={() => handleAssignDeliveryBoy(order, draftRiderId, 'delivered')}
-                        className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs disabled:opacity-50 cursor-pointer"
-                      >
-                        ✓ Mark Delivered
-                      </button>
-                    </div>
-
-                    {isCod && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleMarkCodCollected(order)}
-                        className={`w-full h-9 rounded-xl font-extrabold text-xs transition cursor-pointer ${
-                          isCodCollected
-                            ? 'bg-white border border-emerald-300 text-emerald-900'
-                            : 'bg-amber-500 hover:bg-amber-600 text-white'
-                        }`}
-                      >
-                        {isCodCollected
-                          ? '✓ COD Collected / Paid (Click to Revert)'
-                          : `💵 Mark COD Collected / Paid (₹${order.price})`}
-                      </button>
-                    )}
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
         </div>
       )}
 
       {/* SUBVIEW 2: GROCERY CATALOG & ITEM UPLOAD */}
       {subView === 'catalog' && (
-        <div className="space-y-5">
+        <div className="space-y-3">
           {/* Add / Edit Form */}
           <form
             ref={catalogFormRef}
             onSubmit={handleSaveGroceryItem}
-            className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-4 text-xs"
+            className="bg-white p-3.5 rounded-xl shadow-xs border border-gray-200 space-y-3 text-xs"
           >
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-3">
-              <h3 className="font-extrabold text-sm text-gray-900">
+            <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-2">
+              <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
                 {editingItemId ? '✏️ Edit Grocery Item' : '➕ Add New Grocery / Essential Item'}
               </h3>
               <button
                 type="button"
                 onClick={handleSyncStarterCatalog}
                 disabled={savingItem}
-                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold text-[11px] cursor-pointer"
               >
-                🔄 Sync Starter Grocery Items to Cloud
+                🔄 Sync Starter Items
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Item Name (English)</label>
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">Item Name (English)</label>
                 <input
                   type="text"
                   required
                   value={itemForm.name}
                   onChange={e => setItemForm(prev => ({ ...prev, name: e.target.value }))}
-                  placeholder="e.g. Matta Rice, Sugar, Tomato"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
+                  placeholder="e.g. Matta Rice, Egg, Coconut"
+                  className="w-full p-2 rounded-lg border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">
                   Malayalam Name (Optional)
                 </label>
                 <input
                   type="text"
                   value={itemForm.malayalamName}
                   onChange={e => setItemForm(prev => ({ ...prev, malayalamName: e.target.value }))}
-                  placeholder="e.g. മട്ട അരി, പഞ്ചസാര, തക്കാളി"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
+                  placeholder="e.g. മട്ട അരി, മുട്ട, തേങ്ങ"
+                  className="w-full p-2 rounded-lg border bg-gray-50 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Category</label>
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">Category</label>
                 <select
                   value={itemForm.category}
                   onChange={e =>
@@ -900,7 +902,7 @@ export default function AdminGroceryTab({
                       category: e.target.value as GroceryCategory,
                     }))
                   }
-                  className="w-full p-2.5 rounded-xl border bg-gray-50 font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full p-2 rounded-lg border bg-gray-50 font-bold outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {GROCERY_CATEGORIES.map(c => (
                     <option key={c.id} value={c.id}>
@@ -911,47 +913,59 @@ export default function AdminGroceryTab({
               </div>
             </div>
 
-            {/* Base Rate per Unit (Used for proportional custom weights & quick preset generation) */}
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between flex-wrap gap-2">
+            {/* Base Rate per Unit (Used for proportional custom weights/counts & quick preset generation) */}
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-1.5">
                 <div>
-                  <p className="font-extrabold text-slate-900">
-                    🧮 Base Rate per Unit (For Customer Custom Weight Calculation)
+                  <p className="font-extrabold text-[11.5px] text-slate-900">
+                    🧮 Base Rate per Unit (Weight or Piece/Count Calculation)
                   </p>
-                  <p className="text-[11px] text-slate-600">
-                    Set the base rate (e.g. per 1kg, 500g, 1L, or 1pc) so any custom weight typed by customers calculates accurately.
+                  <p className="text-[10.5px] text-slate-600">
+                    Set base rate per 1 kg, 1 L, 1 pc, or 10 pcs — any custom quantity typed by customers updates live.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleAutoGeneratePresets}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[10.5px] cursor-pointer shrink-0"
                 >
-                  ⚡ Auto-Fill Preset Weights from Base Rate
+                  ⚡ Auto-Fill Presets
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Base Unit</label>
+                  <label className="block font-bold text-[11px] text-gray-700 mb-0.5">Base Unit</label>
                   <select
                     value={itemForm.baseRateUnit}
-                    onChange={e =>
-                      setItemForm(prev => ({ ...prev, baseRateUnit: e.target.value }))
-                    }
-                    className="w-full p-2 rounded-lg border bg-white font-extrabold outline-none focus:ring-2 focus:ring-emerald-500"
+                    onChange={e => {
+                      const nextUnit = e.target.value;
+                      setItemForm(prev => {
+                        const sale = Math.max(1, Number(prev.baseRatePrice || 1));
+                        const mrp = Math.max(sale, Number(prev.baseRateMrp || sale));
+                        return {
+                          ...prev,
+                          baseRateUnit: nextUnit,
+                          unitOptions: !editingItemId
+                            ? generatePresetOptionsFromBaseRate(nextUnit, sale, mrp)
+                            : prev.unitOptions,
+                        };
+                      });
+                    }}
+                    className="w-full p-1.5 rounded-lg border bg-white font-extrabold outline-none focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="1kg">Per 1 kg (1000g)</option>
                     <option value="500g">Per 500 g</option>
                     <option value="1L">Per 1 Liter (1L)</option>
                     <option value="500ml">Per 500 ml</option>
-                    <option value="1pc">Per 1 Piece (1pc)</option>
+                    <option value="1pc">Per 1 Piece (1 pc)</option>
+                    <option value="10pcs">Per 10 Pieces (10 pcs)</option>
                     <option value="1pack">Per 1 Pack</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">
-                    Base Selling Rate ₹ (per {itemForm.baseRateUnit})
+                  <label className="block font-bold text-[11px] text-gray-700 mb-0.5">
+                    Selling Rate ₹ (per {itemForm.baseRateUnit})
                   </label>
                   <input
                     type="number"
@@ -965,11 +979,11 @@ export default function AdminGroceryTab({
                       }))
                     }
                     placeholder="e.g. 55"
-                    className="w-full p-2 rounded-lg border bg-white font-black text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full p-1.5 rounded-lg border bg-white font-black text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">
+                  <label className="block font-bold text-[11px] text-gray-700 mb-0.5">
                     Base MRP ₹ (Optional)
                   </label>
                   <input
@@ -983,14 +997,14 @@ export default function AdminGroceryTab({
                       }))
                     }
                     placeholder="e.g. 62"
-                    className="w-full p-2 rounded-lg border bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full p-1.5 rounded-lg border bg-white outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
 
               {itemForm.baseRatePrice > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums">
-                  <span className="font-extrabold text-emerald-800">Live Custom Rate Preview:</span>
+                <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2 py-1.5 tabular-nums">
+                  <span className="font-extrabold text-emerald-800">Live Preview:</span>
                   {(() => {
                     const previewItem: GroceryItem = {
                       id: 'preview',
@@ -1006,7 +1020,7 @@ export default function AdminGroceryTab({
                       imageUrl: '',
                       visible: true,
                     };
-                    const samples: Array<[number, 'kg' | 'g' | 'L' | 'ml' | 'pcs']> =
+                    const samples: Array<[number, 'kg' | 'g' | 'L' | 'ml' | 'pcs' | 'pack']> =
                       itemForm.baseRateUnit.includes('L') || itemForm.baseRateUnit.includes('ml')
                         ? [
                             [0.5, 'L'],
@@ -1014,24 +1028,33 @@ export default function AdminGroceryTab({
                             [1.5, 'L'],
                             [2.5, 'L'],
                           ]
-                        : itemForm.baseRateUnit.includes('pc') || itemForm.baseRateUnit.includes('pack')
+                        : itemForm.baseRateUnit.includes('pack')
                           ? [
-                              [1, 'pcs'],
-                              [2, 'pcs'],
-                              [5, 'pcs'],
+                              [1, 'pack'],
+                              [2, 'pack'],
+                              [6, 'pack'],
+                              [10, 'pack'],
                             ]
-                          : [
-                              [0.5, 'kg'],
-                              [750, 'g'],
-                              [1.5, 'kg'],
-                              [2.5, 'kg'],
-                            ];
+                          : itemForm.baseRateUnit.includes('pc')
+                            ? [
+                                [1, 'pcs'],
+                                [6, 'pcs'],
+                                [10, 'pcs'],
+                                [30, 'pcs'],
+                                [100, 'pcs'],
+                              ]
+                            : [
+                                [0.5, 'kg'],
+                                [750, 'g'],
+                                [1.5, 'kg'],
+                                [2.5, 'kg'],
+                              ];
                     return samples.map(([amt, u]) => {
                       const calc = calculateProportionalPrice(previewItem, amt, u);
                       return (
                         <span
                           key={calc.unitLabel}
-                          className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-900"
+                          className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-bold text-emerald-900"
                         >
                           {calc.unitLabel} = ₹{calc.salePrice}
                         </span>
@@ -1042,19 +1065,32 @@ export default function AdminGroceryTab({
               )}
             </div>
 
-            {/* Weight / Pack Variants */}
-            <div className="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200 space-y-2.5">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <p className="font-extrabold text-emerald-950">
-                  ⚖️ Quick Preset Weight / Pack Buttons &amp; Prices (e.g., 500g, 1kg, 2kg, 5kg, 10kg)
+            {/* Weight / Count / Pack Variants */}
+            <div className="bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-200 space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-1.5">
+                <p className="font-extrabold text-[11.5px] text-emerald-950">
+                  ⚖️ Quick Preset Weight / Piece Pills (500g, 1kg, 1 pc, 6 pcs, 10 pcs, 30 pcs)
                 </p>
                 <div className="flex flex-wrap gap-1">
-                  {['250g', '500g', '1kg', '2kg', '5kg', '10kg', '500ml', '1L'].map(preset => (
+                  {[
+                    '250g',
+                    '500g',
+                    '1kg',
+                    '2kg',
+                    '5kg',
+                    '10kg',
+                    '500ml',
+                    '1L',
+                    '1 pc',
+                    '6 pcs',
+                    '10 pcs',
+                    '30 pcs',
+                  ].map(preset => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => setNewVariantLabel(preset)}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border cursor-pointer ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
                         newVariantLabel === preset
                           ? 'bg-emerald-600 text-white border-emerald-700'
                           : 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-100'
@@ -1066,11 +1102,11 @@ export default function AdminGroceryTab({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {itemForm.unitOptions.map(u => (
                   <span
                     key={u.label}
-                    className="inline-flex items-center gap-1.5 bg-white border border-emerald-300 px-2.5 py-1 rounded-lg font-bold text-emerald-900"
+                    className="inline-flex items-center gap-1 bg-white border border-emerald-300 px-2 py-0.5 rounded-lg text-[11px] font-bold text-emerald-900"
                   >
                     <span>
                       {u.label} = ₹{u.discountPrice}
@@ -1091,44 +1127,44 @@ export default function AdminGroceryTab({
                   </span>
                 ))}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <input
                   type="text"
-                  placeholder="Weight (e.g. 5kg)"
+                  placeholder="Weight / Count (e.g. 1 pc, 5kg)"
                   value={newVariantLabel}
                   onChange={e => setNewVariantLabel(e.target.value)}
-                  className="p-2 rounded-lg border bg-white font-bold"
+                  className="p-1.5 rounded-lg border bg-white font-bold"
                 />
                 <input
                   type="number"
-                  placeholder="Selling Price ₹ (e.g. 265)"
+                  placeholder="Selling Price ₹"
                   value={newVariantPrice}
                   onChange={e => setNewVariantPrice(e.target.value)}
-                  className="p-2 rounded-lg border bg-white font-bold text-emerald-700"
+                  className="p-1.5 rounded-lg border bg-white font-bold text-emerald-700"
                 />
                 <input
                   type="number"
                   placeholder="MRP ₹ (Optional)"
                   value={newVariantMrp}
                   onChange={e => setNewVariantMrp(e.target.value)}
-                  className="p-2 rounded-lg border bg-white"
+                  className="p-1.5 rounded-lg border bg-white"
                 />
                 <button
                   type="button"
                   onClick={handleAddVariantOption}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-3 py-2 cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-2.5 py-1.5 cursor-pointer"
                 >
-                  + Add Variant
+                  + Add Pill
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">
                   Stock Availability
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -1137,7 +1173,7 @@ export default function AdminGroceryTab({
                         stock: prev.stock > 0 ? 0 : 25,
                       }))
                     }
-                    className={`flex-1 h-10 px-3 rounded-xl font-extrabold text-xs border transition cursor-pointer ${
+                    className={`flex-1 h-9 px-2.5 rounded-lg font-extrabold text-[11px] border transition cursor-pointer ${
                       itemForm.stock > 0
                         ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
                         : 'bg-rose-50 border-rose-300 text-rose-700'
@@ -1153,22 +1189,22 @@ export default function AdminGroceryTab({
                       setItemForm(prev => ({ ...prev, stock: Number(e.target.value || 0) }))
                     }
                     title="Available stock units"
-                    className="w-20 h-10 p-2 rounded-xl border bg-gray-50 font-bold text-center"
+                    className="w-16 h-9 p-1.5 rounded-lg border bg-gray-50 font-bold text-center"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Delivery Speed Badge</label>
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">Delivery Speed Badge</label>
                 <input
                   type="text"
                   value={itemForm.deliveryEta}
                   onChange={e => setItemForm(prev => ({ ...prev, deliveryEta: e.target.value }))}
                   placeholder="30–45 Mins Local Delivery"
-                  className="w-full p-2.5 rounded-xl border bg-gray-50"
+                  className="w-full h-9 px-2 rounded-lg border bg-gray-50"
                 />
               </div>
               <div>
-                <label className="block font-bold text-gray-700 mb-1">
+                <label className="block font-bold text-[11px] text-gray-700 mb-0.5">
                   Image URL or Photo Upload
                 </label>
                 <div className="flex gap-1.5">
@@ -1177,9 +1213,9 @@ export default function AdminGroceryTab({
                     value={itemForm.imageUrl}
                     onChange={e => setItemForm(prev => ({ ...prev, imageUrl: e.target.value }))}
                     placeholder="Auto category photo if blank"
-                    className="flex-1 p-2.5 rounded-xl border bg-gray-50"
+                    className="flex-1 h-9 px-2 rounded-lg border bg-gray-50 min-w-0"
                   />
-                  <label className="px-3 py-2 rounded-xl bg-slate-900 text-white font-bold cursor-pointer flex items-center shrink-0">
+                  <label className="px-2.5 h-9 rounded-lg bg-slate-900 text-white font-bold cursor-pointer flex items-center shrink-0">
                     {uploadingPhoto ? '...' : '📷'}
                     <input
                       type="file"
@@ -1196,7 +1232,7 @@ export default function AdminGroceryTab({
               <button
                 type="submit"
                 disabled={savingItem}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow-xs cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl shadow-xs cursor-pointer"
               >
                 {savingItem
                   ? 'Saving...'
@@ -1208,21 +1244,21 @@ export default function AdminGroceryTab({
                 <button
                   type="button"
                   onClick={resetItemForm}
-                  className="bg-gray-100 text-gray-700 font-bold px-4 py-2.5 rounded-xl cursor-pointer"
+                  className="bg-gray-100 text-gray-700 font-bold px-3 py-2 rounded-xl cursor-pointer"
                 >
-                  Cancel Edit
+                  Cancel
                 </button>
               )}
             </div>
           </form>
 
           {/* Search + Category Filter + List */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1">
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
                   categoryFilter === 'all'
                     ? 'bg-emerald-600 text-white border-emerald-700'
                     : 'bg-white text-gray-700 border-gray-200'
@@ -1235,7 +1271,7 @@ export default function AdminGroceryTab({
                   key={c.id}
                   type="button"
                   onClick={() => setCategoryFilter(c.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
                     categoryFilter === c.id
                       ? 'bg-emerald-600 text-white border-emerald-700'
                       : 'bg-white text-gray-700 border-gray-200'
@@ -1249,40 +1285,40 @@ export default function AdminGroceryTab({
               type="search"
               value={catalogSearch}
               onChange={e => setCatalogSearch(e.target.value)}
-              placeholder="Search items (e.g. Matta Rice, Sugar)..."
-              className="h-9 px-3 rounded-xl border border-gray-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 sm:w-64"
+              placeholder="Search items..."
+              className="h-8 px-2.5 rounded-lg border border-gray-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500 sm:w-56"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {filteredItems.map(item => {
               const inStock = Number(item.stock ?? 0) > 0;
               return (
                 <div
                   key={item.id}
-                  className={`bg-white rounded-2xl border p-3 flex gap-3 items-start ${
+                  className={`bg-white rounded-xl border p-2.5 flex gap-2.5 items-start ${
                     inStock ? 'border-gray-200' : 'border-rose-200 bg-rose-50/30'
                   }`}
                 >
                   <img
                     src={item.imageUrl || getGroceryCategoryImage(item.category)}
                     alt={item.name}
-                    className="w-16 h-16 rounded-xl object-cover shrink-0 border"
+                    className="w-12 h-12 rounded-lg object-cover shrink-0 border"
                   />
-                  <div className="flex-1 min-w-0 space-y-1 text-xs">
-                    <p className="font-extrabold text-gray-900 truncate">{item.name}</p>
+                  <div className="flex-1 min-w-0 space-y-0.5 text-[11px]">
+                    <p className="font-extrabold text-xs text-gray-900 truncate">{item.name}</p>
                     {item.malayalamName && (
-                      <p className="text-[11px] font-semibold text-gray-500 truncate">
+                      <p className="text-[10.5px] font-semibold text-gray-500 truncate">
                         {item.malayalamName}
                       </p>
                     )}
-                    <p className="text-[11px] text-emerald-700 font-bold">
+                    <p className="text-[10.5px] text-emerald-700 font-bold truncate">
                       {item.category} ·{' '}
                       <span className="text-slate-700">
                         Base: ₹{getItemBaseRate(item).salePrice} / {getItemBaseRate(item).unitLabel}
                       </span>
                     </p>
-                    <p className="text-[11px] text-gray-600 tabular-nums">
+                    <p className="text-[10.5px] text-gray-600 tabular-nums line-clamp-1">
                       {(item.unitOptions && item.unitOptions.length > 0
                         ? item.unitOptions
                         : [{ label: item.unit, price: item.price, discountPrice: item.discountPrice }]
@@ -1290,22 +1326,22 @@ export default function AdminGroceryTab({
                         .map(u => `${u.label}: ₹${u.discountPrice || u.price}`)
                         .join(' · ')}
                     </p>
-                    <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                    <div className="flex items-center gap-1 pt-1 flex-wrap">
                       <button
                         type="button"
                         onClick={() => handleToggleItemStock(item)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer ${
                           inStock
                             ? 'bg-emerald-600 text-white'
                             : 'bg-rose-600 text-white'
                         }`}
                       >
-                        {inStock ? `IN STOCK (${item.stock})` : 'OUT OF STOCK'}
+                        {inStock ? `IN (${item.stock})` : 'OUT'}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleToggleItemVisible(item)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer ${
                           item.visible !== false
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-gray-200 text-gray-700'
@@ -1346,14 +1382,14 @@ export default function AdminGroceryTab({
                           });
                           catalogFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
-                        className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[10px] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] cursor-pointer"
                       >
                         ✏️ Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteGroceryItem(item)}
-                        className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer"
                       >
                         🗑️
                       </button>
@@ -1370,85 +1406,85 @@ export default function AdminGroceryTab({
       {subView === 'delivery' && (
         <form
           onSubmit={handleSaveDeliverySettings}
-          className="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-5 text-xs"
+          className="bg-white p-3.5 rounded-xl shadow-xs border border-emerald-200 space-y-3 text-xs"
         >
-          <div className="border-b pb-3">
-            <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+          <div className="border-b pb-2">
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900 flex items-center gap-1.5">
               <span>🚚</span> Grocery Delivery Charge Settings
             </h3>
-            <p className="text-[11.5px] text-gray-600 mt-0.5">
-              Choose how delivery charges are calculated for customer grocery orders. Changes immediately reflect in the Grocery basket &amp; checkout bill.
+            <p className="text-[11px] text-gray-600 mt-0.5">
+              Choose how delivery charges are calculated for customer grocery orders.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setDeliveryMode('free')}
-              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+              className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1 ${
                 deliveryMode === 'free'
                   ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
                   : 'border-gray-200 hover:border-emerald-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-black text-sm text-gray-900">1) Free Delivery</span>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[10px]">
+                <span className="font-black text-xs text-gray-900">1) Free Delivery</span>
+                <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-black text-[10px]">
                   ₹0
                 </span>
               </div>
-              <p className="text-[11px] text-gray-600">
-                All grocery orders get free doorstep delivery regardless of order amount.
+              <p className="text-[10.5px] text-gray-600">
+                Free doorstep delivery regardless of order amount.
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => setDeliveryMode('fixed')}
-              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+              className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1 ${
                 deliveryMode === 'fixed'
                   ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
                   : 'border-gray-200 hover:border-emerald-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-black text-sm text-gray-900">2) Fixed Charge</span>
-                <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black text-[10px]">
+                <span className="font-black text-xs text-gray-900">2) Fixed Charge</span>
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-black text-[10px]">
                   Flat ₹ Fee
                 </span>
               </div>
-              <p className="text-[11px] text-gray-600">
-                Charge a flat local delivery fee (e.g. ₹20 or ₹30) on every grocery order.
+              <p className="text-[10.5px] text-gray-600">
+                Charge a flat local delivery fee (e.g. ₹20 or ₹30).
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => setDeliveryMode('min_order')}
-              className={`p-4 rounded-2xl border text-left transition cursor-pointer space-y-1.5 ${
+              className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1 ${
                 deliveryMode === 'min_order'
                   ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30'
                   : 'border-gray-200 hover:border-emerald-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-black text-sm text-gray-900">3) Free Above Minimum</span>
-                <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 font-black text-[10px]">
+                <span className="font-black text-xs text-gray-900">3) Free Above Min</span>
+                <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 font-black text-[10px]">
                   Threshold ₹
                 </span>
               </div>
-              <p className="text-[11px] text-gray-600">
-                Free delivery above a minimum order value (e.g. ₹300), otherwise charge a fee.
+              <p className="text-[10.5px] text-gray-600">
+                Free above minimum order value (e.g. ₹300).
               </p>
             </button>
           </div>
 
           {deliveryMode !== 'free' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
               {deliveryMode === 'min_order' && (
                 <div>
-                  <label className="block font-extrabold text-gray-800 mb-1">
-                    Minimum Order Amount for FREE Delivery (₹)
+                  <label className="block font-extrabold text-[11px] text-gray-800 mb-0.5">
+                    Min Order for FREE Delivery (₹)
                   </label>
                   <input
                     type="number"
@@ -1457,19 +1493,16 @@ export default function AdminGroceryTab({
                     value={freeMinOrderInput}
                     onChange={e => setFreeMinOrderInput(e.target.value)}
                     placeholder="e.g. 300"
-                    className="w-full p-2.5 rounded-xl border bg-white font-black text-sm text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full p-2 rounded-lg border bg-white font-black text-xs text-emerald-700 outline-none focus:ring-2 focus:ring-emerald-500"
                   />
-                  <p className="text-[10.5px] text-gray-500 mt-1">
-                    Orders ≥ ₹{Number(freeMinOrderInput || 0)} qualify for FREE delivery.
-                  </p>
                 </div>
               )}
 
               <div>
-                <label className="block font-extrabold text-gray-800 mb-1">
+                <label className="block font-extrabold text-[11px] text-gray-800 mb-0.5">
                   {deliveryMode === 'fixed'
                     ? 'Fixed Delivery Charge (₹)'
-                    : 'Delivery Charge Below Minimum Order (₹)'}
+                    : 'Delivery Charge Below Min (₹)'}
                 </label>
                 <input
                   type="number"
@@ -1478,21 +1511,18 @@ export default function AdminGroceryTab({
                   value={deliveryFeeInput}
                   onChange={e => setDeliveryFeeInput(e.target.value)}
                   placeholder="e.g. 25"
-                  className="w-full p-2.5 rounded-xl border bg-white font-black text-sm text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full p-2 rounded-lg border bg-white font-black text-xs text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500"
                 />
-                <p className="text-[10.5px] text-gray-500 mt-1">
-                  Added automatically to the customer&apos;s payable grocery bill.
-                </p>
               </div>
             </div>
           )}
 
           {/* Live Customer Bill Preview */}
-          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-2">
-            <p className="font-extrabold text-emerald-950">
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+            <p className="font-extrabold text-[11px] text-emerald-950">
               📋 Live Customer Bill Preview
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[150, 400].map(sampleSubtotal => {
                 const preview = calculateGroceryDeliveryFee(sampleSubtotal, {
                   groceryDeliveryMode: deliveryMode,
@@ -1502,14 +1532,14 @@ export default function AdminGroceryTab({
                 return (
                   <div
                     key={sampleSubtotal}
-                    className="bg-white rounded-xl p-3 border border-emerald-200 space-y-1 tabular-nums"
+                    className="bg-white rounded-lg p-2 border border-emerald-200 space-y-0.5 text-[11px] tabular-nums"
                   >
                     <div className="flex justify-between text-gray-600">
-                      <span>Sample Basket Subtotal</span>
+                      <span>Subtotal</span>
                       <span className="font-bold">₹{sampleSubtotal}</span>
                     </div>
                     <div className="flex justify-between text-gray-600">
-                      <span>Delivery Charge</span>
+                      <span>Delivery</span>
                       <span
                         className={`font-black ${
                           preview.deliveryFee === 0 ? 'text-emerald-600' : 'text-amber-700'
@@ -1518,8 +1548,8 @@ export default function AdminGroceryTab({
                         {preview.deliveryFee === 0 ? 'FREE' : `₹${preview.deliveryFee}`}
                       </span>
                     </div>
-                    <div className="flex justify-between font-black text-gray-900 border-t pt-1">
-                      <span>Grand Total</span>
+                    <div className="flex justify-between font-black text-gray-900 border-t pt-0.5">
+                      <span>Total</span>
                       <span className="text-emerald-700">
                         ₹{sampleSubtotal + preview.deliveryFee}
                       </span>
@@ -1533,9 +1563,9 @@ export default function AdminGroceryTab({
           <button
             type="submit"
             disabled={savingDelivery}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-6 py-3 rounded-xl shadow-xs cursor-pointer"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2 rounded-xl shadow-xs cursor-pointer"
           >
-            {savingDelivery ? 'Saving Delivery Settings...' : '✓ Save Delivery Charge Settings'}
+            {savingDelivery ? 'Saving...' : '✓ Save Delivery Settings'}
           </button>
         </form>
       )}
@@ -1552,13 +1582,13 @@ export default function AdminGroceryTab({
 
       {/* SUBVIEW 4: LOCAL DELIVERY BOYS */}
       {subView === 'riders' && (
-        <div className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4 text-xs">
+        <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-3 text-xs">
           <div>
-            <h3 className="font-extrabold text-sm text-gray-900">
-              🧑‍🚀 Manage Our Own Local Delivery Boys
+            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
+              🧑‍🚀 Local Delivery Riders
             </h3>
-            <p className="text-gray-500 mt-0.5">
-              Add your local delivery boys here so you can assign 30–45 minute grocery orders directly to them with 1 tap.
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              Add local delivery boys to assign 30–45 minute grocery orders.
             </p>
           </div>
 
@@ -1566,10 +1596,10 @@ export default function AdminGroceryTab({
             <input
               type="text"
               required
-              placeholder="Delivery Boy Name"
+              placeholder="Rider Name"
               value={newRiderName}
               onChange={e => setNewRiderName(e.target.value)}
-              className="p-2.5 rounded-xl border bg-gray-50"
+              className="p-2 rounded-lg border bg-gray-50"
             />
             <input
               type="tel"
@@ -1577,39 +1607,39 @@ export default function AdminGroceryTab({
               placeholder="Mobile Number"
               value={newRiderPhone}
               onChange={e => setNewRiderPhone(e.target.value)}
-              className="p-2.5 rounded-xl border bg-gray-50"
+              className="p-2 rounded-lg border bg-gray-50"
             />
             <input
               type="text"
               placeholder="Vehicle (e.g. Bike Express)"
               value={newRiderVehicle}
               onChange={e => setNewRiderVehicle(e.target.value)}
-              className="p-2.5 rounded-xl border bg-gray-50"
+              className="p-2 rounded-lg border bg-gray-50"
             />
             <button
               type="submit"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl px-4 py-2.5 cursor-pointer"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-3 py-2 cursor-pointer"
             >
-              + Add Delivery Boy
+              + Add Rider
             </button>
           </form>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {deliveryBoys.map(rider => (
               <div
                 key={rider.id}
-                className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between gap-2"
+                className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between gap-2"
               >
-                <div>
-                  <p className="font-extrabold text-gray-900">{rider.name}</p>
-                  <p className="text-[11px] text-emerald-800 font-bold">
-                    📞 {rider.phone} · {rider.vehicle || 'Bike Express'}
+                <div className="min-w-0">
+                  <p className="font-extrabold text-xs text-gray-900 truncate">{rider.name}</p>
+                  <p className="text-[10.5px] text-emerald-800 font-bold truncate">
+                    📞 {rider.phone} · {rider.vehicle || 'Bike'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleRemoveDeliveryBoy(rider.id)}
-                  className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer shrink-0"
                 >
                   Remove
                 </button>

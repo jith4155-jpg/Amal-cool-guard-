@@ -3136,25 +3136,25 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         }
 
         return (
-          <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5 mb-3 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab(null);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition"
+                className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition"
               >
                 ← Back to Categories
               </button>
-              <h2 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
+              <h2 className="font-extrabold text-xs sm:text-sm text-slate-900 truncate">
                 {activeCategory.label}
               </h2>
             </div>
 
             <span
-              className={`text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap shrink-0 ${badgeClassForTone(
+              className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap shrink-0 ${badgeClassForTone(
                 activeCategory.badgeTone
               )}`}
             >
@@ -3166,82 +3166,82 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* TAB 1: CUSTOMER ORDERS */}
       {activeTab === 'orders' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-extrabold text-sm text-gray-900">Customer Bookings & Payment Screenshots</h2>
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="space-y-3">
+          <div className="bg-white p-2.5 sm:p-3 rounded-xl shadow-2xs border border-gray-200 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-extrabold text-xs sm:text-sm text-gray-900">Customer Bookings &amp; Payments</h2>
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('payments');
                   setTimeout(() => courierSettingsRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
                 }}
-                className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow flex items-center gap-1.5 transition"
+                className="bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
               >
                 <span>🚚</span>
-                <span>{paymentSettings.courierApiKey ? 'Courier API: Connected ✓' : 'Connect Courier API'}</span>
+                <span>{paymentSettings.courierApiKey ? 'Courier: Connected ✓' : 'Courier API'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowPickupQuickModal(true)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition cursor-pointer"
               >
                 <span>📍</span>
-                <span>{paymentSettings.pickupAddress ? 'Edit Pickup Address & GSTIN' : '+ Add Pickup Address & GSTIN'}</span>
+                <span>{paymentSettings.pickupAddress ? 'Pickup & GSTIN' : '+ Pickup & GSTIN'}</span>
               </button>
-              <button onClick={fetchOrders} className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1">
-                <span>🔄</span> Refresh List
+              <button onClick={fetchOrders} className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1 px-1.5 cursor-pointer">
+                <span>🔄</span> Refresh
               </button>
             </div>
           </div>
 
           {loadingOrders && orders.length === 0 ? (
-            <div className="p-8 bg-white rounded-2xl text-center text-xs text-gray-500">Loading order records...</div>
+            <div className="p-6 bg-white rounded-xl text-center text-xs text-gray-500">Loading order records...</div>
           ) : orders.length === 0 ? (
-            <div className="p-12 bg-white rounded-2xl text-center text-xs text-gray-500 border border-dashed border-gray-300">
+            <div className="p-8 bg-white rounded-xl text-center text-xs text-gray-500 border border-dashed border-gray-300">
               No customer bookings received yet.
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {orders.map((order, idx) => {
                 const isPending = !order.status || order.status === 'pending' || order.status === 'pending_verification';
 
                 return (
                   <div
                     key={order.id || order.orderId || idx}
-                    className={`bg-white p-5 rounded-2xl shadow-sm border transition relative ${
-                      isPending ? 'border-amber-400 ring-2 ring-amber-200/50' : 'border-gray-200'
+                    className={`bg-white p-3 rounded-xl shadow-2xs border transition relative ${
+                      isPending ? 'border-amber-400 ring-1 ring-amber-200' : 'border-gray-200'
                     }`}
                   >
                     {/* Header */}
-                    <div className="flex items-center justify-between gap-2 border-b pb-3 mb-3 flex-wrap">
+                    <div className="flex items-center justify-between gap-1.5 border-b border-gray-100 pb-2 mb-2 flex-wrap">
                       <div>
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Order ID</span>
-                        <p className="font-extrabold text-sm text-gray-900">{order.orderId || order.id}</p>
+                        <span className="text-[9.5px] font-bold text-gray-400 uppercase tracking-wider">Order ID</span>
+                        <p className="font-extrabold text-xs text-gray-900">{order.orderId || order.id}</p>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      <div className="flex items-center gap-1 flex-wrap justify-end">
                         {order.paymentMethod === 'COD' && (
                           order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid' ? (
-                            <span className="text-[10px] font-black px-2.5 py-1 rounded-full uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                              ✓ COD COLLECTED / PAID
+                            <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              ✓ COD PAID
                             </span>
                           ) : (
-                            <span className="text-[10px] font-black px-2.5 py-1 rounded-full uppercase bg-amber-100 text-amber-900 border border-amber-300">
-                              💵 COD • COLLECT ₹{order.price}
+                            <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase bg-amber-100 text-amber-900 border border-amber-300">
+                              💵 COD ₹{order.price}
                             </span>
                           )
                         )}
                         {order.deliveryStatus === 'delivered' ? (
-                          <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase bg-emerald-600 text-white">
+                          <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full uppercase bg-emerald-600 text-white">
                             📦 DELIVERED
                           </span>
                         ) : order.deliveryStatus === 'shipped' ? (
-                          <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase bg-sky-600 text-white">
-                            🚚 COURIER DISPATCHED
+                          <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full uppercase bg-sky-600 text-white">
+                            🚚 DISPATCHED
                           </span>
                         ) : null}
                         <span
-                          className={`text-[11px] font-extrabold px-3 py-1 rounded-full uppercase ${
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
                             order.status === 'confirmed'
                               ? 'bg-green-100 text-green-800'
                               : order.status === 'cancelled'
@@ -3254,25 +3254,25 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           {order.status === 'confirmed'
                             ? '✓ APPROVED'
                             : order.status === 'cancelled'
-                            ? '🚫 CANCELLED BY CUSTOMER'
+                            ? '🚫 CANCELLED'
                             : order.status === 'rejected'
                             ? '✕ REJECTED'
-                            : '⏳ PENDING VERIFICATION'}
+                            : '⏳ PENDING'}
                         </span>
                       </div>
                     </div>
 
                     {/* Customer & Product Details Grid */}
-                    <div className="grid grid-cols-2 gap-2 text-xs text-gray-700 mb-3">
-                      <div className="bg-gray-50 p-2.5 rounded-xl">
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] text-gray-700 mb-2">
+                      <div className="bg-gray-50 p-2 rounded-lg">
                         <p className="text-[10px] text-gray-400 font-bold uppercase">Customer Name</p>
                         <p className="font-extrabold text-gray-900">{order.customerName || 'N/A'}</p>
                         {order.userEmail && (
                           <p className="text-[10px] font-bold text-blue-700 truncate">✉️ {order.userEmail}</p>
                         )}
                       </div>
-                      <div className="bg-gray-50 p-2.5 rounded-xl">
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">WhatsApp Phone</p>
+                      <div className="bg-gray-50 p-2 rounded-lg">
+                        <p className="text-[9.5px] text-gray-400 font-bold uppercase">WhatsApp Phone</p>
                         <a
                           href={`https://wa.me/91${order.phoneNumber}`}
                           target="_blank"
@@ -3282,18 +3282,18 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           <span>💬</span> {order.phoneNumber || 'N/A'}
                         </a>
                       </div>
-                      <div className="bg-gray-50 p-2.5 rounded-xl col-span-2">
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">Delivery Address</p>
+                      <div className="bg-gray-50 p-2 rounded-lg col-span-2">
+                        <p className="text-[9.5px] text-gray-400 font-bold uppercase">Delivery Address</p>
                         <p className="font-bold text-gray-800">
                           {order.address}, Pincode: {order.pincode}
                         </p>
                       </div>
-                      <div className="bg-gray-50 p-2.5 rounded-xl flex items-center gap-2.5">
+                      <div className="bg-gray-50 p-2 rounded-lg flex items-center gap-2">
                         {(() => {
                           const oKey = String(order.orderId || order.id);
                           const thumb = resolveOrderProductImage(order, products);
                           return (
-                            <div className="w-12 h-12 rounded-lg bg-white border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
+                            <div className="w-10 h-10 rounded-md bg-white border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
                               {thumb && !brokenAdminOrderThumbs[oKey] ? (
                                 <img
                                   src={thumb}
@@ -3422,21 +3422,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         paymentSettings.defaultDeliveryDays ??
                         '';
                       return (
-                        <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-2xl space-y-2 mb-3">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
-                              <span>⏱️</span> Delivery Time (എത്ര ദിവസം കൊണ്ട് എത്തും):
+                        <div className="bg-emerald-50/70 border border-emerald-200 p-2 rounded-xl space-y-1.5 mb-2">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-extrabold text-emerald-950 flex items-center gap-1">
+                              <span>⏱️</span> Delivery ETA:
                             </span>
                             {order.estimatedDeliveryDays && (
-                              <span className="text-[10px] bg-emerald-600 text-white font-bold px-2.5 py-0.5 rounded-full">
-                                Active: {formatDeliveryTimeLabel(order.estimatedDeliveryDays)}
+                              <span className="text-[9.5px] bg-emerald-600 text-white font-bold px-2 py-0.5 rounded-full">
+                                {formatDeliveryTimeLabel(order.estimatedDeliveryDays)}
                               </span>
                             )}
                           </div>
-                          <div className="flex gap-2 text-xs">
+                          <div className="flex gap-1.5 text-[11px]">
                             <input
                               type="text"
-                              placeholder="e.g. 5 to 7 (auto-adds days)"
+                              placeholder="e.g. 5 to 7 days"
                               value={daysDraft}
                               onChange={e =>
                                 setDeliveryDaysDrafts(prev => ({ ...prev, [orderKey]: e.target.value }))
@@ -3447,21 +3447,16 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                   [orderKey]: formatDeliveryTimeLabel(daysDraft),
                                 }))
                               }
-                              className="flex-1 p-2.5 border border-emerald-300 rounded-xl bg-white outline-none font-bold text-gray-900"
+                              className="flex-1 h-8 px-2 border border-emerald-300 rounded-lg bg-white outline-none font-bold text-gray-900"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveOrderDeliveryDays(order)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2 rounded-xl shadow shrink-0 transition"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] px-3 h-8 rounded-lg shrink-0 transition cursor-pointer"
                             >
-                              ✓ Apply ETA
+                              ✓ Apply
                             </button>
                           </div>
-                          {daysDraft.trim() && (
-                            <p className="text-[10px] font-bold text-emerald-700">
-                              Customer sees: {formatDeliveryTimeLabel(daysDraft)}
-                            </p>
-                          )}
                         </div>
                       );
                     })()}
@@ -3492,40 +3487,40 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           : 'Auto-assigns on Approval');
 
                       return (
-                        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-sky-400/30 p-3.5 rounded-2xl text-white space-y-2.5 mb-3 shadow-md">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2">
-                              <span className="text-lg">🚚</span>
+                        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-sky-400/30 p-2.5 rounded-xl text-white space-y-1.5 mb-2 shadow-xs">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm">🚚</span>
                               <div>
-                                <span className="text-xs font-black uppercase tracking-wider text-sky-300">
-                                  Courier Dispatch &amp; Live AWB Tracking
+                                <span className="text-[11px] font-black uppercase tracking-wider text-sky-300">
+                                  Courier &amp; AWB
                                 </span>
-                                <p className="text-[10px] text-slate-300">
+                                <p className="text-[9.5px] text-slate-300">
                                   {order.courierName ? (
                                     <span className="text-emerald-300 font-bold">
-                                      Assigned: {order.courierName}
+                                      {order.courierName}
                                     </span>
                                   ) : (
-                                    <span>Selected: {selectedMeta.name} ({selectedMeta.speed})</span>
+                                    <span>{selectedMeta.name}</span>
                                   )}
-                                  {paymentSettings.courierApiKey ? ' • API Connected' : ' • Auto-AWB Ready'}
+                                  {paymentSettings.courierApiKey ? ' • API' : ' • Auto-AWB'}
                                 </p>
                               </div>
                             </div>
 
                             {hasTracking ? (
-                              <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 px-2.5 py-0.5 rounded">
+                              <span className="text-[9.5px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 px-2 py-0.5 rounded">
                                 AWB: {order.trackingId}
                               </span>
                             ) : (
-                              <span className="text-[10px] font-semibold text-amber-300">
-                                {order.status === 'confirmed' ? 'Ready to Book' : 'Auto-AWB on Approve'}
+                              <span className="text-[9.5px] font-semibold text-amber-300">
+                                {order.status === 'confirmed' ? 'Ready' : 'Auto-AWB on Approve'}
                               </span>
                             )}
                           </div>
 
                           {/* Per-order Courier Service Selector */}
-                          <div className="flex flex-col sm:flex-row gap-2 text-xs">
+                          <div className="flex flex-col sm:flex-row gap-1.5 text-[11px]">
                             <select
                               value={selectedProvider}
                               onChange={e =>
@@ -3535,11 +3530,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 }))
                               }
                               aria-label="Select courier service for order"
-                              className="flex-1 p-2 rounded-xl bg-slate-800 border border-slate-600 text-white font-bold text-xs outline-none cursor-pointer"
+                              className="flex-1 h-8 px-2 rounded-lg bg-slate-800 border border-slate-600 text-white font-bold text-[11px] outline-none cursor-pointer"
                             >
                               {COURIER_SERVICES.map(c => (
                                 <option key={c.id} value={c.id} className="bg-slate-900 text-white">
-                                  {c.name} ({c.speed} • {c.coverage})
+                                  {c.name} ({c.speed})
                                 </option>
                               ))}
                             </select>
@@ -3548,38 +3543,33 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               type="button"
                               disabled={isBookingThis}
                               onClick={() => handleOneClickCourierBooking(order, selectedProvider)}
-                              className="bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-xs py-2 px-3 rounded-xl shadow transition flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer shrink-0"
+                              className="bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-[11px] h-8 px-2.5 rounded-lg transition flex items-center justify-center gap-1 disabled:opacity-60 cursor-pointer shrink-0"
                             >
-                              <span>{isBookingThis ? '⏳ Booking...' : hasTracking ? '⚡ Re-Assign Courier' : '⚡ Book Courier via API'}</span>
+                              <span>{isBookingThis ? '⏳...' : hasTracking ? '⚡ Re-Assign' : '⚡ Book Courier'}</span>
                             </button>
                           </div>
 
                           {/* Live Shipment Tracking Status & Location Strip */}
-                          <div className="bg-white/10 border border-white/15 rounded-xl p-2.5 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <span className="text-[11px] font-extrabold text-sky-200">
-                                Live Status: <span className="text-white">{stageLabel}</span>
+                          <div className="bg-white/10 border border-white/15 rounded-lg p-2 space-y-1">
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap text-[10.5px]">
+                              <span className="font-extrabold text-sky-200">
+                                Status: <span className="text-white">{stageLabel}</span>
                               </span>
-                              {order.lastTrackedAt && (
-                                <span className="text-[10px] text-slate-300 tabular-nums">
-                                  Updated {new Date(order.lastTrackedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {order.currentLocation && (
+                                <span className="text-[10px] text-emerald-300 font-semibold truncate">
+                                  📍 {order.currentLocation}
                                 </span>
                               )}
                             </div>
-                            {order.currentLocation && (
-                              <p className="text-[10.5px] text-emerald-300 font-semibold">
-                                📍 {order.currentLocation}
-                              </p>
-                            )}
 
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={isTrackingThis}
                                 onClick={() => handleRefreshShipmentTracking(order)}
-                                className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-lg transition cursor-pointer disabled:opacity-60"
+                                className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[10.5px] px-2.5 py-1 rounded transition cursor-pointer disabled:opacity-60"
                               >
-                                {isTrackingThis ? '⏳ Checking AWB...' : '🔄 Track Shipment / Refresh Status'}
+                                {isTrackingThis ? '⏳...' : '🔄 Refresh AWB'}
                               </button>
                               <select
                                 value=""
@@ -3589,7 +3579,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                   }
                                 }}
                                 aria-label="Jump to shipment milestone"
-                                className="bg-slate-800 text-slate-200 border border-slate-600 text-[10.5px] font-bold px-2 py-1.5 rounded-lg outline-none cursor-pointer"
+                                className="bg-slate-800 text-slate-200 border border-slate-600 text-[10.5px] font-bold px-2 py-1 rounded outline-none cursor-pointer"
                               >
                                 <option value="">Set Milestone...</option>
                                 {SHIPMENT_STATUS_STAGES.map(st => (
@@ -3604,20 +3594,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       );
                     })()}
 
-                    {/* Courier & Delivery 2-Step Action Box (Dispatched to Courier vs Delivered to Customer) */}
+                    {/* Courier & Delivery 2-Step Action Box */}
                     {(() => {
                       const orderKey = String(order.orderId || order.id);
                       const isShipped = order.deliveryStatus === 'shipped';
                       const isDelivered = order.deliveryStatus === 'delivered';
                       const isUpdating = updatingOrderKey === orderKey;
                       return (
-                        <div className="bg-sky-50/80 border border-sky-200 p-3.5 rounded-2xl space-y-2.5 mb-3">
+                        <div className="bg-sky-50/80 border border-sky-200 p-2 rounded-xl space-y-1.5 mb-2">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-xs font-extrabold text-sky-950 flex items-center gap-1.5">
-                              <span>📦</span> Courier &amp; Delivery Status (കൊറിയർ &amp; ഡെലിവറി):
+                            <span className="text-[11px] font-extrabold text-sky-950">
+                              📦 Delivery Stage
                             </span>
                             <span
-                              className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase ${
+                              className={`text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase ${
                                 isDelivered
                                   ? 'bg-emerald-600 text-white'
                                   : isShipped
@@ -3628,73 +3618,45 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               {isDelivered
                                 ? '✓ Delivered'
                                 : isShipped
-                                ? '🚚 Sent via Courier'
-                                : 'Awaiting Courier'}
+                                ? '🚚 Sent'
+                                : 'Awaiting'}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
                               disabled={isUpdating}
                               onClick={() => updateOrderDeliveryStage(order, 'shipped')}
-                              className={`py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 border transition shadow-xs disabled:opacity-50 ${
+                              className={`h-8 px-2 rounded-lg font-extrabold text-[11px] flex items-center justify-center gap-1 border transition disabled:opacity-50 cursor-pointer ${
                                 isShipped
-                                  ? 'bg-sky-600 text-white border-sky-700 ring-2 ring-sky-300'
-                                  : isDelivered
-                                  ? 'bg-sky-100 text-sky-900 border-sky-300 hover:bg-sky-200'
+                                  ? 'bg-sky-600 text-white border-sky-700'
                                   : 'bg-white hover:bg-sky-600 hover:text-white text-sky-900 border-sky-300'
                               }`}
                             >
                               <span>🚚</span>
-                              <span>
-                                {isShipped
-                                  ? '✓ Courier Dispatched'
-                                  : 'Courier Dispatched (കൊറിയർ അയച്ചു)'}
-                              </span>
+                              <span>{isShipped ? '✓ Dispatched' : 'Dispatched'}</span>
                             </button>
 
                             <button
                               type="button"
                               disabled={isUpdating}
                               onClick={() => updateOrderDeliveryStage(order, 'delivered')}
-                              className={`py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 border transition shadow-xs disabled:opacity-50 ${
+                              className={`h-8 px-2 rounded-lg font-extrabold text-[11px] flex items-center justify-center gap-1 border transition disabled:opacity-50 cursor-pointer ${
                                 isDelivered
-                                  ? 'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-300'
+                                  ? 'bg-emerald-600 text-white border-emerald-700'
                                   : 'bg-white hover:bg-emerald-600 hover:text-white text-emerald-900 border-emerald-300'
                               }`}
                             >
                               <span>📦</span>
-                              <span>
-                                {isDelivered
-                                  ? '✓ Delivered to Customer'
-                                  : 'Delivered (ഡെലിവറി ചെയ്തു)'}
-                              </span>
+                              <span>{isDelivered ? '✓ Delivered' : 'Delivered'}</span>
                             </button>
                           </div>
-
-                          {(order.dispatchedAt || order.deliveredAt) && (
-                            <p className="text-[10px] text-sky-900 font-semibold flex flex-wrap gap-x-3 gap-y-0.5">
-                              {order.dispatchedAt && (
-                                <span>
-                                  🚚 Dispatched: {new Date(order.dispatchedAt).toLocaleDateString()}
-                                </span>
-                              )}
-                              {order.deliveredAt && (
-                                <span>
-                                  📦 Delivered: {new Date(order.deliveredAt).toLocaleDateString()}
-                                </span>
-                              )}
-                            </p>
-                          )}
-                          <p className="text-[10px] text-sky-700">
-                            Customer Profile, My Orders &amp; Promoter Profile update automatically.
-                          </p>
                         </div>
                       );
                     })()}
 
-                    {/* Order Tracking ID Assignment Box (Sends directly to Customer's Orders Page) */}
+                    {/* Order Tracking ID Assignment Box */}
                     {(() => {
                       const orderKey = String(order.orderId || order.id);
                       const draft = trackingDrafts[orderKey] || {
@@ -3715,58 +3677,54 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           : '');
 
                       return (
-                        <div className="bg-blue-50/80 border border-blue-200 p-3.5 rounded-2xl space-y-2.5 mb-3">
+                        <div className="bg-blue-50/80 border border-blue-200 p-2 rounded-xl space-y-1.5 mb-2">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
-                              <span>🚚</span> Order Tracking ID (കസ്റ്റമർ ട്രാക്കിംഗ് ഐഡി):
+                            <span className="text-[11px] font-extrabold text-blue-950">
+                              🚚 Tracking ID
                             </span>
-                            {order.trackingId ? (
+                            {order.trackingId && (
                               <a
                                 href={browserTrackUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[10px] bg-blue-600 text-white font-bold px-2.5 py-1 rounded-lg hover:bg-blue-700"
+                                className="text-[9.5px] bg-blue-600 text-white font-bold px-2 py-0.5 rounded hover:bg-blue-700"
                               >
-                                🌐 Saved: {order.trackingId} ↗
+                                {order.trackingId} ↗
                               </a>
-                            ) : (
-                              <span className="text-[10px] text-blue-700 font-semibold">
-                                Saved ID auto-appears in customer&apos;s Orders page
-                              </span>
                             )}
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                             <input
                               type="text"
-                              placeholder="Enter Tracking ID (e.g. DTDC884512)"
+                              placeholder="Tracking ID"
                               value={draft.trackingId}
                               onChange={e => updateDraft({ trackingId: e.target.value })}
-                              className="w-full p-2.5 border border-blue-300 rounded-xl bg-white outline-none font-mono font-bold text-gray-900"
+                              className="w-full h-8 px-2 border border-blue-300 rounded-lg bg-white outline-none font-mono font-bold text-gray-900"
                             />
                             <input
                               type="text"
-                              placeholder="Courier Name (Optional e.g. DTDC / Speed Post)"
+                              placeholder="Courier Name"
                               value={draft.courierName}
                               onChange={e => updateDraft({ courierName: e.target.value })}
-                              className="w-full p-2.5 border border-blue-200 rounded-xl bg-white outline-none font-semibold text-gray-800"
+                              className="w-full h-8 px-2 border border-blue-200 rounded-lg bg-white outline-none font-semibold text-gray-800"
                             />
                           </div>
 
-                          <div className="flex flex-col sm:flex-row gap-2 text-xs">
+                          <div className="flex gap-1.5 text-[11px]">
                             <input
                               type="url"
-                              placeholder="Custom Tracking URL (Optional - blank opens Google search on customer phone)"
+                              placeholder="Custom Tracking URL (Optional)"
                               value={draft.trackingUrl}
                               onChange={e => updateDraft({ trackingUrl: e.target.value })}
-                              className="flex-1 p-2.5 border border-blue-200 rounded-xl bg-white outline-none text-[11px] text-gray-700"
+                              className="flex-1 h-8 px-2 border border-blue-200 rounded-lg bg-white outline-none text-gray-700"
                             />
                             <button
                               type="button"
                               onClick={() => handleSaveOrderTracking(order)}
-                              className="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow shrink-0 transition"
+                              className="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px] px-3 h-8 rounded-lg shrink-0 transition cursor-pointer"
                             >
-                              💾 Save Tracking ID
+                              💾 Save
                             </button>
                           </div>
                         </div>
@@ -3782,43 +3740,32 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         const isUpdating = updatingOrderKey === orderKey;
                         return (
                           <div
-                            className={`p-3.5 rounded-2xl border mb-3 space-y-2.5 ${
+                            className={`p-2 rounded-xl border mb-2 space-y-1.5 ${
                               isCodCollected
                                 ? 'bg-emerald-50 border-emerald-200'
                                 : 'bg-amber-50 border-amber-200'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div>
-                                <p
-                                  className={`text-xs font-extrabold ${
-                                    isCodCollected ? 'text-emerald-900' : 'text-amber-950'
-                                  }`}
-                                >
-                                  {isCodCollected
-                                    ? '✓ Cash on Delivery Settled'
-                                    : '💵 Cash on Delivery (COD)'}
-                                </p>
-                                <p
-                                  className={`text-[11px] font-bold mt-0.5 tabular-nums ${
-                                    isCodCollected ? 'text-emerald-800' : 'text-amber-900'
-                                  }`}
-                                >
-                                  {isCodCollected
-                                    ? `Amount Collected: ₹${order.price}`
-                                    : `Amount to Collect on Delivery: ₹${order.price}`}
-                                </p>
-                              </div>
                               <span
-                                className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase ${
+                                className={`text-[11px] font-extrabold tabular-nums ${
+                                  isCodCollected ? 'text-emerald-900' : 'text-amber-950'
+                                }`}
+                              >
+                                {isCodCollected
+                                  ? `✓ COD Collected (₹${order.price})`
+                                  : `💵 Collect COD: ₹${order.price}`}
+                              </span>
+                              <span
+                                className={`text-[9.5px] font-black px-2 py-0.5 rounded uppercase ${
                                   isCodCollected
                                     ? 'bg-emerald-600 text-white'
                                     : 'bg-amber-500 text-white'
                                 }`}
                               >
                                 {isCodCollected
-                                  ? 'COD Collected / Paid'
-                                  : order.paymentStatus || 'COD Pending'}
+                                  ? 'Paid'
+                                  : order.paymentStatus || 'Pending'}
                               </span>
                             </div>
 
@@ -3827,7 +3774,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 type="button"
                                 disabled={isUpdating}
                                 onClick={() => updateOrderPaymentStatus(order, 'COD Pending')}
-                                className="w-full py-2 px-3 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900 font-bold text-[11px] transition disabled:opacity-50 cursor-pointer"
+                                className="w-full h-7 px-2.5 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-900 font-bold text-[10.5px] transition disabled:opacity-50 cursor-pointer"
                               >
                                 {isUpdating ? 'Updating...' : '↩ Revert to COD Pending'}
                               </button>
@@ -3836,43 +3783,43 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 type="button"
                                 disabled={isUpdating}
                                 onClick={() => updateOrderPaymentStatus(order, 'COD Collected / Paid')}
-                                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs transition disabled:opacity-50 cursor-pointer tabular-nums"
+                                className="w-full h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] transition disabled:opacity-50 cursor-pointer tabular-nums"
                               >
                                 {isUpdating
                                   ? 'Updating...'
-                                  : `✓ Mark COD Collected / Paid (₹${order.price})`}
+                                  : `✓ Mark COD Collected (₹${order.price})`}
                               </button>
                             )}
                           </div>
                         );
                       })()
                     ) : order.paymentStatus === 'Paid' || order.payment_id ? (
-                      <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 mb-3 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="bg-emerald-50 p-2 rounded-xl border border-emerald-200 mb-2 flex items-center justify-between gap-2 flex-wrap">
                         <div>
-                          <p className="text-xs font-extrabold text-emerald-900">
-                            ✓ Online Payment Verified ({order.paymentMethod || 'Gateway'})
+                          <p className="text-[11px] font-extrabold text-emerald-900">
+                            ✓ Online Payment ({order.paymentMethod || 'Gateway'})
                           </p>
                           {order.payment_id && (
-                            <p className="text-[11px] font-mono font-bold text-emerald-800 mt-0.5">
-                              Payment ID: {order.payment_id}
+                            <p className="text-[10px] font-mono font-bold text-emerald-800">
+                              ID: {order.payment_id}
                             </p>
                           )}
                         </div>
-                        <span className="text-[10px] bg-emerald-600 text-white font-black px-2.5 py-1 rounded-lg uppercase">
+                        <span className="text-[9.5px] bg-emerald-600 text-white font-black px-2 py-0.5 rounded uppercase">
                           Paid
                         </span>
                       </div>
                     ) : order.screenshot || order.paymentScreenshot ? (
-                      <div className="bg-amber-50 p-3 rounded-2xl border border-amber-200 space-y-2 mb-3">
+                      <div className="bg-amber-50 p-2 rounded-xl border border-amber-200 space-y-1.5 mb-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
-                            <span>📷</span> Payment Screenshot Uploaded by Customer:
+                          <span className="text-[11px] font-bold text-amber-900">
+                            📷 Payment Screenshot
                           </span>
-                          <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-2 py-0.5 rounded-md">
+                          <span className="text-[9.5px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.5 rounded">
                             Uploaded
                           </span>
                         </div>
-                        <div className="w-full h-56 bg-slate-900 rounded-xl overflow-hidden relative border border-amber-300">
+                        <div className="w-full h-36 bg-slate-900 rounded-lg overflow-hidden relative border border-amber-300">
                           <img
                             src={order.screenshot || order.paymentScreenshot}
                             alt="Payment Screenshot"
@@ -3881,25 +3828,25 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         </div>
                       </div>
                     ) : (
-                      <div className="bg-gray-50 p-3 rounded-xl border border-dashed border-gray-300 text-[11px] text-gray-500 italic mb-3 text-center">
-                        No payment screenshot uploaded yet by customer.
+                      <div className="bg-gray-50 p-2 rounded-lg border border-dashed border-gray-300 text-[10.5px] text-gray-500 italic mb-2 text-center">
+                        No payment screenshot uploaded.
                       </div>
                     )}
 
                     {/* Shipping Label Print & Copy Address Buttons */}
-                    <div className="flex gap-2 mb-3">
+                    <div className="flex gap-1.5 mb-2">
                       <button
                         type="button"
                         onClick={() => setPrintLabelOrder(order)}
-                        className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] py-2.5 px-3 rounded-xl shadow flex items-center justify-center gap-1.5 transition"
+                        className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] h-8 px-2.5 rounded-lg flex items-center justify-center gap-1 transition cursor-pointer"
                       >
                         <span>🖨️</span>
-                        <span>Print Shipping Label (PDF)</span>
+                        <span>Print Label</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleCopyAddressForWhatsApp(order)}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] py-2.5 px-3 rounded-xl shadow flex items-center justify-center gap-1.5 transition"
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] h-8 px-2.5 rounded-lg flex items-center justify-center gap-1 transition cursor-pointer"
                       >
                         <span>📋</span>
                         <span>Copy Address</span>
@@ -3907,24 +3854,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     </div>
 
                     {/* Admin Action Buttons (Approve, Reject, Delete) */}
-                    <div className="flex gap-2 pt-2 border-t">
+                    <div className="flex gap-1.5 pt-2 border-t border-gray-100">
                       <button
                         onClick={() => updateOrderStatus(order.orderId || order.id, order.docId || order.id, 'confirmed')}
                         disabled={order.status === 'confirmed' || updatingOrderKey === (order.orderId || order.id)}
-                        className="flex-1 bg-green-600 hover:bg-green-700 text-white font-extrabold text-xs py-2.5 rounded-xl shadow disabled:opacity-40 transition"
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white font-extrabold text-[11px] h-8 rounded-lg disabled:opacity-40 transition cursor-pointer"
                       >
                         {updatingOrderKey === (order.orderId || order.id) ? 'Syncing...' : '✓ Approve'}
                       </button>
                       <button
                         onClick={() => updateOrderStatus(order.orderId || order.id, order.docId || order.id, 'rejected')}
                         disabled={order.status === 'rejected' || updatingOrderKey === (order.orderId || order.id)}
-                        className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs py-2.5 rounded-xl shadow disabled:opacity-40 transition"
+                        className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[11px] h-8 rounded-lg disabled:opacity-40 transition cursor-pointer"
                       >
                         ✕ Reject
                       </button>
                       <button
                         onClick={() => requestDeleteOrder(order)}
-                        className="bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow transition"
+                        className="bg-red-600 hover:bg-red-700 text-white font-extrabold text-[11px] px-3 h-8 rounded-lg transition cursor-pointer"
                         title="Delete Order Permanently"
                       >
                         🗑️
@@ -3940,11 +3887,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* TAB 2: REGISTERED CUSTOMERS */}
       {activeTab === 'customers' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center justify-between">
+        <div className="space-y-3">
+          <div className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 flex items-center justify-between">
             <div>
-              <h2 className="font-extrabold text-sm text-gray-900">Registered Customer Logins & Details</h2>
-              <p className="text-xs text-gray-500">View or delete customer profiles, phone numbers, and emails.</p>
+              <h2 className="font-extrabold text-xs sm:text-sm text-gray-900">Registered Customer Logins</h2>
+              <p className="text-[11px] text-gray-500">View or delete customer profiles, phones, and emails.</p>
             </div>
           </div>
 
@@ -4007,26 +3954,26 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
             if (customersList.length === 0) {
               return (
-                <div className="p-12 bg-white rounded-2xl text-center text-xs text-gray-500 border border-dashed border-gray-300">
+                <div className="p-8 bg-white rounded-xl text-center text-xs text-gray-500 border border-dashed border-gray-300">
                   No active registered customers found.
                 </div>
               );
             }
 
             return (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {customersList.map((cust: any) => (
-                  <div key={cust.mobile || cust.email} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-3">
-                    <div className="flex items-start justify-between border-b pb-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold text-lg shrink-0">
+                  <div key={cust.mobile || cust.email} className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 space-y-2">
+                    <div className="flex items-start justify-between border-b border-gray-100 pb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold text-sm shrink-0">
                           👤
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-extrabold text-sm text-gray-900 truncate">{cust.name}</h3>
-                          {cust.mobile && <p className="text-xs text-blue-600 font-bold">📱 +91 {cust.mobile}</p>}
-                          {cust.email && <p className="text-[11px] text-gray-600 font-bold truncate">✉️ {cust.email}</p>}
-                          <span className="inline-block mt-0.5 text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          <h3 className="font-extrabold text-xs text-gray-900 truncate">{cust.name}</h3>
+                          {cust.mobile && <p className="text-[11px] text-blue-600 font-bold">📱 +91 {cust.mobile}</p>}
+                          {cust.email && <p className="text-[10.5px] text-gray-600 font-bold truncate">✉️ {cust.email}</p>}
+                          <span className="inline-block mt-0.5 text-[9.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 rounded-full">
                             📦 {cust.ordersCount || 0} {(cust.ordersCount || 0) === 1 ? 'Order' : 'Orders'}
                           </span>
                         </div>
@@ -4047,19 +3994,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             },
                           })
                         }
-                        className="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl transition shrink-0"
+                        className="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-[10px] font-extrabold px-2 py-1 rounded-lg transition shrink-0 cursor-pointer"
                         title="Delete Customer"
                       >
-                        🗑️ Delete
+                        🗑️
                       </button>
                     </div>
 
-                    <div className="text-xs text-gray-600 space-y-1">
-                      <p>
-                        <span className="font-bold text-gray-900">Address:</span> {cust.address}
+                    <div className="text-[11px] text-gray-600 space-y-0.5">
+                      <p className="line-clamp-1">
+                        <span className="font-bold text-gray-900">Addr:</span> {cust.address}
                       </p>
                       <p>
-                        <span className="font-bold text-gray-900">Pincode:</span> {cust.pincode}
+                        <span className="font-bold text-gray-900">Pin:</span> {cust.pincode}
                       </p>
                     </div>
 
@@ -4067,9 +4014,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       href={`https://wa.me/91${cust.mobile}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="block w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl text-xs shadow transition mt-2"
+                      className="block w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold h-8 leading-8 rounded-lg text-[11px] transition"
                     >
-                      💬 Chat on WhatsApp (+91 {cust.mobile})
+                      💬 WhatsApp (+91 {cust.mobile})
                     </a>
                   </div>
                 ))}
@@ -4081,15 +4028,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* TAB 3: PRODUCTS & CATEGORIES */}
       {activeTab === 'products' && (
-        <div className="space-y-5">
+        <div className="space-y-3">
           {/* Top Section Buttons (Tabs) */}
-          <div className="bg-white p-2 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <div className="bg-white p-1.5 rounded-xl border border-gray-200 shadow-2xs flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setProductWorkspaceTab('add-product')}
-              className={`flex-1 min-w-[130px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 min-w-[110px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                 productWorkspaceTab === 'add-product'
-                  ? 'bg-blue-600 text-white shadow-sm'
+                  ? 'bg-blue-600 text-white shadow-2xs'
                   : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
               }`}
             >
@@ -4117,43 +4064,43 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       : ['S', 'M', 'L', 'XL', 'XXL'],
                 }));
               }}
-              className={`flex-1 min-w-[175px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 min-w-[140px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                 productWorkspaceTab === 'dress-upload'
-                  ? 'bg-rose-600 text-white shadow-sm'
+                  ? 'bg-rose-600 text-white shadow-2xs'
                   : 'bg-rose-50/70 text-rose-800 hover:bg-rose-100 border border-rose-200'
               }`}
             >
-              <span>👗 Dress / Apparel Upload</span>
+              <span>👗 Dress / Apparel</span>
             </button>
 
             <button
               type="button"
               onClick={() => setProductWorkspaceTab('manage-categories')}
-              className={`flex-1 min-w-[160px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+              className={`flex-1 min-w-[140px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                 productWorkspaceTab === 'manage-categories'
-                  ? 'bg-blue-600 text-white shadow-sm'
+                  ? 'bg-blue-600 text-white shadow-2xs'
                   : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
               }`}
             >
-              <span>Manage Categories ({categoryItems.length})</span>
+              <span>Categories ({categoryItems.length})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setProductWorkspaceTab('storefront-sections')}
-              className={`flex-1 min-w-[155px] h-11 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 min-w-[130px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                 productWorkspaceTab === 'storefront-sections'
-                  ? 'bg-blue-600 text-white shadow-sm'
+                  ? 'bg-blue-600 text-white shadow-2xs'
                   : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
               }`}
             >
-              <span>Storefront Sections</span>
+              <span>Sections</span>
             </button>
           </div>
 
           {/* SECTION TAB 2: MANAGE CATEGORIES */}
           {productWorkspaceTab === 'manage-categories' && (
-            <div id="categories-manager-box" className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-4">
+            <div id="categories-manager-box" className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
@@ -4196,11 +4143,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
 
             {/* Add Category Row with Inline Image Upload / Picker + Live Preview + Add Button */}
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+              <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
                 {/* Preview & Direct Image Picker alongside Name Input */}
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="relative w-14 h-14 rounded-xl bg-transparent border border-slate-200 overflow-hidden shrink-0 shadow-2xs">
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative w-11 h-11 rounded-lg bg-transparent border border-slate-200 overflow-hidden shrink-0 shadow-2xs">
                     <img
                       src={newCategoryImage.trim() || getCategoryAutoImage(newCategoryInput || 'Category')}
                       alt="Category preview"
@@ -4208,10 +4155,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       className="w-full h-full object-cover object-center"
                     />
                   </div>
-                  <div className="flex flex-col gap-1 shrink-0">
+                  <div className="flex flex-col gap-0.5 shrink-0">
                     <label
                       title="Upload Category Image (balanced clarity ~35-80 KB)"
-                      className="inline-flex items-center justify-center gap-1.5 bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-gray-800 hover:bg-blue-50 hover:border-blue-300 cursor-pointer whitespace-nowrap transition shadow-2xs"
+                      className="inline-flex items-center justify-center gap-1 bg-white border border-gray-300 rounded-lg px-2 py-1 text-[10px] font-extrabold text-gray-800 hover:bg-blue-50 hover:border-blue-300 cursor-pointer whitespace-nowrap transition shadow-2xs"
                     >
                       <span>📷 Category Image</span>
                       <input
@@ -4221,9 +4168,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         className="hidden"
                       />
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-semibold text-blue-700 whitespace-nowrap">
-                        {newCategoryImage.trim() ? 'Custom photo (crisp compressed)' : 'Auto-matched art'}
+                        {newCategoryImage.trim() ? 'Custom photo' : 'Auto art'}
                       </span>
                       {newCategoryImage.trim() && (
                         <button
@@ -4239,7 +4186,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 {/* Category Name Input + Add Category Button */}
-                <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
                   <input
                     type="text"
                     placeholder="Category name (e.g. Mobile Chargers, Shirts, Electrical...)"
@@ -4251,14 +4198,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         handleAddCustomCategory();
                       }
                     }}
-                    className="flex-1 p-2.5 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white font-semibold"
+                    className="flex-1 h-8 px-2.5 text-xs border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white font-semibold"
                   />
 
                   <button
                     type="button"
                     disabled={uploadingPhoto}
                     onClick={handleAddCustomCategory}
-                    className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow-xs shrink-0 transition whitespace-nowrap cursor-pointer"
+                    className="h-8 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold text-xs px-4 rounded-lg shadow-xs shrink-0 transition whitespace-nowrap cursor-pointer"
                   >
                     + Add Category
                   </button>
@@ -4266,26 +4213,26 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               {/* Optional Sub-Tags & Image URL Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   placeholder="Sub-tags comma separated (e.g. Fast Charge, Type-C)"
                   value={newCategorySubTags}
                   onChange={e => setNewCategorySubTags(e.target.value)}
-                  className="w-full p-2 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className="w-full h-8 px-2.5 text-xs border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 />
                 <input
                   type="text"
                   placeholder="Optional custom image URL (or use Category Image button above)"
                   value={newCategoryImage}
                   onChange={e => setNewCategoryImage(e.target.value)}
-                  className="w-full p-2 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className="w-full h-8 px-2.5 text-xs border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 />
               </div>
             </div>
 
             {/* Compact Small Category Cards Grid with ON/OFF Toggle, Edit & Delete */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 pt-0.5">
               {categoryItems.map(cat => {
                 const isVisible = cat.visible !== false;
                 return (
@@ -4358,14 +4305,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
           {/* SECTION TAB 3: STOREFRONT SECTIONS */}
           {productWorkspaceTab === 'storefront-sections' && (
-            <div id="section-names-box" className="bg-white p-5 rounded-3xl shadow-sm border border-indigo-200 space-y-4">
+            <div id="section-names-box" className="bg-white p-3 rounded-xl shadow-2xs border border-indigo-200 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-2">
+                <h2 className="text-xs sm:text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
                   <span>🏷️</span> Storefront Section Names (Top 1, Top 2, Top 3, Top 4)
                 </h2>
-                <p className="text-xs text-gray-500">
-                  Name each storefront section independently (for example: Top 1, Top 2, Top 3, Top 4). Leave any box blank to keep that section&apos;s heading hidden on the storefront.
+                <p className="text-[11px] text-gray-500">
+                  Name each section independently. Leave blank to keep that section&apos;s heading hidden.
                 </p>
               </div>
               <button
@@ -4379,13 +4326,13 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   );
                   setSavingSectionTitles(false);
                 }}
-                className="h-9 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-xs transition whitespace-nowrap self-start sm:self-auto cursor-pointer"
+                className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-lg shadow-xs transition whitespace-nowrap self-start sm:self-auto cursor-pointer"
               >
-                {savingSectionTitles ? 'Saving Names...' : '💾 Save Section Names'}
+                {savingSectionTitles ? 'Saving...' : '💾 Save Section Names'}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
               {([
                 {
                   placement: 'banner' as ProductPlacement,
@@ -4429,7 +4376,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 return (
                   <div
                     key={sec.placement}
-                    className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2 flex flex-col justify-between"
+                    className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2 flex flex-col justify-between"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-1.5">
@@ -4504,20 +4451,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
 
             {/* Hide / Show Three Storefront Action Controls (Order Now · Live · Action Buttons) */}
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs sm:text-sm font-extrabold text-emerald-950">
+                  <h3 className="text-xs font-extrabold text-emerald-950">
                     Storefront Buttons Visibility (Order Now · Live · Action Controls)
                   </h3>
                   <p className="text-[11px] text-emerald-800/85">
-                    Hide or show the storefront action buttons across Home, Cards, and Navigation in one click.
+                    Hide or show the storefront action buttons across Home, Cards, and Navigation.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleToggleStorefrontMasterButtons()}
-                  className={`h-9 px-4 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer shadow-xs ${
+                  className={`h-8 px-3 rounded-lg text-[11px] font-extrabold transition shrink-0 cursor-pointer shadow-xs ${
                     paymentSettings.enableStorefrontButtons !== false
                       ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                       : 'bg-slate-700 hover:bg-slate-800 text-white'
@@ -4584,35 +4531,35 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           {(productWorkspaceTab === 'add-product' || productWorkspaceTab === 'dress-upload') && (
             <div
               ref={newProductFormRef}
-              className={`bg-white p-5 sm:p-6 rounded-3xl shadow-sm border space-y-4 ${
+              className={`bg-white p-3 rounded-xl shadow-2xs border space-y-3 ${
                 productWorkspaceTab === 'dress-upload' ? 'border-rose-200' : 'border-gray-200'
               }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                 <div>
-                  <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
+                  <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
                     <span>
                       {productWorkspaceTab === 'dress-upload'
                         ? '👗 Dress & Apparel Upload Studio'
                         : 'Add New Product'}
                     </span>
                   </h2>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-[11px] text-gray-500">
                     {productWorkspaceTab === 'dress-upload'
-                      ? 'Add multiple color variants with separate photos & prices, available sizes (S–3XL), fabric/material, and fit details.'
-                      : 'Choose a category at the top to dynamically load matching specification fields & color variants.'}
+                      ? 'Add multiple color variants, sizes (S–3XL), fabric/material, and fit details.'
+                      : 'Choose a category to load matching specification fields & variants.'}
                   </p>
                 </div>
                 {uploadingPhoto && (
-                  <span className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl">
-                    Compressing &amp; preparing photo...
+                  <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-lg">
+                    Compressing photo...
                   </span>
                 )}
               </div>
 
-              <form onSubmit={handleAddProduct} className="space-y-4">
+              <form onSubmit={handleAddProduct} className="space-y-2.5">
                 {/* TOP OF FORM: Category Selector + Quick "+ Add New Category" Button */}
-                <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-3 text-xs">
+                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2 text-xs">
                   <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
                     <div className="flex items-center gap-2.5 flex-1 min-w-0">
                       <div className="w-11 h-11 rounded-xl overflow-hidden border border-gray-200 bg-white shrink-0">
@@ -4723,41 +4670,41 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 {/* STANDARD PRODUCT TITLE, PRICING & STOCK */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                  <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     <div className="sm:col-span-2">
-                      <label className="block font-bold text-gray-700 mb-1">Product Title *</label>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Product Title *</label>
                       <input
                         type="text"
                         placeholder="e.g. Amal 65W GaN Fast Charger / CoolGuard Overcoat"
                         required
                         value={newProduct.name}
                         onChange={e => setNewProduct({ ...newProduct, name: e.target.value })}
-                        className="w-full p-2.5 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 font-semibold"
+                        className="w-full h-8 px-2.5 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 font-semibold"
                       />
                     </div>
 
                     <div>
-                      <label className="block font-bold text-gray-700 mb-1">Original Price ₹ *</label>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Original Price ₹ *</label>
                       <input
                         type="number"
                         placeholder="2000"
                         required
                         value={newProduct.price || ''}
                         onChange={e => setNewProduct({ ...newProduct, price: Number(e.target.value) })}
-                        className="w-full p-2.5 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 tabular-nums"
+                        className="w-full h-8 px-2.5 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 tabular-nums"
                       />
                     </div>
 
                     <div>
-                      <label className="block font-bold text-gray-700 mb-1">Offer Price ₹ *</label>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Offer Price ₹ *</label>
                       <input
                         type="number"
                         placeholder="999"
                         required
                         value={newProduct.discountPrice || ''}
                         onChange={e => setNewProduct({ ...newProduct, discountPrice: Number(e.target.value) })}
-                        className="w-full p-2.5 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 font-extrabold text-blue-700 tabular-nums"
+                        className="w-full h-8 px-2.5 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 font-extrabold text-blue-700 tabular-nums"
                       />
                     </div>
                   </div>
@@ -4798,11 +4745,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   </div>
 
                   {/* Delivery Charge, GST Tax Rate %, & Estimated Delivery Days */}
-                <div className="col-span-1 md:col-span-2 bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-200 space-y-2.5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="col-span-1 md:col-span-2 bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200 space-y-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="font-bold text-emerald-950">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <label className="text-[11px] font-bold text-emerald-950">
                           🚚 Delivery Charge ₹ (0 = Free):
                         </label>
                         <button
@@ -4823,13 +4770,13 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         placeholder="0 for Free Delivery, or e.g. 60"
                         value={newProduct.deliveryCharge || ''}
                         onChange={e => setNewProduct({ ...newProduct, deliveryCharge: Math.max(0, Number(e.target.value || 0)) })}
-                        className="w-full p-2.5 border border-emerald-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-extrabold text-emerald-900"
+                        className="w-full h-8 px-2.5 border border-emerald-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-extrabold text-emerald-900"
                       />
                     </div>
 
                     <div>
-                      <label className="block font-bold text-emerald-950 mb-1">
-                        ⏱️ Estimated Delivery Time (e.g. 5 to 7 → &ldquo;5 to 7 days&rdquo;):
+                      <label className="block text-[11px] font-bold text-emerald-950 mb-0.5">
+                        ⏱️ Estimated Delivery Time (e.g. 5 to 7):
                       </label>
                       <input
                         type="text"
@@ -4842,11 +4789,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             estimatedDeliveryDays: formatDeliveryTimeLabel(prev.estimatedDeliveryDays),
                           }))
                         }
-                        className="w-full p-2.5 border border-emerald-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-bold text-emerald-900"
+                        className="w-full h-8 px-2.5 border border-emerald-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white font-bold text-emerald-900"
                       />
                       {newProduct.estimatedDeliveryDays.trim() && (
-                        <p className="text-[10.5px] font-bold text-emerald-700 mt-1">
-                          Storefront preview: Delivery in {formatDeliveryTimeLabel(newProduct.estimatedDeliveryDays)}
+                        <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                          Preview: Delivery in {formatDeliveryTimeLabel(newProduct.estimatedDeliveryDays)}
                         </p>
                       )}
                     </div>
@@ -4854,28 +4801,28 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 {/* GST Percentage Quick Picker + Custom % Input */}
-                <div className="col-span-1 md:col-span-2 bg-indigo-50 p-3.5 rounded-2xl border border-indigo-200 space-y-2">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <label className="font-bold text-indigo-950">
-                      🧾 GST Tax Rate % (ജിഎസ് ടി ശതമാനം - ഓട്ടോമാറ്റിക് ടോട്ടലിൽ കൂടും):
+                <div className="col-span-1 md:col-span-2 bg-indigo-50 p-2.5 rounded-xl border border-indigo-200 space-y-1.5">
+                  <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <label className="text-[11px] font-bold text-indigo-950">
+                      🧾 GST Tax Rate %:
                     </label>
                     <button
                       type="button"
                       onClick={() => setShowPickupQuickModal(true)}
-                      className="text-[11px] font-bold text-blue-700 hover:underline"
+                      className="text-[10px] font-bold text-blue-700 hover:underline"
                     >
                       {paymentSettings.gstNumber ? `GSTIN: ${paymentSettings.gstNumber} (Edit)` : '+ Set Store GSTIN Number'}
                     </button>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {[0, 5, 12, 18, 28].map(rate => (
                       <button
                         key={rate}
                         type="button"
                         onClick={() => setNewProduct(prev => ({ ...prev, gstPercent: rate }))}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition ${
                           (newProduct.gstPercent || 0) === rate
-                            ? 'bg-blue-600 text-white border-blue-700 shadow'
+                            ? 'bg-blue-600 text-white border-blue-700 shadow-2xs'
                             : 'bg-white text-gray-800 border-gray-300'
                         }`}
                       >
@@ -4892,9 +4839,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         onChange={e =>
                           setNewProduct({ ...newProduct, gstPercent: Math.max(0, Number(e.target.value || 0)) })
                         }
-                        className="w-24 p-1.5 text-xs border border-indigo-300 rounded-xl bg-white font-bold outline-none"
+                        className="w-20 h-7 px-2 text-xs border border-indigo-300 rounded-lg bg-white font-bold outline-none"
                       />
-                      <span className="text-xs font-bold text-indigo-900">%</span>
+                      <span className="text-[11px] font-bold text-indigo-900">%</span>
                     </div>
                   </div>
                 </div>
@@ -4903,21 +4850,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 {(() => {
                   const preview = calculateProductTotals(newProduct);
                   return (
-                    <div className="col-span-1 md:col-span-2 bg-amber-50 p-3.5 rounded-2xl border border-amber-200 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="col-span-1 md:col-span-2 bg-amber-50 p-2.5 rounded-xl border border-amber-200 flex items-center justify-between gap-2 flex-wrap">
                       <div>
-                        <span className="text-[11px] font-bold text-amber-900 block">
-                          Live Customer Total (ഓഫർ വില + {preview.gstPercent}% GST + ഡെലിവറി ചാർജ്):
+                        <span className="text-[10px] font-bold text-amber-900 block">
+                          Live Customer Total (Offer + {preview.gstPercent}% GST + Delivery):
                         </span>
-                        <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-                          <span className="text-xl font-black text-gray-900">
+                        <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                          <span className="text-base font-black text-gray-900">
                             ₹{preview.finalTotal}
                           </span>
                           {preview.originalTotal > preview.finalTotal && (
-                            <span className="text-sm text-gray-400 line-through font-bold">
+                            <span className="text-xs text-gray-400 line-through font-bold">
                               ₹{preview.originalTotal}
                             </span>
                           )}
-                          <span className="text-[11px] font-bold text-emerald-700">
+                          <span className="text-[10px] font-bold text-emerald-700">
                             (Item ₹{preview.basePrice}
                             {preview.gstPercent > 0 ? ` + ${preview.gstPercent}% GST ₹${preview.gstAmount}` : ''}
                             {preview.deliveryFee > 0 ? ` + Del ₹${preview.deliveryFee}` : ' + Free Del'})
@@ -4925,8 +4872,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         </div>
                       </div>
                       {preview.originalBase > preview.basePrice && (
-                        <span className="bg-red-600 text-white text-xs font-extrabold px-3 py-1 rounded-full shadow">
-                          {Math.round(((preview.originalBase - preview.basePrice) / preview.originalBase) * 100)}% SPECIAL DISCOUNT
+                        <span className="bg-red-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-2xs">
+                          {Math.round(((preview.originalBase - preview.basePrice) / preview.originalBase) * 100)}% OFF
                         </span>
                       )}
                     </div>
@@ -4934,29 +4881,29 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 })()}
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Stock Quantity (സ്റ്റോക്ക് എണ്ണം)</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Stock Quantity</label>
                   <input
                     type="number"
                     placeholder="25"
                     value={newProduct.stock}
                     onChange={e => setNewProduct({ ...newProduct, stock: Number(e.target.value) })}
-                    className="w-full p-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"
+                    className="w-full h-8 px-2.5 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Store Pickup Dispatch Status</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Store Pickup Dispatch Status</label>
                   <button
                     type="button"
                     onClick={() => setShowPickupQuickModal(true)}
-                    className="w-full p-3 border border-blue-300 rounded-xl bg-blue-50 text-blue-900 font-bold text-left hover:bg-blue-100 transition"
+                    className="w-full h-8 px-2.5 border border-blue-300 rounded-lg bg-blue-50 text-blue-900 text-xs font-bold text-left hover:bg-blue-100 transition truncate"
                   >
                     📍 {paymentSettings.pickupAddress ? `Pickup: ${paymentSettings.pickupAddress}` : '+ Add Store Pickup Address'}
                   </button>
                 </div>
 
                 {/* Offer Tag, Home Section Placement, Custom Card/Section Name & Storefront Visibility */}
-                <div className="col-span-1 md:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                <div className="col-span-1 md:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                   <div>
                     <label className="block font-bold text-slate-800 mb-1">
                       Offer Tag / Badge (കാർഡിലെ ടാഗ്)
@@ -5184,10 +5131,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 {/* Main Image Upload & Link + Auto-Match Helper */}
-                <div className="col-span-1 md:col-span-2 bg-blue-50/60 p-4 rounded-2xl border border-blue-100 space-y-2">
+                <div className="col-span-1 md:col-span-2 bg-blue-50/60 p-2.5 rounded-xl border border-blue-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="block font-bold text-blue-900">
-                      Main Product Image (Crisp &amp; Optimized ~35-80 KB):
+                    <label className="block text-[11px] font-bold text-blue-900">
+                      Main Product Image (~35-80 KB):
                     </label>
                     <div className="flex items-center gap-2">
                       <button
@@ -5205,7 +5152,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           }));
                           showToast('✓ Auto-matched 5 showcase slides to category & title!');
                         }}
-                        className="text-[11px] font-extrabold bg-white hover:bg-blue-100 text-blue-700 border border-blue-300 px-3 py-1 rounded-lg transition"
+                        className="text-[10px] font-extrabold bg-white hover:bg-blue-100 text-blue-700 border border-blue-300 px-2.5 py-1 rounded-lg transition"
                       >
                         ✨ Auto-Match 5 Photos
                       </button>
@@ -5219,49 +5166,49 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <span className="text-[10px] font-bold text-gray-500 block mb-1">Upload Photo File (Crisp &amp; Optimized ~35-80 KB):</span>
+                      <span className="text-[10px] font-bold text-gray-500 block mb-0.5">Upload Photo File:</span>
                       <input
                         type="file"
                         accept="image/*"
                         onChange={e => handleImageFileUpload(e, 'newMain')}
-                        className="block w-full text-xs text-gray-600 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
+                        className="block w-full text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold text-gray-500 block mb-1">Or Paste Image URL:</span>
+                      <span className="text-[10px] font-bold text-gray-500 block mb-0.5">Or Paste Image URL:</span>
                       <input
                         type="text"
                         placeholder="https://..."
                         value={newProduct.imageUrl}
                         onChange={e => setNewProduct({ ...newProduct, imageUrl: e.target.value })}
-                        className="w-full p-2 border border-gray-300 rounded-xl outline-none bg-white text-xs"
+                        className="w-full h-8 px-2.5 border border-gray-300 rounded-lg outline-none bg-white text-xs"
                       />
                     </div>
                   </div>
                   {newProduct.imageUrl && (
-                    <div className="flex items-center gap-3 mt-2">
-                      <div className="relative w-20 h-20 bg-transparent rounded-xl overflow-hidden border border-gray-200">
+                    <div className="flex items-center gap-2.5 mt-1">
+                      <div className="relative w-14 h-14 bg-transparent rounded-lg overflow-hidden border border-gray-200">
                         <img src={newProduct.imageUrl} alt="preview" className="w-full h-full object-cover object-center" />
                       </div>
                       <button
                         type="button"
                         onClick={() => setNewProduct(prev => ({ ...prev, imageUrl: '' }))}
-                        className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl hover:bg-red-100"
+                        className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg hover:bg-red-100"
                       >
-                        ✕ Remove Main Photo
+                        ✕ Remove Photo
                       </button>
                     </div>
                   )}
                 </div>
 
                 {/* Additional Angle Photos (5–6+ Photos Gallery) */}
-                <div className="col-span-1 md:col-span-2 bg-purple-50/60 p-4 rounded-2xl border border-purple-100 space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <label className="block font-bold text-purple-900">
-                      Multi-Photo Card Gallery — Upload 5 to 6+ Photos ({newProduct.galleryImages.length} added):
+                <div className="col-span-1 md:col-span-2 bg-purple-50/60 p-2.5 rounded-xl border border-purple-100 space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <label className="block text-[11px] font-bold text-purple-900">
+                      Multi-Photo Gallery ({newProduct.galleryImages.length} added):
                     </label>
                     <span className="text-[10px] font-bold text-purple-700">
-                      All photos appear inside Product Details when clicked
+                      Shown inside Product Details
                     </span>
                   </div>
 
@@ -5271,17 +5218,17 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       accept="image/*"
                       multiple
                       onChange={e => handleImageFileUpload(e, 'newGallery')}
-                      className="block text-xs text-gray-600 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-purple-700 file:text-white hover:file:bg-purple-800 cursor-pointer"
+                      className="block text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-purple-700 file:text-white hover:file:bg-purple-800 cursor-pointer"
                     />
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5">
                     <input
                       type="text"
                       placeholder="Or paste additional image URL and click Add"
                       value={newGalleryInput}
                       onChange={e => setNewGalleryInput(e.target.value)}
-                      className="flex-1 p-2 text-xs border border-gray-300 rounded-xl outline-none bg-white"
+                      className="flex-1 h-8 px-2.5 text-xs border border-gray-300 rounded-lg outline-none bg-white"
                     />
                     <button
                       type="button"
@@ -5294,20 +5241,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           setNewGalleryInput('');
                         }
                       }}
-                      className="bg-purple-700 text-white font-bold text-xs px-4 py-2 rounded-xl"
+                      className="h-8 bg-purple-700 text-white font-bold text-xs px-3 rounded-lg"
                     >
                       + Add Photo
                     </button>
                   </div>
 
                   {/* 6-Slot Visual Multi-Photo Strip */}
-                  <div className="grid grid-cols-6 gap-2 pt-1">
+                  <div className="grid grid-cols-6 gap-1.5 pt-0.5">
                     {Array.from({ length: Math.max(6, newProduct.galleryImages.length) }).map((_, idx) => {
                       const img = newProduct.galleryImages[idx];
                       return img ? (
                         <div
                           key={idx}
-                          className="relative aspect-square rounded-xl overflow-hidden border border-purple-300 bg-transparent"
+                          className="relative aspect-square rounded-lg overflow-hidden border border-purple-300 bg-transparent"
                         >
                           <img src={img} alt={`slot-${idx + 1}`} className="w-full h-full object-cover object-center" />
                           <button
@@ -5318,7 +5265,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 galleryImages: prev.galleryImages.filter((_, i) => i !== idx),
                               }))
                             }
-                            className="absolute top-0 right-0 bg-red-600 text-white text-[10px] w-5 h-5 flex items-center justify-center font-bold rounded-bl-md"
+                            className="absolute top-0 right-0 bg-red-600 text-white text-[10px] w-4 h-4 flex items-center justify-center font-bold rounded-bl-md"
                             title="Delete photo"
                           >
                             ✕
@@ -5326,7 +5273,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           <button
                             type="button"
                             onClick={() => setNewProduct(prev => ({ ...prev, imageUrl: img }))}
-                            className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[9px] font-bold py-0.5 text-center"
+                            className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[8.5px] font-bold py-0.5 text-center"
                           >
                             ★ Main
                           </button>
@@ -5334,7 +5281,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       ) : (
                         <div
                           key={idx}
-                          className="aspect-square rounded-xl border border-dashed border-purple-300 bg-white/70 flex items-center justify-center text-[10px] font-bold text-purple-400"
+                          className="aspect-square rounded-lg border border-dashed border-purple-300 bg-white/70 flex items-center justify-center text-[10px] font-bold text-purple-400"
                         >
                           #{idx + 1}
                         </div>
@@ -5344,13 +5291,13 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 <div className="col-span-1 md:col-span-2">
-                  <label className="block font-bold text-gray-700 mb-1">Detailed Description (വിശദാംശങ്ങൾ)</label>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-0.5">Detailed Description</label>
                   <textarea
-                    placeholder="Enter detailed description of the heat reflective fabric, cooling features, etc."
-                    rows={3}
+                    placeholder="Enter detailed description..."
+                    rows={2}
                     value={newProduct.description}
                     onChange={e => setNewProduct({ ...newProduct, description: e.target.value })}
-                    className="w-full p-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50"
+                    className="w-full p-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50 text-xs"
                   />
                 </div>
               </div>
@@ -5363,20 +5310,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   newProduct.galleryImages[0] ||
                   getCategoryAutoImage(newProduct.category || 'Coats');
                 return (
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center gap-3">
-                    <div className="w-16 h-16 rounded-xl bg-transparent border border-gray-200 overflow-hidden shrink-0">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center gap-2.5">
+                    <div className="w-12 h-12 rounded-lg bg-transparent border border-gray-200 overflow-hidden shrink-0">
                       <img src={pvImg} alt="Card Preview" className="w-full h-full object-cover object-center" />
                     </div>
                     <div className="min-w-0 flex-1 text-xs">
                       <p className="text-[10px] font-bold uppercase text-blue-700 truncate">
-                        Live Preview · {newProduct.category}
-                        {newProduct.sectionLabel ? ` · 🏷️ ${newProduct.sectionLabel}` : ''}
+                        Preview · {newProduct.category}
+                        {newProduct.sectionLabel ? ` · ${newProduct.sectionLabel}` : ''}
                         {newProduct.tag ? ` · ${newProduct.tag}` : ''} · {newProduct.placement}
                       </p>
                       <p className="font-extrabold text-gray-900 truncate">
                         {newProduct.name || 'New Product Title'}
                       </p>
-                      <p className="font-extrabold text-gray-900 tabular-nums mt-0.5">
+                      <p className="font-extrabold text-gray-900 tabular-nums">
                         ₹{pv.finalTotal}{' '}
                         {pv.originalTotal > pv.finalTotal && (
                           <span className="text-gray-400 line-through font-normal">₹{pv.originalTotal}</span>
@@ -5390,7 +5337,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               <button
                 type="submit"
                 disabled={savingProduct || uploadingPhoto}
-                className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold text-sm py-3.5 rounded-2xl shadow-lg transition cursor-pointer"
+                className="w-full h-9 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl shadow-xs transition cursor-pointer"
               >
                 {savingProduct ? 'Saving Product...' : '💾 Save & Publish Product to Storefront'}
               </button>
@@ -5399,9 +5346,9 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           )}
 
           {/* LIVE VIEW AT THE BOTTOM: Real-Time Uploaded Categories & Active Products */}
-          <div id="active-products-box" className="space-y-4 pt-1">
+          <div id="active-products-box" className="space-y-3 pt-0.5">
             {/* Live Categories Strip */}
-            <div className="bg-white p-4 rounded-3xl shadow-sm border border-gray-200 space-y-2.5">
+            <div className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
                   <h2 className="text-sm font-extrabold text-gray-900">
@@ -5664,7 +5611,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       </button>
                     </div>
                   ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {filteredAdminProducts.map(p => {
                       const totals = calculateProductTotals(p);
                       const isVisible = p.visible !== false;
@@ -5672,94 +5619,84 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       return (
                         <div
                           key={p.id}
-                          className={`bg-white p-4 rounded-2xl shadow-sm border space-y-3 flex flex-col justify-between transition ${
+                          className={`bg-white p-2.5 rounded-xl shadow-2xs border space-y-2 flex flex-col justify-between transition ${
                             isVisible ? 'border-gray-200' : 'border-gray-200 opacity-70'
                           }`}
                         >
                           <div>
-                            <div className="relative w-full h-44 bg-transparent rounded-xl overflow-hidden mb-2 border border-gray-200/60">
+                            <div className="relative w-full h-28 bg-transparent rounded-lg overflow-hidden mb-1.5 border border-gray-200/60">
                               <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover object-center" />
                               <button
                                 type="button"
                                 onClick={() => handleToggleProductVisibility(p)}
-                                className={`absolute top-2 left-2 text-[10px] font-extrabold px-2.5 py-1 rounded-lg border shadow-xs transition ${
+                                className={`absolute top-1.5 left-1.5 text-[9.5px] font-extrabold px-2 py-0.5 rounded-md border shadow-xs transition ${
                                   isVisible
                                     ? 'bg-emerald-600 text-white border-emerald-700'
                                     : 'bg-gray-800 text-white border-gray-900'
                                 }`}
                               >
-                                {isVisible ? 'VISIBLE ON' : 'HIDDEN OFF'}
+                                {isVisible ? 'ON' : 'OFF'}
                               </button>
-                              <span className="absolute top-2 right-2 bg-blue-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                              <span className="absolute top-1.5 right-1.5 bg-blue-600 text-white text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full">
                                 {p.category || 'Coats'}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                              <span className="text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md truncate">
+                            <div className="flex items-center gap-1 flex-wrap mb-1">
+                              <span className="text-[9.5px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded truncate">
                                 {sectionBadgeTitle}
                               </span>
                               {isProductDropEnabled(p, 'drop1') && (
-                                <span className="text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                  Drop 1 ON
+                                <span className="text-[9.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                  D1
                                 </span>
                               )}
                               {isProductDropEnabled(p, 'drop2') && (
-                                <span className="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
-                                  Drop 2 ON
+                                <span className="text-[9.5px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">
+                                  D2
                                 </span>
                               )}
                               {isProductDropEnabled(p, 'drop3') && (
-                                <span className="text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
-                                  Drop 3 ON
+                                <span className="text-[9.5px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded">
+                                  D3
                                 </span>
                               )}
                               {p.isLive && (
-                                <span className="text-[10px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-md truncate">
+                                <span className="text-[9.5px] font-extrabold bg-rose-600 text-white px-1.5 py-0.5 rounded truncate">
                                   🔴 LIVE
                                 </span>
                               )}
                               {p.sectionLabel && (
-                                <span className="text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md truncate">
-                                  🏷️ {p.sectionLabel}
+                                <span className="text-[9.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded truncate">
+                                  {p.sectionLabel}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider truncate">
-                              {p.tag || 'No Tag'}
-                              {p.isDemo ? ' · Demo' : ''}
-                            </p>
-                            <h3 className="font-bold text-sm text-gray-900 leading-snug mt-0.5">{p.name}</h3>
-                            <div className="flex items-baseline gap-2 mt-1 flex-wrap tabular-nums">
-                              <span className="font-extrabold text-blue-700 text-base">
+                            <h3 className="font-bold text-xs text-gray-900 leading-snug line-clamp-1">{p.name}</h3>
+                            <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap tabular-nums">
+                              <span className="font-extrabold text-blue-700 text-sm">
                                 ₹{totals.finalTotal}
                               </span>
                               {totals.originalTotal > totals.finalTotal && (
-                                <span className="text-xs text-gray-400 line-through">
+                                <span className="text-[11px] text-gray-400 line-through">
                                   ₹{totals.originalTotal}
                                 </span>
                               )}
                               <span className="text-[10px] font-bold text-emerald-700">
-                                {totals.gstPercent > 0 ? `+${totals.gstPercent}% GST (₹${totals.gstAmount}) ` : ''}
+                                {totals.gstPercent > 0 ? `+${totals.gstPercent}% GST ` : ''}
                                 {totals.deliveryFee > 0
                                   ? `• Del ₹${totals.deliveryFee}`
-                                  : '• Free Delivery'}
+                                  : '• Free Del'}
                               </span>
                             </div>
                             {p.estimatedDeliveryDays && (
-                              <p className="text-[10px] font-bold text-amber-700 mt-1">
-                                ⏱️ Est. Delivery: {formatDeliveryTimeLabel(p.estimatedDeliveryDays)}
+                              <p className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                ⏱️ {formatDeliveryTimeLabel(p.estimatedDeliveryDays)}
                               </p>
                             )}
-                            <p className="text-[11px] text-gray-500 line-clamp-2 mt-1">{p.description}</p>
-                            {p.features && p.features.length > 0 && (
-                              <p className="text-[10.5px] text-slate-600 font-semibold mt-1.5 line-clamp-2">
-                                {p.features.slice(0, 4).join(' · ')}
-                              </p>
-                            )}
-
+                            <p className="text-[10.5px] text-gray-500 line-clamp-1 mt-0.5">{p.description}</p>
                             {p.galleryImages && p.galleryImages.length > 0 && (
-                              <p className="text-[10px] text-purple-700 font-bold mt-2 tabular-nums">
-                                📷 {p.galleryImages.length} Gallery Photo{p.galleryImages.length > 1 ? 's' : ''}
+                              <p className="text-[9.5px] text-purple-700 font-bold mt-0.5 tabular-nums">
+                                📷 {p.galleryImages.length} Photos
                               </p>
                             )}
                           </div>
@@ -5778,10 +5715,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             const draftVal = ratingDrafts[p.id] ?? String(p.rating ?? 4.8);
                             const isDirty = String(p.rating ?? 4.8) !== draftVal;
                             return (
-                              <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 space-y-2">
-                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <div className="bg-amber-50/80 border border-amber-200 rounded-lg p-2 space-y-1.5">
+                                <div className="flex items-center justify-between gap-1.5 text-[10.5px]">
                                   <span className="font-extrabold text-amber-950 flex items-center gap-1">
-                                    <span>★ Store Rating:</span>
+                                    <span>★</span>
                                     <span className="bg-emerald-600 text-white px-1.5 py-0.5 rounded font-black tabular-nums">
                                       {p.rating ?? 4.8}
                                     </span>
@@ -5795,8 +5732,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                     className="text-[10px] font-bold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
                                   >
                                     {prodReviews.length > 0
-                                      ? `${prodReviews.length} Customer Review${prodReviews.length > 1 ? 's' : ''} (Avg ${avgCustomerRating}★)`
-                                      : '0 Customer Reviews'}
+                                      ? `${prodReviews.length} Review${prodReviews.length > 1 ? 's' : ''} (${avgCustomerRating}★)`
+                                      : '0 Reviews'}
                                   </button>
                                 </div>
 
@@ -5850,15 +5787,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           })()}
 
                           {/* Per-Product Drop 1, Drop 2, Drop 3 Instant ON/OFF Toggles */}
-                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
-                            <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-wider px-0.5">
-                              Home Section Drops (ON / OFF)
+                          <div className="bg-slate-50 border border-slate-200 rounded-lg p-1.5 space-y-1">
+                            <p className="text-[9.5px] font-extrabold text-slate-600 uppercase tracking-wider px-0.5">
+                              Home Drops
                             </p>
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="grid grid-cols-3 gap-1">
                               {([
-                                { key: 'drop1' as const, label: 'Drop 1', sub: 'Top Featured' },
-                                { key: 'drop2' as const, label: 'Drop 2', sub: 'Multi-Card' },
-                                { key: 'drop3' as const, label: 'Drop 3', sub: 'Section 3' },
+                                { key: 'drop1' as const, label: 'Drop 1', sub: 'Top' },
+                                { key: 'drop2' as const, label: 'Drop 2', sub: 'Strip' },
+                                { key: 'drop3' as const, label: 'Drop 3', sub: 'Sec 3' },
                               ]).map(d => {
                                 const isOn = isProductDropEnabled(p, d.key);
                                 return (
@@ -5867,21 +5804,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                     type="button"
                                     onClick={() => void handleToggleProductDrop(p, d.key)}
                                     title={`Toggle ${d.label} (${d.sub}) ${isOn ? 'OFF' : 'ON'}`}
-                                    className={`px-2 py-1.5 rounded-lg border text-center transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                                    className={`px-1.5 py-1 rounded-md border text-center transition cursor-pointer flex items-center justify-center ${
                                       isOn
                                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
                                         : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
                                     }`}
                                   >
-                                    <span className="text-[11px] font-extrabold whitespace-nowrap">
+                                    <span className="text-[10px] font-extrabold whitespace-nowrap">
                                       {d.label}: {isOn ? 'ON' : 'OFF'}
-                                    </span>
-                                    <span
-                                      className={`text-[9px] font-semibold truncate max-w-full ${
-                                        isOn ? 'text-emerald-100' : 'text-slate-400'
-                                      }`}
-                                    >
-                                      {d.sub}
                                     </span>
                                   </button>
                                 );
@@ -5889,19 +5819,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             </div>
                           </div>
 
-                          {/* Per-Product Payment Method Toggles (13229.jpg) */}
-                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+                          {/* Per-Product Payment Method Toggles */}
+                          <div className="bg-slate-50 border border-slate-200 rounded-lg p-1.5 space-y-1">
                             <div className="flex items-center justify-between px-0.5">
-                              <p className="text-[10px] font-extrabold text-slate-600 uppercase tracking-wider">
-                                Payment Methods (COD / UPI / Card)
+                              <p className="text-[9.5px] font-extrabold text-slate-600 uppercase tracking-wider">
+                                Payments
                               </p>
-                              <span className="text-[9px] text-slate-400 font-semibold">Single-tap toggle</span>
+                              <span className="text-[9px] text-slate-400 font-semibold">Tap to toggle</span>
                             </div>
-                            <div className="grid grid-cols-3 gap-1.5">
+                            <div className="grid grid-cols-3 gap-1">
                               {([
-                                { key: 'enableCOD' as const, label: 'COD', icon: '💵', sub: 'Cash on Deliv' },
-                                { key: 'enableUPI' as const, label: 'UPI', icon: '⚡', sub: 'GPay/PhonePe' },
-                                { key: 'enableCard' as const, label: 'Card', icon: '💳', sub: 'Debit/Credit' },
+                                { key: 'enableCOD' as const, label: 'COD', icon: '💵', sub: 'Cash' },
+                                { key: 'enableUPI' as const, label: 'UPI', icon: '⚡', sub: 'UPI' },
+                                { key: 'enableCard' as const, label: 'Card', icon: '💳', sub: 'Card' },
                               ]).map(m => {
                                 const isOn = p[m.key] !== false;
                                 return (
@@ -5910,21 +5840,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                     type="button"
                                     onClick={() => void handleToggleProductPaymentMethod(p, m.key)}
                                     title={`Click to ${isOn ? 'BLOCK' : 'OPEN'} ${m.label} for ${p.name}`}
-                                    className={`px-2 py-1.5 rounded-lg border text-center transition cursor-pointer flex flex-col items-center justify-center leading-tight ${
+                                    className={`px-1.5 py-1 rounded-md border text-center transition cursor-pointer flex items-center justify-center ${
                                       isOn
                                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs'
                                         : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
                                     }`}
                                   >
-                                    <span className="text-[11px] font-extrabold whitespace-nowrap flex items-center gap-1">
-                                      <span>{m.icon}</span> {m.label}: {isOn ? 'OPEN' : 'BLOCKED'}
-                                    </span>
-                                    <span
-                                      className={`text-[9px] font-semibold truncate max-w-full ${
-                                        isOn ? 'text-emerald-100' : 'text-red-500'
-                                      }`}
-                                    >
-                                      {m.sub}
+                                    <span className="text-[10px] font-extrabold whitespace-nowrap flex items-center gap-0.5">
+                                      <span>{m.icon}</span> {m.label}: {isOn ? 'ON' : 'OFF'}
                                     </span>
                                   </button>
                                 );
@@ -5932,7 +5855,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             </div>
                           </div>
 
-                          <div className="flex gap-2 pt-2 border-t">
+                          <div className="flex gap-1.5 pt-1.5 border-t">
                             <button
                               type="button"
                               onClick={() => {
@@ -5964,14 +5887,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 });
                                 setEditGalleryInput('');
                               }}
-                              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2 rounded-xl shadow transition cursor-pointer"
+                              className="flex-1 h-8 bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold rounded-lg shadow-2xs transition cursor-pointer"
                             >
                               ✏️ Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => handleToggleProductLive(p)}
-                              className={`flex-1 text-xs font-extrabold py-2 rounded-xl shadow transition cursor-pointer ${
+                              className={`flex-1 h-8 text-[11px] font-extrabold rounded-lg shadow-2xs transition cursor-pointer ${
                                 p.isLive
                                   ? 'bg-rose-600 hover:bg-rose-700 text-white'
                                   : 'bg-slate-800 hover:bg-slate-900 text-white'
@@ -5982,7 +5905,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             <button
                               type="button"
                               onClick={() => requestDeleteProduct(p)}
-                              className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl shadow transition cursor-pointer"
+                              className="flex-1 h-8 bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold rounded-lg shadow-2xs transition cursor-pointer"
                             >
                               🗑️ Delete
                             </button>
@@ -6001,38 +5924,37 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* TAB 4: STORE & PAYMENT GATEWAY SETTINGS */}
       {activeTab === 'payments' && (
-        <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-200 max-w-2xl space-y-6">
+        <div className="bg-white p-3 sm:p-4 rounded-xl shadow-2xs border border-gray-200 max-w-3xl space-y-3">
           <div>
-            <h2 className="text-lg font-extrabold text-gray-900 mb-1 flex items-center gap-2">
-              <span>💳</span> Store & Payment Controls (പെയ്മെന്റ് & വെബ്‌സൈറ്റ് സെറ്റിംഗ്‌സ്)
+            <h2 className="text-sm font-extrabold text-gray-900 mb-0.5 flex items-center gap-1.5">
+              <span>💳</span> Store & Payment Controls
             </h2>
-            <p className="text-xs text-gray-500">
-              Manage official website domain for Promoter links, UPI/COD gateways, WhatsApp helpline, and account shortcuts.
+            <p className="text-[11px] text-gray-500">
+              Manage website domain, UPI/COD gateways, WhatsApp helpline, pickup address, and storefront flags.
             </p>
           </div>
 
           {settingsSavedMsg && (
-            <div className="p-3 bg-green-100 text-green-800 rounded-xl text-xs font-bold flex items-center gap-2">
+            <div className="p-2 bg-green-100 text-green-800 rounded-lg text-xs font-bold flex items-center gap-1.5">
               <span>✓</span> Store & payment settings saved successfully!
             </div>
           )}
 
-          <div className="space-y-4">
-            {/* Clean Official Store Website URL (Prevents AI Studio preview domain appearing in Promoter links) */}
-            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-200 space-y-2">
-              <label className="block text-xs font-bold text-indigo-950">
-                🌐 Official Website Domain for Promoter Links (പ്രൊമോട്ടർ ലിങ്ക് വെബ്‌സൈറ്റ് അഡ്രസ്സ്):
+          <div className="space-y-2.5">
+            {/* Clean Official Store Website URL */}
+            <div className="bg-indigo-50 p-2.5 rounded-xl border border-indigo-200 space-y-1.5">
+              <label className="block text-[11px] font-bold text-indigo-950">
+                🌐 Official Website Domain for Promoter Links:
               </label>
               <input
                 type="url"
                 value={paymentSettings.storeBaseUrl || DEFAULT_STORE_BASE_URL}
                 onChange={e => setPaymentSettings({ ...paymentSettings, storeBaseUrl: e.target.value })}
-                className="w-full p-3 text-xs border border-indigo-300 rounded-xl outline-none font-mono bg-white font-bold text-indigo-950"
+                className="w-full h-8 px-2.5 text-xs border border-indigo-300 rounded-lg outline-none font-mono bg-white font-bold text-indigo-950"
                 placeholder="https://amalcoolguard.in"
               />
-              <p className="text-[11px] text-indigo-800">
-                All shareable links will use this clean domain (e.g.{' '}
-                <span className="font-mono font-bold">{cleanShareDomain}/?L01N</span>).
+              <p className="text-[10px] text-indigo-800">
+                Shareable links use: <span className="font-mono font-bold">{cleanShareDomain}/?L01N</span>
               </p>
             </div>
 
@@ -6049,13 +5971,13 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               }}
             />
 
-            {/* COD Toggle */}
-            <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-200">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-extrabold text-sm text-gray-900">💵 Cash on Delivery (COD)</p>
+            {/* COD / UPI / Card compact toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="flex items-center justify-between gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                <div className="min-w-0">
+                  <p className="font-extrabold text-xs text-gray-900 truncate">💵 COD</p>
                   <span
-                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded-full inline-block mt-0.5 ${
                       paymentSettings.enableCOD ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
@@ -6063,34 +5985,30 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       ? 'SAVING...'
                       : paymentSettings.enableCOD
                         ? 'ACTIVE ✓'
-                        : 'BLOCKED 🚫'}
+                        : 'BLOCKED'}
                   </span>
                 </div>
-                <p className="text-xs text-gray-500">Toggle off to immediately block & hide Cash on Delivery from website checkout.</p>
-              </div>
-              <button
-                type="button"
-                disabled={savingPaymentKey === 'enableCOD'}
-                onClick={() => togglePaymentGateway('enableCOD', 'Cash on Delivery (COD)')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
-                  paymentSettings.enableCOD ? 'bg-green-600' : 'bg-red-500'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 bg-white rounded-full shadow-md transform transition duration-200 ease-in-out ${
-                    paymentSettings.enableCOD ? 'translate-x-6' : 'translate-x-0'
+                <button
+                  type="button"
+                  disabled={savingPaymentKey === 'enableCOD'}
+                  onClick={() => togglePaymentGateway('enableCOD', 'Cash on Delivery (COD)')}
+                  className={`w-11 h-6 rounded-full p-0.5 transition duration-200 shrink-0 cursor-pointer disabled:opacity-60 ${
+                    paymentSettings.enableCOD ? 'bg-green-600' : 'bg-red-500'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  <div
+                    className={`w-5 h-5 bg-white rounded-full shadow transform transition duration-200 ${
+                      paymentSettings.enableCOD ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
 
-            {/* UPI Toggle */}
-            <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-200">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-extrabold text-sm text-gray-900">⚡ UPI Payment (GPay / PhonePe / Paytm)</p>
+              <div className="flex items-center justify-between gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                <div className="min-w-0">
+                  <p className="font-extrabold text-xs text-gray-900 truncate">⚡ UPI</p>
                   <span
-                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded-full inline-block mt-0.5 ${
                       paymentSettings.enableUPI ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
@@ -6098,34 +6016,30 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       ? 'SAVING...'
                       : paymentSettings.enableUPI
                         ? 'ACTIVE ✓'
-                        : 'BLOCKED 🚫'}
+                        : 'BLOCKED'}
                   </span>
                 </div>
-                <p className="text-xs text-gray-500">Toggle off to immediately block & hide UPI payments from website checkout.</p>
-              </div>
-              <button
-                type="button"
-                disabled={savingPaymentKey === 'enableUPI'}
-                onClick={() => togglePaymentGateway('enableUPI', 'UPI Payment')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
-                  paymentSettings.enableUPI ? 'bg-green-600' : 'bg-red-500'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 bg-white rounded-full shadow-md transform transition duration-200 ease-in-out ${
-                    paymentSettings.enableUPI ? 'translate-x-6' : 'translate-x-0'
+                <button
+                  type="button"
+                  disabled={savingPaymentKey === 'enableUPI'}
+                  onClick={() => togglePaymentGateway('enableUPI', 'UPI Payment')}
+                  className={`w-11 h-6 rounded-full p-0.5 transition duration-200 shrink-0 cursor-pointer disabled:opacity-60 ${
+                    paymentSettings.enableUPI ? 'bg-green-600' : 'bg-red-500'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  <div
+                    className={`w-5 h-5 bg-white rounded-full shadow transform transition duration-200 ${
+                      paymentSettings.enableUPI ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
 
-            {/* Card / NetBanking Toggle */}
-            <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-200">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-extrabold text-sm text-gray-900">💳 Credit / Debit Card & NetBanking</p>
+              <div className="flex items-center justify-between gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                <div className="min-w-0">
+                  <p className="font-extrabold text-xs text-gray-900 truncate">💳 Card / Net</p>
                   <span
-                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    className={`text-[9.5px] font-black px-1.5 py-0.5 rounded-full inline-block mt-0.5 ${
                       paymentSettings.enableCard ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'
                     }`}
                   >
@@ -6133,68 +6047,67 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       ? 'SAVING...'
                       : paymentSettings.enableCard
                         ? 'ACTIVE ✓'
-                        : 'BLOCKED 🚫'}
+                        : 'BLOCKED'}
                   </span>
                 </div>
-                <p className="text-xs text-gray-500">Toggle off to immediately block & hide Card payments from website checkout.</p>
-              </div>
-              <button
-                type="button"
-                disabled={savingPaymentKey === 'enableCard'}
-                onClick={() => togglePaymentGateway('enableCard', 'Credit / Debit Card')}
-                className={`w-14 h-8 rounded-full p-1 transition duration-200 ease-in-out shrink-0 cursor-pointer disabled:opacity-60 ${
-                  paymentSettings.enableCard ? 'bg-green-600' : 'bg-red-500'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 bg-white rounded-full shadow-md transform transition duration-200 ease-in-out ${
-                    paymentSettings.enableCard ? 'translate-x-6' : 'translate-x-0'
+                <button
+                  type="button"
+                  disabled={savingPaymentKey === 'enableCard'}
+                  onClick={() => togglePaymentGateway('enableCard', 'Credit / Debit Card')}
+                  className={`w-11 h-6 rounded-full p-0.5 transition duration-200 shrink-0 cursor-pointer disabled:opacity-60 ${
+                    paymentSettings.enableCard ? 'bg-green-600' : 'bg-red-500'
                   }`}
-                />
-              </button>
+                >
+                  <div
+                    className={`w-5 h-5 bg-white rounded-full shadow transform transition duration-200 ${
+                      paymentSettings.enableCard ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             {/* Payment Gateway Code / Key / Script Slot */}
-            <div className="bg-gradient-to-br from-amber-50 to-orange-50 p-4 rounded-2xl border border-amber-300 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-gradient-to-br from-amber-50 to-orange-50 p-2.5 rounded-xl border border-amber-300 space-y-2">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-extrabold text-xs text-amber-950 flex items-center gap-1.5">
-                    <span>⚡</span> Automated Payment Gateway Code / Key / Script (ഓട്ടോമാറ്റിക് പെയ്മെന്റ് ഗേറ്റ്‌വേ കോഡ്/സ്ക്രിപ്റ്റ്)
+                  <p className="font-extrabold text-xs text-amber-950 flex items-center gap-1">
+                    <span>⚡</span> Automated Payment Gateway
                   </p>
-                  <p className="text-[11px] text-amber-900 mt-0.5">
-                    Paste your gateway code, API key, SDK script, or merchant secret below to enable instant automated checkout without manual screenshot uploads.
+                  <p className="text-[10.5px] text-amber-900">
+                    Paste gateway key or SDK snippet for automated checkout.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => togglePaymentGateway('enablePaymentGateway', 'Automated Payment Gateway')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold transition shrink-0 ${
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold transition shrink-0 ${
                     paymentSettings.enablePaymentGateway
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
                       : 'bg-gray-400 text-white'
                   }`}
                 >
-                  {paymentSettings.enablePaymentGateway ? 'GATEWAY ON (ACTIVE) ✓' : 'GATEWAY OFF (DISABLED) ✕'}
+                  {paymentSettings.enablePaymentGateway ? 'ON ✓' : 'OFF ✕'}
                 </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Gateway Name / Provider</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Gateway Name</label>
                   <input
                     type="text"
                     value={paymentSettings.paymentGatewayName || 'Razorpay / Custom Gateway'}
                     onChange={e => setPaymentSettings({ ...paymentSettings, paymentGatewayName: e.target.value })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white font-bold text-gray-900 outline-none"
-                    placeholder="e.g. Razorpay, Stripe, Paytm, Custom SDK"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white font-bold text-gray-900 outline-none"
+                    placeholder="e.g. Razorpay, Stripe"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Gateway Mode</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Gateway Mode</label>
                   <select
                     value={paymentSettings.paymentGatewayMode || 'test'}
                     onChange={e => setPaymentSettings({ ...paymentSettings, paymentGatewayMode: e.target.value as 'test' | 'live' })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white font-bold text-gray-900 outline-none"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white font-bold text-gray-900 outline-none"
                   >
                     <option value="test">Test / Sandbox Mode</option>
                     <option value="live">Live / Production Mode</option>
@@ -6203,111 +6116,112 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               <div>
-                <label className="block font-bold text-amber-900 mb-1">Payment Gateway Code / Key / Script / SDK Snippet</label>
+                <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Gateway Key / Script</label>
                 <textarea
-                  rows={4}
+                  rows={2}
                   value={paymentSettings.paymentGatewayCode || ''}
                   onChange={e => setPaymentSettings({ ...paymentSettings, paymentGatewayCode: e.target.value })}
-                  className="w-full p-3 border border-amber-300 rounded-xl bg-white font-mono text-xs text-gray-900 outline-none"
-                  placeholder="Paste Razorpay rzp_live_... key, script snippet, merchant token, or custom gateway config code here..."
+                  className="w-full p-2 border border-amber-300 rounded-lg bg-white font-mono text-xs text-gray-900 outline-none"
+                  placeholder="Paste Razorpay key, script snippet, or merchant token..."
                 />
               </div>
             </div>
 
-            {/* Merchant UPI ID Input */}
-            <div className="bg-blue-50 p-4 rounded-2xl border border-blue-200 space-y-2">
-              <label className="block text-xs font-bold text-blue-900">Admin Store Merchant UPI ID:</label>
-              <input
-                type="text"
-                value={paymentSettings.merchantUpiId}
-                onChange={e => setPaymentSettings({ ...paymentSettings, merchantUpiId: e.target.value })}
-                className="w-full p-3 text-xs border border-blue-300 rounded-xl outline-none font-mono bg-white font-bold text-blue-900"
-                placeholder="amalcoolguard@upi"
-              />
+            {/* Merchant UPI ID & WhatsApp Helpline */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-200 space-y-1">
+                <label className="block text-[11px] font-bold text-blue-900">Admin Merchant UPI ID:</label>
+                <input
+                  type="text"
+                  value={paymentSettings.merchantUpiId}
+                  onChange={e => setPaymentSettings({ ...paymentSettings, merchantUpiId: e.target.value })}
+                  className="w-full h-8 px-2.5 text-xs border border-blue-300 rounded-lg outline-none font-mono bg-white font-bold text-blue-900"
+                  placeholder="amalcoolguard@upi"
+                />
+              </div>
+
+              <div className="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 space-y-1">
+                <label className="block text-[11px] font-bold text-emerald-900">
+                  💬 WhatsApp Helpline Number:
+                </label>
+                <input
+                  type="tel"
+                  value={paymentSettings.whatsappNumber || '6238113451'}
+                  onChange={e => setPaymentSettings({ ...paymentSettings, whatsappNumber: e.target.value })}
+                  className="w-full h-8 px-2.5 text-xs border border-emerald-300 rounded-lg outline-none font-bold bg-white text-emerald-900"
+                  placeholder="e.g. 6238113451"
+                />
+              </div>
             </div>
 
-            {/* WhatsApp Helpline Support Number Input */}
-            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 space-y-2">
-              <label className="block text-xs font-bold text-emerald-900">
-                💬 Customer Care WhatsApp Helpline Number (വാട്സാപ്പ് നമ്പർ):
-              </label>
-              <input
-                type="tel"
-                value={paymentSettings.whatsappNumber || '6238113451'}
-                onChange={e => setPaymentSettings({ ...paymentSettings, whatsappNumber: e.target.value })}
-                className="w-full p-3 text-xs border border-emerald-300 rounded-xl outline-none font-bold bg-white text-emerald-900"
-                placeholder="e.g. 6238113451"
-              />
-            </div>
-
-            {/* Pickup Address, GSTIN Number & Default Delivery Days (Appears on all Bills & Shipping Labels) */}
-            <div className="bg-amber-50 p-4 rounded-2xl border border-amber-200 space-y-3">
+            {/* Pickup Address, GSTIN Number & Default Delivery Days */}
+            <div className="bg-amber-50 p-2.5 rounded-xl border border-amber-200 space-y-2">
               <div>
-                <p className="font-extrabold text-xs text-amber-950 flex items-center gap-1.5">
-                  <span>📍</span> Store Pickup Address, GSTIN & Delivery Days (എല്ലാ ബില്ലിലും വരേണ്ട പിക്കപ്പ് അഡ്രസ്സ് & GST നമ്പർ)
+                <p className="font-extrabold text-xs text-amber-950 flex items-center gap-1">
+                  <span>📍</span> Store Pickup Address, GSTIN &amp; Delivery Days
                 </p>
-                <p className="text-[11px] text-amber-800 mt-0.5">
-                  Automatically appears as Sender / Pickup Address on every Shipping Label & Bill.
+                <p className="text-[10.5px] text-amber-800">
+                  Appears as Sender / Pickup Address on every Shipping Label &amp; Bill.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Store / Sender Name</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Store / Sender Name</label>
                   <input
                     type="text"
                     value={paymentSettings.pickupName || 'Amal Coolguard'}
                     onChange={e => setPaymentSettings({ ...paymentSettings, pickupName: e.target.value })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-bold"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white outline-none font-bold"
                     placeholder="Amal Coolguard"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Pickup Mobile Number</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Pickup Mobile Number</label>
                   <input
                     type="tel"
                     value={paymentSettings.pickupPhone || ''}
                     onChange={e => setPaymentSettings({ ...paymentSettings, pickupPhone: e.target.value })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-bold"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white outline-none font-bold"
                     placeholder="e.g. 6238113451"
                   />
                 </div>
               </div>
 
               <div className="text-xs">
-                <label className="block font-bold text-amber-900 mb-1">Pickup Full Address (പിക്കപ്പ് അഡ്രസ്സ്)</label>
+                <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Pickup Full Address</label>
                 <textarea
                   rows={2}
                   value={paymentSettings.pickupAddress || ''}
                   onChange={e => setPaymentSettings({ ...paymentSettings, pickupAddress: e.target.value })}
-                  className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none"
+                  className="w-full p-2 border border-amber-300 rounded-lg bg-white outline-none text-xs"
                   placeholder="Shop/House Name, Street, Town, District, Kerala"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Pickup Pincode</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Pickup Pincode</label>
                   <input
                     type="text"
                     value={paymentSettings.pickupPincode || ''}
                     onChange={e => setPaymentSettings({ ...paymentSettings, pickupPincode: e.target.value })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-bold"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white outline-none font-bold"
                     placeholder="e.g. 673001"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Store GST Number (GSTIN)</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Store GST Number</label>
                   <input
                     type="text"
                     value={paymentSettings.gstNumber || ''}
                     onChange={e => setPaymentSettings({ ...paymentSettings, gstNumber: e.target.value.toUpperCase() })}
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-mono uppercase font-bold"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white outline-none font-mono uppercase font-bold"
                     placeholder="e.g. 32AAAAA0000A1Z5"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-amber-900 mb-1">Default Delivery Days</label>
+                  <label className="block text-[11px] font-bold text-amber-900 mb-0.5">Default Delivery Days</label>
                   <input
                     type="text"
                     value={paymentSettings.defaultDeliveryDays || '3-5 Days'}
@@ -6318,12 +6232,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         defaultDeliveryDays: formatDeliveryTimeLabel(prev.defaultDeliveryDays),
                       }))
                     }
-                    className="w-full p-2.5 border border-amber-300 rounded-xl bg-white outline-none font-bold"
+                    className="w-full h-8 px-2.5 border border-amber-300 rounded-lg bg-white outline-none font-bold"
                     placeholder="e.g. 5 to 7"
                   />
                   {paymentSettings.defaultDeliveryDays?.trim() && (
-                    <p className="text-[10px] font-bold text-amber-800 mt-1">
-                      Displays as: {formatDeliveryTimeLabel(paymentSettings.defaultDeliveryDays)}
+                    <p className="text-[10px] font-bold text-amber-800 mt-0.5">
+                      Displays: {formatDeliveryTimeLabel(paymentSettings.defaultDeliveryDays)}
                     </p>
                   )}
                 </div>
@@ -6333,36 +6247,36 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             {/* Courier API Integration & Multi-Courier Selector Box */}
             <div
               ref={courierSettingsRef}
-              className="bg-sky-50/90 p-4 sm:p-5 rounded-2xl border border-sky-300 space-y-3.5 shadow-xs"
+              className="bg-sky-50/90 p-2.5 sm:p-3 rounded-xl border border-sky-300 space-y-2.5 shadow-2xs"
             >
-              <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div>
-                  <p className="font-extrabold text-xs sm:text-sm text-sky-950 flex items-center gap-2">
-                    <span>🚚</span> Multi-Courier Services &amp; API Integration (കൊറിയർ സർവീസുകൾ &amp; ഓട്ടോ AWB)
+                  <p className="font-extrabold text-xs text-sky-950 flex items-center gap-1.5">
+                    <span>🚚</span> Multi-Courier Services &amp; API Integration
                   </p>
-                  <p className="text-[11px] text-sky-800 mt-0.5">
-                    Select your default courier partner and connect your API key. Approving any order automatically assigns the courier &amp; Tracking ID (AWB).
+                  <p className="text-[10.5px] text-sky-800">
+                    Select default courier &amp; API key for automatic AWB tracking on approval.
                   </p>
                 </div>
 
                 {/* Connection Status Indicator Badge */}
                 <div>
                   {paymentSettings.courierApiKey?.trim() ? (
-                    <div className="flex items-center gap-1.5 bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 py-1.5 rounded-xl text-xs font-black shadow-2xs">
-                      <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                      <span>Connected / API Key Saved</span>
+                    <div className="flex items-center gap-1 bg-emerald-100 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-lg text-[10.5px] font-black">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                      <span>API Key Saved</span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5 bg-amber-100 border border-amber-300 text-amber-900 px-3 py-1.5 rounded-xl text-xs font-black">
-                      <span className="w-2 h-2 rounded-full bg-amber-500" />
-                      <span>Auto-AWB Active (Add API Key for Live API)</span>
+                    <div className="flex items-center gap-1 bg-amber-100 border border-amber-300 text-amber-900 px-2.5 py-1 rounded-lg text-[10.5px] font-black">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                      <span>Auto-AWB Active</span>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Popular Courier Services Quick Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 {COURIER_SERVICES.map(service => {
                   const isDefault =
                     (paymentSettings.courierDefaultProvider || paymentSettings.courierProvider || 'delhivery') ===
@@ -6378,27 +6292,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           courierDefaultProvider: service.id,
                         })
                       }
-                      className={`text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                      className={`text-left p-2 rounded-lg border transition cursor-pointer ${
                         isDefault
-                          ? 'bg-sky-600 text-white border-sky-700 shadow-xs'
+                          ? 'bg-sky-600 text-white border-sky-700 shadow-2xs'
                           : 'bg-white text-slate-800 border-sky-200 hover:border-sky-400'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-extrabold text-xs truncate">{service.name}</span>
+                        <span className="font-extrabold text-[11px] truncate">{service.name}</span>
                         <span
-                          className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                             isDefault ? 'bg-white/20 text-white' : 'bg-sky-100 text-sky-900'
                           }`}
                         >
                           {service.speed}
                         </span>
                       </div>
-                      <p className={`text-[10px] mt-0.5 truncate ${isDefault ? 'text-sky-100' : 'text-slate-500'}`}>
+                      <p className={`text-[9.5px] mt-0.5 truncate ${isDefault ? 'text-sky-100' : 'text-slate-500'}`}>
                         {service.coverage}
-                      </p>
-                      <p className={`text-[9.5px] mt-0.5 line-clamp-1 ${isDefault ? 'text-white/90' : 'text-slate-400'}`}>
-                        {service.description}
                       </p>
                     </button>
                   );
@@ -6406,10 +6317,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               {/* Provider & Environment Mode Selection */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
-                  <label className="block font-bold text-sky-950 mb-1">
-                    Default Courier Service (ഓർഡർ അപ്രൂവ് ചെയ്യുമ്പോൾ ഓട്ടോമാറ്റിക് കൊറിയർ)
+                  <label className="block text-[11px] font-bold text-sky-950 mb-0.5">
+                    Default Courier Service
                   </label>
                   <select
                     value={paymentSettings.courierDefaultProvider || paymentSettings.courierProvider || 'delhivery'}
@@ -6420,7 +6331,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         courierDefaultProvider: e.target.value as CourierProvider,
                       })
                     }
-                    className="w-full p-2.5 border border-sky-300 rounded-xl bg-white outline-none font-bold text-gray-900 cursor-pointer"
+                    className="w-full h-8 px-2.5 border border-sky-300 rounded-lg bg-white outline-none font-bold text-gray-900 cursor-pointer"
                   >
                     {COURIER_SERVICES.map(s => (
                       <option key={s.id} value={s.id}>
@@ -6431,7 +6342,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 </div>
 
                 <div>
-                  <label className="block font-bold text-sky-950 mb-1">API Environment Mode</label>
+                  <label className="block text-[11px] font-bold text-sky-950 mb-0.5">API Environment Mode</label>
                   <select
                     value={paymentSettings.courierApiMode || 'live'}
                     onChange={e =>
@@ -6440,23 +6351,23 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         courierApiMode: e.target.value as 'live' | 'test',
                       })
                     }
-                    className="w-full p-2.5 border border-sky-300 rounded-xl bg-white outline-none font-bold text-gray-900 cursor-pointer"
+                    className="w-full h-8 px-2.5 border border-sky-300 rounded-lg bg-white outline-none font-bold text-gray-900 cursor-pointer"
                   >
-                    <option value="live">Live / Production (Real Bookings &amp; Official AWB)</option>
-                    <option value="test">Test / Sandbox (Test Orders &amp; Simulated AWB)</option>
+                    <option value="live">Live / Production</option>
+                    <option value="test">Test / Sandbox</option>
                   </select>
                 </div>
               </div>
 
               {/* Courier API Key / Token input with Masking & Show/Hide */}
-              <div className="space-y-1.5 text-xs">
+              <div className="space-y-1 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block font-bold text-sky-950">
-                    Courier API Key / Token (API കീ ഇവിടെ പേസ്റ്റ് ചെയ്യുക)
+                  <label className="block text-[11px] font-bold text-sky-950">
+                    Courier API Key / Token
                   </label>
                   {paymentSettings.courierApiKey?.trim() && (
                     <span className="text-[10px] text-sky-800 font-mono font-bold">
-                      Saved Key: {maskApiKey(paymentSettings.courierApiKey)}
+                      Saved: {maskApiKey(paymentSettings.courierApiKey)}
                     </span>
                   )}
                 </div>
@@ -6471,65 +6382,60 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         courierApiKey: e.target.value,
                       })
                     }
-                    placeholder="Paste your Courier API Key / Auth Token here (e.g. dlv_live_... or Bearer token)"
-                    className="w-full p-2.5 pr-20 border border-sky-300 rounded-xl bg-white outline-none font-mono text-gray-900 text-xs shadow-2xs"
+                    placeholder="Paste Courier API Key / Auth Token"
+                    className="w-full h-8 px-2.5 pr-16 border border-sky-300 rounded-lg bg-white outline-none font-mono text-gray-900 text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCourierKey(prev => !prev)}
-                    className="absolute right-2 px-2.5 py-1 text-[11px] font-bold text-sky-800 bg-sky-100 hover:bg-sky-200 rounded-lg transition cursor-pointer"
+                    className="absolute right-1.5 px-2 py-0.5 text-[10px] font-bold text-sky-800 bg-sky-100 hover:bg-sky-200 rounded transition cursor-pointer"
                   >
-                    {showCourierKey ? '🔒 Hide' : '👁️ Show'}
+                    {showCourierKey ? 'Hide' : 'Show'}
                   </button>
                 </div>
-                <p className="text-[10.5px] text-sky-700">
-                  Key remains masked for security. You can also override the courier per order anytime under Customer Orders.
-                </p>
               </div>
 
-              {/* Action Buttons: Save API Key, Test Connection, Feedback */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleSaveCourierSettings}
-                  className="bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                  className="h-8 bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs px-3 rounded-lg shadow-2xs transition flex items-center gap-1 cursor-pointer"
                 >
-                  <span>💾</span>
-                  <span>Save Courier &amp; API Key</span>
+                  <span>💾 Save Courier Key</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleTestCourierConnection}
-                  className="bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition cursor-pointer flex items-center gap-1"
+                  className="h-8 bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 font-bold text-xs px-3 rounded-lg transition cursor-pointer"
                 >
-                  <span>⚡</span>
-                  <span>Test Connection</span>
+                  ⚡ Test Connection
                 </button>
 
                 {courierSaveFeedback && (
-                  <span className="text-xs font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-2xs">
-                    <span>✓</span> {courierSaveFeedback}
+                  <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    ✓ {courierSaveFeedback}
                   </span>
                 )}
               </div>
             </div>
 
             {/* Account Page Shortcuts Toggles */}
-            <div className="bg-purple-50 p-4 rounded-2xl border border-purple-200 space-y-3">
+            <div className="bg-purple-50 p-2.5 rounded-xl border border-purple-200 space-y-2">
               <p className="font-extrabold text-xs text-purple-900 flex items-center gap-1">
                 <span>🔒</span> Account Page Shortcuts Block Control:
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-2 gap-1.5 text-xs">
                 {[
                   { key: 'blockAccountOrders', label: '📦 Orders Card' },
                   { key: 'blockAccountWishlist', label: '❤️ Wishlist Card' },
                   { key: 'blockAccountCoupons', label: '🎁 Coupons Card' },
                   { key: 'blockAccountHelp', label: '🎧 Help Center Card' },
                 ].map(item => (
-                  <div key={item.key} className="flex items-center justify-between bg-white p-3 rounded-xl border border-purple-100">
-                    <span className="font-bold text-gray-800">{item.label}</span>
+                  <div key={item.key} className="flex items-center justify-between gap-1.5 bg-white p-2 rounded-lg border border-purple-100">
+                    <span className="font-bold text-[11px] text-gray-800 truncate">{item.label}</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -6538,11 +6444,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           [item.key]: !(prev as any)[item.key],
                         }))
                       }
-                      className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition ${
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition shrink-0 ${
                         (paymentSettings as any)[item.key] ? 'bg-red-600 text-white' : 'bg-green-600 text-white'
                       }`}
                     >
-                      {(paymentSettings as any)[item.key] ? 'BLOCKED 🚫' : 'ACTIVE ✓'}
+                      {(paymentSettings as any)[item.key] ? 'BLOCKED' : 'ACTIVE'}
                     </button>
                   </div>
                 ))}
@@ -6550,19 +6456,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
 
             {/* Storefront Color & Theme Synchronization Control */}
-            <div className="bg-blue-50 p-4 rounded-2xl border border-blue-200 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <p className="font-extrabold text-xs text-blue-950 flex items-center gap-1.5">
-                    <span>🎨</span> Storefront Color &amp; Theme (Applies Across Entire App):
-                  </p>
-                  <p className="text-[11px] text-blue-800 mt-0.5">
-                    Select any theme to immediately update top bar, header, deals banner, buttons, cards &amp; navigation tabs.
-                  </p>
-                </div>
-              </div>
+            <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-200 space-y-2">
+              <p className="font-extrabold text-xs text-blue-950 flex items-center gap-1">
+                <span>🎨</span> Storefront Color &amp; Theme:
+              </p>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                 {THEME_OPTIONS.map(opt => {
                   const selected = (paymentSettings.defaultTheme || 'light') === opt.id;
                   return (
@@ -6570,19 +6469,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       key={opt.id}
                       type="button"
                       onClick={() => void applyStoreDefaultTheme(opt.id)}
-                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
+                      className={`p-2 rounded-lg border text-left transition cursor-pointer flex items-center gap-2 ${
                         selected
-                          ? 'bg-white border-blue-600 ring-2 ring-blue-500/40 shadow-sm'
+                          ? 'bg-white border-blue-600 ring-2 ring-blue-500/40 shadow-2xs'
                           : 'bg-white/80 border-blue-100 hover:border-blue-300'
                       }`}
                     >
                       <span
-                        className="w-6 h-6 rounded-full border-2 shrink-0 shadow-2xs"
+                        className="w-5 h-5 rounded-full border-2 shrink-0"
                         style={{ backgroundColor: opt.swatch, borderColor: opt.ring }}
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-extrabold text-gray-900 truncate">{opt.name}</p>
-                        <p className="text-[10px] font-bold text-blue-700">
+                        <p className="text-[10.5px] font-extrabold text-gray-900 truncate">{opt.name}</p>
+                        <p className="text-[9.5px] font-bold text-blue-700">
                           {selected ? 'Active ✓' : 'Apply'}
                         </p>
                       </div>
@@ -6593,26 +6492,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
 
             {/* Storefront Section Names (Top 1, Top 2, Top 3, Top 4) */}
-            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-200 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <p className="font-extrabold text-xs text-indigo-950 flex items-center gap-1">
-                    <span>🏷️</span> Storefront Section Names (Top 1, Top 2, Top 3, Top 4):
-                  </p>
-                  <p className="text-[11px] text-indigo-800/80">
-                    Type your own section titles (or leave blank to keep a section heading hidden).
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="bg-indigo-50 p-2.5 rounded-xl border border-indigo-200 space-y-2">
+              <p className="font-extrabold text-xs text-indigo-950 flex items-center gap-1">
+                <span>🏷️</span> Storefront Section Names (Top 1–4):
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
                 {[
-                  { field: 'sectionTitleBanner' as const, label: 'Section 1 (Top Banner)', placeholder: 'e.g. Top 1' },
-                  { field: 'sectionTitleDeals' as const, label: 'Section 2 (Showcase Strip)', placeholder: 'e.g. Top 2' },
-                  { field: 'sectionTitleSpotlight' as const, label: 'Section 3 (Featured Row)', placeholder: 'e.g. Top 3' },
-                  { field: 'sectionTitleGrid' as const, label: 'Section 4 (Catalog Grid)', placeholder: 'e.g. Top 4' },
+                  { field: 'sectionTitleBanner' as const, label: 'Sec 1 Banner', placeholder: 'Top 1' },
+                  { field: 'sectionTitleDeals' as const, label: 'Sec 2 Strip', placeholder: 'Top 2' },
+                  { field: 'sectionTitleSpotlight' as const, label: 'Sec 3 Row', placeholder: 'Top 3' },
+                  { field: 'sectionTitleGrid' as const, label: 'Sec 4 Grid', placeholder: 'Top 4' },
                 ].map(sec => (
-                  <div key={sec.field} className="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
-                    <label className="block text-[11px] font-bold text-gray-700">{sec.label}</label>
+                  <div key={sec.field} className="bg-white p-2 rounded-lg border border-indigo-100 space-y-1">
+                    <label className="block text-[10px] font-bold text-gray-700">{sec.label}</label>
                     <input
                       type="text"
                       maxLength={80}
@@ -6627,26 +6519,26 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           sectionTitlesCustomized: true,
                         }));
                       }}
-                      className="w-full p-2 border border-gray-300 rounded-lg bg-gray-50 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full h-7 px-2 border border-gray-300 rounded bg-gray-50 font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500 text-xs"
                     />
                   </div>
                 ))}
               </div>
 
               {/* Custom Section Background Colors for Drop 1, Drop 2, Drop 3 */}
-              <div className="mt-3.5 pt-3.5 border-t border-indigo-100 space-y-2">
-                <p className="font-extrabold text-xs text-indigo-950 flex items-center gap-1.5">
-                  <span>🎨</span> Custom Section Background Colors (Drop 1, Drop 2, Drop 3):
+              <div className="pt-2 border-t border-indigo-100 space-y-1.5">
+                <p className="font-extrabold text-[11px] text-indigo-950 flex items-center gap-1">
+                  <span>🎨</span> Drop Section Colors:
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
                   {[
-                    { key: 'drop1Color' as const, label: 'Drop 1 (Top Banner)' },
-                    { key: 'drop2Color' as const, label: 'Drop 2 (Showcase Strip)' },
-                    { key: 'drop3Color' as const, label: 'Drop 3 (Featured Row)' },
+                    { key: 'drop1Color' as const, label: 'Drop 1' },
+                    { key: 'drop2Color' as const, label: 'Drop 2' },
+                    { key: 'drop3Color' as const, label: 'Drop 3' },
                   ].map(drop => (
-                    <div key={drop.key} className="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
-                      <label className="block text-[11px] font-bold text-gray-700">{drop.label}</label>
-                      <div className="flex items-center gap-2">
+                    <div key={drop.key} className="bg-white p-2 rounded-lg border border-indigo-100 space-y-1">
+                      <label className="block text-[10px] font-bold text-gray-700">{drop.label}</label>
+                      <div className="flex items-center gap-1.5">
                         <input
                           type="color"
                           value={paymentSettings[drop.key] || '#ffffff'}
@@ -6659,11 +6551,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               sectionTitlesCustomized: true,
                             }));
                           }}
-                          className="w-9 h-8 rounded-lg border border-gray-300 cursor-pointer p-0.5 bg-white shrink-0"
+                          className="w-7 h-7 rounded border border-gray-300 cursor-pointer p-0.5 bg-white shrink-0"
                         />
                         <input
                           type="text"
-                          placeholder="#ffffff or transparent"
+                          placeholder="#ffffff"
                           value={paymentSettings[drop.key] || ''}
                           onChange={e => {
                             const val = e.target.value;
@@ -6674,7 +6566,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               sectionTitlesCustomized: true,
                             }));
                           }}
-                          className="w-full p-2 text-xs border border-gray-300 rounded-lg bg-gray-50 font-mono font-bold text-gray-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full h-7 px-2 text-xs border border-gray-300 rounded bg-gray-50 font-mono font-bold text-gray-900 outline-none"
                         />
                       </div>
                     </div>
@@ -6684,74 +6576,74 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             </div>
 
             {/* Store Sections & Features Visibility Toggles */}
-            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                 <p className="font-extrabold text-xs text-emerald-950 flex items-center gap-1">
-                  <span>👁️</span> Hide / Show Store Sections &amp; Features (ON / OFF):
+                  <span>👁️</span> Store Sections &amp; Features (ON / OFF):
                 </p>
                 <button
                   type="button"
                   onClick={() => void handleToggleStorefrontMasterButtons()}
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold transition shrink-0 cursor-pointer shadow-2xs ${
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition shrink-0 cursor-pointer ${
                     paymentSettings.enableStorefrontButtons !== false
                       ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                       : 'bg-slate-700 hover:bg-slate-800 text-white'
                   }`}
                 >
                   {paymentSettings.enableStorefrontButtons !== false
-                    ? '3 ACTION BUTTONS: SHOWN (ON) ✓'
-                    : '3 ACTION BUTTONS: HIDDEN (OFF) ✕'}
+                    ? '3 BUTTONS: ON ✓'
+                    : '3 BUTTONS: OFF ✕'}
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
                 {[
                   {
                     key: 'enableOrderNowButton' as const,
-                    label: '🛍️ "Order Now" Product Buttons',
+                    label: '🛍️ "Order Now" Buttons',
                     isThreeBtnChild: true,
                   },
                   {
                     key: 'enableLiveShowcase' as const,
-                    label: '🔴 "Live" Showcase & Nav Button',
+                    label: '🔴 "Live" Showcase & Tab',
                     isThreeBtnChild: true,
                   },
                   {
                     key: 'enableCardActionButtons' as const,
-                    label: '⚡ Quick Action Controls (Wishlist · Explore · See All)',
+                    label: '⚡ Quick Action Controls',
                     isThreeBtnChild: true,
                   },
                   { key: 'enableLocationBar' as const, label: '📍 Location / GPS Bar', isThreeBtnChild: false },
                   { key: 'enableLoginButton' as const, label: '👤 Customer Login Button', isThreeBtnChild: false },
                   { key: 'enableWhatsAppWidget' as const, label: '💬 WhatsApp Support Widget', isThreeBtnChild: false },
-                  { key: 'enableGroceryTab' as const, label: '🛒 Grocery / Daily Mart Section', isThreeBtnChild: false },
-                  { key: 'enableServicesTab' as const, label: '🛠️ Local Services & Repair Section', isThreeBtnChild: false },
+                  { key: 'enableGroceryTab' as const, label: '🛒 Grocery / Daily Mart', isThreeBtnChild: false },
+                  { key: 'enableServicesTab' as const, label: '🛠️ Local Services & Repair', isThreeBtnChild: false },
                   {
                     key: 'enableHeroBanner' as const,
                     label: paymentSettings.sectionTitleBanner?.trim()
-                      ? `🖼️ Section 1: ${paymentSettings.sectionTitleBanner.trim()}`
+                      ? `🖼️ Sec 1: ${paymentSettings.sectionTitleBanner.trim()}`
                       : '🖼️ Section 1 (Top Banner)',
                     isThreeBtnChild: false,
                   },
                   {
                     key: 'enableValueDeals' as const,
                     label: paymentSettings.sectionTitleDeals?.trim()
-                      ? `⚡ Section 2: ${paymentSettings.sectionTitleDeals.trim()}`
-                      : '⚡ Section 2 (Showcase Strip)',
+                      ? `⚡ Sec 2: ${paymentSettings.sectionTitleDeals.trim()}`
+                      : '⚡ Section 2 (Strip)',
                     isThreeBtnChild: false,
                   },
                   {
                     key: 'enableSpotlight' as const,
                     label: paymentSettings.sectionTitleSpotlight?.trim()
-                      ? `✨ Section 3: ${paymentSettings.sectionTitleSpotlight.trim()}`
-                      : '✨ Section 3 (Featured Row)',
+                      ? `✨ Sec 3: ${paymentSettings.sectionTitleSpotlight.trim()}`
+                      : '✨ Section 3 (Featured)',
                     isThreeBtnChild: false,
                   },
                   {
                     key: 'enableSuggestedGrid' as const,
                     label: paymentSettings.sectionTitleGrid?.trim()
-                      ? `🛍️ Section 4: ${paymentSettings.sectionTitleGrid.trim()}`
-                      : '🛍️ Section 4 (Catalog Grid)',
+                      ? `🛍️ Sec 4: ${paymentSettings.sectionTitleGrid.trim()}`
+                      : '🛍️ Section 4 (Grid)',
                     isThreeBtnChild: false,
                   },
                 ].map(item => {
@@ -6769,8 +6661,8 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             paymentSettings[item.key] !== false
                           : (paymentSettings as any)[item.key] !== false;
                   return (
-                    <div key={item.key} className="flex items-center justify-between bg-white p-3 rounded-xl border border-emerald-100">
-                      <span className="font-bold text-gray-800 truncate pr-2">{item.label}</span>
+                    <div key={item.key} className="flex items-center justify-between bg-white p-2 rounded-lg border border-emerald-100">
+                      <span className="font-bold text-[11px] text-gray-800 truncate pr-2">{item.label}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -6821,11 +6713,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             );
                           }
                         }}
-                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold transition shrink-0 cursor-pointer ${
-                          isActive ? 'bg-emerald-600 text-white shadow-xs' : 'bg-gray-400 text-white'
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition shrink-0 cursor-pointer ${
+                          isActive ? 'bg-emerald-600 text-white' : 'bg-gray-400 text-white'
                         }`}
                       >
-                        {isActive ? 'SHOWN (ON) ✓' : 'HIDDEN (OFF) ✕'}
+                        {isActive ? 'ON ✓' : 'OFF ✕'}
                       </button>
                     </div>
                   );
@@ -6836,16 +6728,16 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             <button
               type="button"
               onClick={savePaymentSettings}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs py-3.5 rounded-xl shadow-lg transition"
+              className="w-full h-9 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition cursor-pointer"
             >
               💾 Save All Settings
             </button>
 
             {/* Restore Default Sample Products Option */}
-            <div className="pt-4 border-t flex items-center justify-between gap-3">
+            <div className="pt-2.5 border-t flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-gray-800">Restore Starter Sample Products</p>
-                <p className="text-[11px] text-gray-500">Re-adds the 4 default cooling vests if deleted earlier.</p>
+                <p className="text-[10.5px] text-gray-500">Re-adds the 4 default cooling vests if deleted earlier.</p>
               </div>
               <button
                 type="button"
@@ -6864,7 +6756,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     },
                   })
                 }
-                className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs px-4 py-2 rounded-xl border border-gray-300 shrink-0"
+                className="h-8 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs px-3 rounded-lg border border-gray-300 shrink-0"
               >
                 🔄 Restore Defaults
               </button>
@@ -6875,23 +6767,23 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
       {/* TAB 5: AFFILIATE / PROMOTER COMMISSION & PAYOUT MANAGEMENT */}
       {activeTab === 'promoters' && (
-        <div className="space-y-5">
-          <div className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-3">
+          <div className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-2">
             <div>
-              <h2 className="font-extrabold text-base text-gray-900 flex items-center gap-2">
-                <span>🤝</span> Affiliate & Promoter Commission Management
+              <h2 className="font-extrabold text-sm text-gray-900 flex items-center gap-1.5">
+                <span>🤝</span> Affiliate &amp; Promoter Commission Management
               </h2>
-              <p className="text-xs text-gray-500">
-                Manage YouTuber & influencer referral codes, customize commission rates, mark payouts, or remove promoters.
+              <p className="text-[11px] text-gray-500">
+                Manage referral codes, customize commission rates, mark payouts, or remove promoters.
               </p>
             </div>
             <a
               href="/promoter"
               target="_blank"
               rel="noreferrer"
-              className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow inline-flex items-center gap-1.5 self-start md:self-auto transition"
+              className="h-8 bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-3 rounded-lg shadow-2xs inline-flex items-center gap-1.5 self-start md:self-auto transition"
             >
-              <span>🔗</span> Open Promoter Sign Up Portal
+              <span>🔗</span> Open Promoter Portal
             </a>
           </div>
 
@@ -6935,31 +6827,31 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             const totalCommissionPaid = promoterStatsList.reduce((sum, p) => sum + p.paidAmount, 0);
 
             return (
-              <div className="space-y-5">
+              <div className="space-y-3">
                 {/* Promoter Summary Cards */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
-                    <p className="text-[11px] font-bold text-gray-500">Registered Promoters</p>
-                    <p className="text-xl font-extrabold text-gray-900 mt-1">{promoterStatsList.length}</p>
-                    <span className="text-[10px] text-gray-400">Influencers / YouTubers</span>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  <div className="bg-white p-2.5 rounded-xl shadow-2xs border border-gray-200">
+                    <p className="text-[10.5px] font-bold text-gray-500 truncate">Registered Promoters</p>
+                    <p className="text-base font-extrabold text-gray-900 mt-0.5 tabular-nums">{promoterStatsList.length}</p>
+                    <span className="text-[9.5px] text-gray-400">Influencers / Affiliates</span>
                   </div>
 
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-purple-200 bg-purple-50/30">
-                    <p className="text-[11px] font-bold text-purple-700">Default Commission Rate</p>
-                    <p className="text-xl font-extrabold text-purple-900 mt-1">₹100</p>
-                    <span className="text-[10px] text-purple-600 font-semibold">Editable per promoter</span>
+                  <div className="bg-white p-2.5 rounded-xl shadow-2xs border border-purple-200 bg-purple-50/30">
+                    <p className="text-[10.5px] font-bold text-purple-700 truncate">Default Commission</p>
+                    <p className="text-base font-extrabold text-purple-900 mt-0.5 tabular-nums">₹100</p>
+                    <span className="text-[9.5px] text-purple-600 font-semibold">Editable per promoter</span>
                   </div>
 
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 bg-amber-50/40">
-                    <p className="text-[11px] font-bold text-amber-800">Pending Payable Commission</p>
-                    <p className="text-xl font-extrabold text-amber-900 mt-1">₹{totalCommissionPayable}</p>
-                    <span className="text-[10px] text-amber-700 font-semibold">Owed to promoters</span>
+                  <div className="bg-white p-2.5 rounded-xl shadow-2xs border border-amber-200 bg-amber-50/40">
+                    <p className="text-[10.5px] font-bold text-amber-800 truncate">Pending Payable</p>
+                    <p className="text-base font-extrabold text-amber-900 mt-0.5 tabular-nums">₹{totalCommissionPayable}</p>
+                    <span className="text-[9.5px] text-amber-700 font-semibold">Owed to promoters</span>
                   </div>
 
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-green-200 bg-green-50/40">
-                    <p className="text-[11px] font-bold text-green-800">Total Settled Payouts</p>
-                    <p className="text-xl font-extrabold text-green-900 mt-1">₹{totalCommissionPaid}</p>
-                    <span className="text-[10px] text-green-700 font-semibold">Paid via UPI / Bank</span>
+                  <div className="bg-white p-2.5 rounded-xl shadow-2xs border border-green-200 bg-green-50/40">
+                    <p className="text-[10.5px] font-bold text-green-800 truncate">Settled Payouts</p>
+                    <p className="text-base font-extrabold text-green-900 mt-0.5 tabular-nums">₹{totalCommissionPaid}</p>
+                    <span className="text-[9.5px] text-green-700 font-semibold">Paid via UPI / Bank</span>
                   </div>
                 </div>
 
@@ -6981,20 +6873,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   const allAffiliateCategories = Array.from(catMap.values());
 
                   return (
-                    <div className="bg-white p-5 rounded-3xl shadow-sm border border-emerald-200 space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <div className="bg-white p-3 rounded-xl shadow-2xs border border-emerald-200 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 pb-2">
                         <div>
-                          <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+                          <h3 className="font-extrabold text-xs text-gray-900 flex items-center gap-1.5">
                             <span>💰</span> Category Cash (Category &amp; Item Commission Rates)
                           </h3>
-                          <p className="text-xs text-gray-500">
-                            Automatically lists all existing and newly added categories. Enter a custom Rupee amount (₹) or Percentage (%) for each category or item so promoters see the exact rate.
+                          <p className="text-[11px] text-gray-500">
+                            Set Rupee (₹) or Percentage (%) rates for each category or item.
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setShowItemCommissions(prev => !prev)}
-                          className="text-xs font-extrabold px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition shrink-0 self-start sm:self-auto"
+                          className="h-7 text-[11px] font-extrabold px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition shrink-0 self-start sm:self-auto"
                         >
                           {showItemCommissions
                             ? 'Hide Individual Items ▲'
@@ -7003,11 +6895,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       </div>
 
                       {allAffiliateCategories.length === 0 ? (
-                        <div className="p-6 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                        <div className="p-4 text-center text-xs text-gray-500 bg-gray-50 rounded-xl border border-dashed border-gray-200">
                           Add categories in the Products tab and they will appear here automatically.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
                           {allAffiliateCategories.map(catName => {
                             const savedRule = findCategoryCommissionRule(
                               catName,
@@ -7021,7 +6913,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                             return (
                               <div
                                 key={catName}
-                                className="p-3.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 space-y-2.5"
+                                className="p-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 space-y-2"
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="font-extrabold text-gray-900 truncate">
@@ -7280,104 +7172,96 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 })()}
 
                 {promoterStatsList.length === 0 ? (
-                  <div className="p-12 bg-white rounded-3xl text-center text-xs text-gray-500 border border-dashed border-gray-300 space-y-3">
-                    <span className="text-3xl block">🤝</span>
-                    <p className="font-bold text-gray-800 text-sm">No Promoters Registered Yet</p>
-                    <p className="text-gray-500 max-w-md mx-auto">
+                  <div className="p-6 bg-white rounded-xl text-center text-xs text-gray-500 border border-dashed border-gray-300 space-y-2">
+                    <span className="text-2xl block">🤝</span>
+                    <p className="font-bold text-gray-800 text-xs">No Promoters Registered Yet</p>
+                    <p className="text-[11px] text-gray-500 max-w-md mx-auto">
                       Promoters can visit the Promoter Portal (<a href="/promoter" className="text-blue-600 font-bold underline">/promoter</a>) to sign up, get their auto-generated code, and share links.
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                     {promoterStatsList.map((prom, idx) => {
                       const promLink = getPromoterShareLink(prom.id, cleanShareDomain);
                       return (
-                        <div key={prom.id || idx} className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-3">
-                          <div className="flex items-start justify-between border-b pb-3 gap-2">
+                        <div key={prom.id || idx} className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 space-y-2.5">
+                          <div className="flex items-start justify-between border-b pb-2 gap-2">
                             <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="font-black text-sm text-gray-900">{prom.name}</h3>
-                                <span className="bg-purple-100 text-purple-800 text-[10px] font-black px-2.5 py-0.5 rounded-full border border-purple-200 uppercase font-mono">
-                                  CODE: {prom.id}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h3 className="font-black text-xs text-gray-900">{prom.name}</h3>
+                                <span className="bg-purple-100 text-purple-800 text-[9.5px] font-black px-2 py-0.5 rounded-full border border-purple-200 uppercase font-mono">
+                                  {prom.id}
                                 </span>
                               </div>
-                              <p className="text-xs text-gray-500 mt-0.5">
-                                {prom.channelName || 'Affiliate'} • 📱 +91 {prom.phone}
+                              <p className="text-[11px] text-gray-500 mt-0.5">
+                                {prom.channelName || 'Affiliate'} • +91 {prom.phone}
                               </p>
                               {prom.email && (
-                                <p className="text-[11px] font-bold text-blue-700 mt-0.5">
+                                <p className="text-[10.5px] font-bold text-blue-700">
                                   ✉️ {prom.email}
                                 </p>
                               )}
                               {prom.paymentType === 'bank' ? (
-                                <div className="mt-1 bg-blue-50 p-2 rounded-xl border border-blue-200 text-xs">
-                                  <p className="font-bold text-blue-900">🏦 Bank Transfer Details:</p>
-                                  <p className="text-gray-700 font-medium">
-                                    A/C: <span className="font-mono font-bold text-gray-900">{prom.accountNumber}</span>
-                                  </p>
-                                  <p className="text-gray-700 font-medium">
-                                    IFSC: <span className="font-mono font-bold text-gray-900">{prom.ifscCode}</span> ({prom.bankName || 'Bank'})
-                                  </p>
-                                  <p className="text-gray-600 text-[11px]">Holder: {prom.accountHolderName || prom.name}</p>
+                                <div className="mt-1 bg-blue-50 p-1.5 rounded-lg border border-blue-200 text-[10.5px]">
+                                  <p className="font-bold text-blue-900">🏦 Bank: <span className="font-mono">{prom.accountNumber}</span> · {prom.ifscCode}</p>
                                 </div>
                               ) : (
-                                <p className="text-xs text-emerald-700 font-bold mt-1">
-                                  📱 UPI for Payout: <span className="font-mono">{prom.upiId || 'N/A'}</span>
+                                <p className="text-[11px] text-emerald-700 font-bold mt-0.5">
+                                  📱 UPI: <span className="font-mono">{prom.upiId || 'N/A'}</span>
                                 </p>
                               )}
                             </div>
 
-                            <div className="flex flex-col items-end gap-2 shrink-0">
+                            <div className="flex flex-col items-end gap-1 shrink-0">
                               <div className="text-right">
-                                <span className="text-[10px] text-gray-400 font-bold block uppercase">Balance Due</span>
-                                <span className="text-lg font-black text-amber-600">₹{prom.balancePayable}</span>
+                                <span className="text-[9.5px] text-gray-400 font-bold block uppercase">Due</span>
+                                <span className="text-base font-black text-amber-600 tabular-nums">₹{prom.balancePayable}</span>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => requestDeletePromoter(prom)}
-                                className="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-[10px] font-extrabold px-2.5 py-1 rounded-lg transition"
+                                className="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-[10px] font-extrabold px-2 py-0.5 rounded transition"
                               >
-                                🗑️ Delete
+                                Delete
                               </button>
                             </div>
                           </div>
 
                           {/* Clean Shareable Link Box */}
-                          <div className="bg-gray-50 border border-gray-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-mono text-gray-700 truncate">{promLink}</span>
+                          <div className="bg-gray-50 border border-gray-200 px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2">
+                            <span className="text-[10.5px] font-mono text-gray-700 truncate">{promLink}</span>
                             <button
                               type="button"
                               onClick={() => {
                                 navigator.clipboard.writeText(promLink);
                                 showToast(`✓ Copied ${prom.name}'s referral link!`);
                               }}
-                              className="bg-gray-900 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shrink-0"
+                              className="bg-gray-900 text-white text-[10px] font-bold px-2 py-1 rounded shrink-0"
                             >
-                              Copy Link
+                              Copy
                             </button>
                           </div>
 
-                          {/* Admin Commission Rate Editor (₹50, ₹100, ₹150, ₹200...) */}
-                          <div className="bg-purple-50/70 border border-purple-200 p-3 rounded-2xl space-y-2">
+                          {/* Admin Commission Rate Editor */}
+                          <div className="bg-purple-50/70 border border-purple-200 p-2 rounded-xl space-y-1.5">
                             <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-extrabold text-purple-900 flex items-center gap-1">
-                                <span>🏷️</span> Commission Rate / Sale:
+                              <span className="text-[10.5px] font-extrabold text-purple-900">
+                                🏷️ Commission / Sale:
                               </span>
-                              <span className="text-xs font-black text-purple-800 bg-white px-2 py-0.5 rounded-lg border border-purple-200">
-                                ₹{prom.commissionPerSale || 100} / coat
+                              <span className="text-[11px] font-black text-purple-800 bg-white px-2 py-0.5 rounded border border-purple-200">
+                                ₹{prom.commissionPerSale || 100}
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[10px] text-gray-500 font-bold">Quick Set:</span>
+                            <div className="flex items-center gap-1 flex-wrap">
                               {[50, 100, 150, 200, 250, 300].map(amt => (
                                 <button
                                   key={amt}
                                   type="button"
                                   onClick={() => handleUpdatePromoterCommission(prom.id, prom.name, amt)}
-                                  className={`text-[10px] font-black px-2.5 py-1 rounded-lg border transition ${
+                                  className={`text-[10px] font-black px-2 py-0.5 rounded border transition ${
                                     (prom.commissionPerSale || 100) === amt
-                                      ? 'bg-purple-700 text-white border-purple-800 shadow-xs'
+                                      ? 'bg-purple-700 text-white border-purple-800'
                                       : 'bg-white text-gray-700 border-gray-200 hover:bg-purple-100'
                                   }`}
                                 >
@@ -7385,7 +7269,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 </button>
                               ))}
 
-                              {/* Inline Custom Commission Input (no window.prompt!) */}
+                              {/* Inline Custom Commission Input */}
                               <div className="flex items-center gap-1">
                                 <input
                                   type="number"
@@ -7395,7 +7279,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                   onChange={e =>
                                     setCustomCommissionInputs(prev => ({ ...prev, [prom.id]: e.target.value }))
                                   }
-                                  className="w-20 px-2 py-1 text-[10px] border border-blue-300 rounded-lg bg-white outline-none font-bold"
+                                  className="w-16 px-1.5 py-0.5 text-[10px] border border-blue-300 rounded bg-white outline-none font-bold"
                                 />
                                 <button
                                   type="button"
@@ -7406,7 +7290,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                       setCustomCommissionInputs(prev => ({ ...prev, [prom.id]: '' }));
                                     }
                                   }}
-                                  className="text-[10px] font-black text-white bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded-lg"
+                                  className="text-[10px] font-black text-white bg-blue-600 hover:bg-blue-700 px-2 py-0.5 rounded"
                                 >
                                   Set
                                 </button>
@@ -7415,45 +7299,45 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           </div>
 
                           {/* Performance Details */}
-                          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                            <div className="bg-gray-50 p-2.5 rounded-xl border border-gray-100">
-                              <span className="text-[10px] text-gray-400 font-bold block uppercase">Total Referred</span>
-                              <span className="font-extrabold text-gray-900 text-sm">{prom.totalReferred}</span>
+                          <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
+                            <div className="bg-gray-50 p-1.5 rounded-lg border border-gray-100">
+                              <span className="text-[9.5px] text-gray-400 font-bold block uppercase">Referred</span>
+                              <span className="font-extrabold text-gray-900 text-xs">{prom.totalReferred}</span>
                             </div>
-                            <div className="bg-green-50 p-2.5 rounded-xl border border-green-100">
-                              <span className="text-[10px] text-green-700 font-bold block uppercase">Confirmed Sales</span>
-                              <span className="font-extrabold text-green-800 text-sm">{prom.confirmedOrders}</span>
+                            <div className="bg-green-50 p-1.5 rounded-lg border border-green-100">
+                              <span className="text-[9.5px] text-green-700 font-bold block uppercase">Confirmed</span>
+                              <span className="font-extrabold text-green-800 text-xs">{prom.confirmedOrders}</span>
                             </div>
-                            <div className="bg-purple-50 p-2.5 rounded-xl border border-purple-100">
-                              <span className="text-[10px] text-purple-700 font-bold block uppercase">Total Earned</span>
-                              <span className="font-extrabold text-purple-900 text-sm">₹{prom.totalEarned}</span>
+                            <div className="bg-purple-50 p-1.5 rounded-lg border border-purple-100">
+                              <span className="text-[9.5px] text-purple-700 font-bold block uppercase">Earned</span>
+                              <span className="font-extrabold text-purple-900 text-xs">₹{prom.totalEarned}</span>
                             </div>
                           </div>
 
                           {/* Payout & Contact Actions */}
-                          <div className="flex gap-2 pt-2 border-t">
+                          <div className="flex gap-1.5 pt-1.5 border-t">
                             <a
                               href={`https://wa.me/91${prom.phone}?text=Hello%20${encodeURIComponent(
                                 prom.name
                               )},%20regarding%20your%20Amal%20Coolguard%20referral%20commission%20for%20code%20${prom.id}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs py-2.5 rounded-xl shadow flex items-center justify-center gap-1 transition"
+                              className="flex-1 h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] rounded-lg flex items-center justify-center gap-1 transition"
                             >
-                              <span>💬</span> WhatsApp Promoter
+                              <span>💬</span> WhatsApp
                             </a>
 
                             {prom.balancePayable > 0 ? (
                               <button
                                 type="button"
                                 onClick={() => requestMarkPayout(prom, prom.balancePayable)}
-                                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs py-2.5 rounded-xl shadow transition"
+                                className="flex-1 h-8 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[11px] rounded-lg transition"
                               >
-                                ✓ Pay ₹{prom.balancePayable} ({prom.paymentType === 'bank' ? 'Bank' : 'UPI'})
+                                ✓ Pay ₹{prom.balancePayable}
                               </button>
                             ) : (
-                              <span className="flex-1 bg-gray-100 text-gray-500 font-extrabold text-xs py-2.5 rounded-xl text-center">
-                                ✓ All Payouts Settled
+                              <span className="flex-1 h-8 bg-gray-100 text-gray-500 font-extrabold text-[11px] rounded-lg flex items-center justify-center">
+                                ✓ Settled
                               </span>
                             )}
                           </div>
@@ -7483,40 +7367,40 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             : '0.0';
 
         return (
-          <div className="space-y-6">
-            <div className="bg-white p-5 rounded-3xl shadow-sm border border-gray-200 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-3">
+            <div className="bg-white p-3 rounded-xl shadow-2xs border border-gray-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
-                    <span>⭐</span> Incoming Customer Ratings &amp; Reviews
+                  <h2 className="text-sm font-extrabold text-gray-900 flex items-center gap-1.5">
+                    <span>⭐</span> Customer Ratings &amp; Reviews
                   </h2>
-                  <p className="text-xs text-gray-500">
-                    Manage customer reviews submitted from product pages alongside each product&apos;s admin-set store rating.
+                  <p className="text-[11px] text-gray-500">
+                    Manage customer reviews submitted from product pages.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums">
-                    Avg Customer Rating: {avgAll} ★
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-extrabold px-2.5 py-1 rounded-lg tabular-nums">
+                    Avg: {avgAll} ★
                   </span>
-                  <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-extrabold px-3 py-1.5 rounded-xl tabular-nums">
+                  <span className="bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-extrabold px-2.5 py-1 rounded-lg tabular-nums">
                     {filteredReviews.length} Review{filteredReviews.length === 1 ? '' : 's'}
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
-                <label className="text-xs font-bold text-gray-700">Filter by Product:</label>
+                <label className="text-[11px] font-bold text-gray-700">Filter:</label>
                 <select
                   value={reviewProductFilter}
                   onChange={e => setReviewProductFilter(e.target.value)}
-                  className="p-2 border border-gray-300 rounded-xl text-xs font-bold bg-gray-50 outline-none"
+                  className="h-8 px-2.5 border border-gray-300 rounded-lg text-xs font-bold bg-gray-50 outline-none"
                 >
                   <option value="all">All Products ({customerReviews.length})</option>
                   {products.map(prod => {
                     const count = customerReviews.filter(r => r.productId === prod.id).length;
                     return (
                       <option key={prod.id} value={prod.id}>
-                        {prod.name} (Admin ★{prod.rating ?? 4.8} · {count} reviews)
+                        {prod.name} (★{prod.rating ?? 4.8} · {count})
                       </option>
                     );
                   })}
@@ -7533,21 +7417,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </div>
 
               {filteredReviews.length === 0 ? (
-                <div className="py-12 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200 space-y-1">
-                  <p className="text-sm font-bold text-gray-700">No Customer Reviews Found</p>
-                  <p className="text-xs text-gray-500">
+                <div className="py-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 space-y-1">
+                  <p className="text-xs font-bold text-gray-700">No Customer Reviews Found</p>
+                  <p className="text-[11px] text-gray-500">
                     Reviews submitted by customers on product pages will automatically appear here.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {filteredReviews.map(rev => {
                     const matchedProd = products.find(p => p.id === rev.productId);
                     const isHidden = rev.status === 'hidden';
                     return (
                       <div
                         key={rev.id}
-                        className={`p-4 rounded-2xl border space-y-2.5 transition ${
+                        className={`p-2.5 rounded-xl border space-y-2 transition ${
                           isHidden
                             ? 'bg-gray-50 border-gray-200 opacity-70'
                             : 'bg-white border-gray-200 shadow-2xs'
@@ -7556,14 +7440,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-extrabold text-sm text-gray-900">
+                              <span className="font-extrabold text-xs text-gray-900">
                                 {rev.userName || 'Verified Customer'}
                               </span>
-                              <span className="text-[11px] font-semibold text-gray-500">
+                              <span className="text-[10px] font-semibold text-gray-500">
                                 ({rev.location || 'Customer'})
                               </span>
                               <span
-                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                className={`text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full ${
                                   isHidden
                                     ? 'bg-gray-200 text-gray-700'
                                     : 'bg-emerald-100 text-emerald-800'
@@ -7572,45 +7456,40 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 {isHidden ? 'HIDDEN' : 'VISIBLE'}
                               </span>
                             </div>
-                            <p className="text-[11px] font-bold text-blue-700 truncate mt-0.5">
-                              Product: {matchedProd?.name || rev.productName || rev.productId}
-                              {matchedProd && (
-                                <span className="ml-2 text-amber-700">
-                                  (Admin Rating: ★{matchedProd.rating ?? 4.8})
-                                </span>
-                              )}
+                            <p className="text-[10.5px] font-bold text-blue-700 truncate mt-0.5">
+                              {matchedProd?.name || rev.productName || rev.productId}
                             </p>
                           </div>
-                          <span className="text-amber-500 font-extrabold text-sm shrink-0 tabular-nums">
+                          <span className="text-amber-500 font-extrabold text-xs shrink-0 tabular-nums">
                             {'★'.repeat(Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
                             {'☆'.repeat(5 - Math.max(1, Math.min(5, Math.round(rev.rating || 5))))}
                           </span>
                         </div>
 
-                        <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 leading-relaxed">
+                        <p className="text-[11px] text-gray-700 bg-gray-50 p-2 rounded-lg border border-gray-100 leading-snug">
                           {rev.comment}
                         </p>
 
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="text-[10px] text-gray-400">
-                            {rev.createdAt ? new Date(rev.createdAt).toLocaleString() : 'Recent'}
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[9.5px] text-gray-400">
+                            {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString() : 'Recent'}
                           </span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleToggleReviewStatus(rev)}
-                              className={`text-[11px] font-extrabold px-3 py-1 rounded-lg border transition cursor-pointer ${
+                              className={`text-[10.5px] font-extrabold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                                 isHidden
                                   ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
                                   : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                               }`}
                             >
-                              {isHidden ? 'Show on Store' : 'Hide'}
+                              {isHidden ? 'Show' : 'Hide'}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteReview(rev)}
-                              className="text-[11px] font-extrabold px-3 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition cursor-pointer"
+                              className="text-[10.5px] font-extrabold px-2.5 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition cursor-pointer"
                             >
                               Delete
                             </button>

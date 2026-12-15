@@ -7,11 +7,11 @@ export interface SeoDetails {
 }
 
 export const DEFAULT_SEO_DETAILS: SeoDetails = {
-  title: 'Amal Coolguard — Sun Protection Cooling Gear',
+  title: 'Amal Coolguard — Sun-Protection Coat Only (70% Heat Shield) | Kenichira, Wayanad',
   description:
-    'Official store for Amal Coolguard heat-reflective cooling vests, coats, and sun protection gear.',
+    'Amal Coolguard (www.amalcoolguard.in) is a sun-protection coat made exclusively for harsh sunlight and heat—NOT a raincoat. Invented by Malayali innovator Amal from Kenichira, Wayanad (Kerala) from his own real-life experience and original idea, it gives up to 70% sunlight & heat protection using 100% specialized fabric with zero electricity and zero batteries. Launching this February with handmade chemical-free body creams, USB mobile chargers, headsets, Bluetooth devices, watches & clothing. (Daily Mart Grocery & Home Technician Services will be added gradually later.) | കേണിച്ചിറ, വയനാട് സ്വദേശി അമൽ സ്വന്തം അനുഭവത്തിൽ നിന്നും ആശയത്തിൽ നിന്നും നിർമ്മിച്ച 100% തുണിയിലുള്ള (വൈദ്യുതിയും ബാറ്ററിയുമില്ലാത്ത) സൺ പ്രൊട്ടക്ഷൻ കോട്ട്—മഴക്കോട്ടല്ല, വെയിലിനും ചൂടിനും 70% വരെ സംരക്ഷണം.',
   keywords:
-    'Amal Coolguard, cooling vests, sun protection gear, heat reflective coats, Daily Mart, local services',
+    'Amal Coolguard, www.amalcoolguard.in, Kenichira Wayanad Kerala, sun protection coat not raincoat, 70% sunlight heat protection, 100% specialized fabric zero electricity zero battery, Amal Malayali innovator, handmade chemical-free body cream, February launch, USB mobile chargers, headsets, Bluetooth devices, watches, dresses clothing, അമൽ കൂൾഗാർഡ്, സൺ പ്രൊട്ടക്ഷൻ കോട്ട്, കേണിച്ചിറ വയനാട്',
 };
 
 function upsertMetaTag(attrName: 'name' | 'property', attrValue: string, content: string) {
@@ -38,8 +38,8 @@ function upsertCanonicalLink(url: string) {
 
 export function resolveSeoDetails(settings?: Partial<StorePaymentSettings> | null): SeoDetails {
   const customTitle = String(settings?.seoTitle || '').trim().slice(0, 120);
-  const customDescription = String(settings?.seoDescription || '').trim().slice(0, 320);
-  const customKeywords = String(settings?.seoKeywords || '').trim().slice(0, 500);
+  const customDescription = String(settings?.seoDescription || '').trim().slice(0, 1200);
+  const customKeywords = String(settings?.seoKeywords || '').trim().slice(0, 800);
 
   return {
     title: customTitle || DEFAULT_SEO_DETAILS.title,
@@ -63,7 +63,7 @@ export function buildSeoJsonLdPayload(
   const originUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
-      : String(settings?.storeBaseUrl || 'https://amalcoolguard.in');
+      : String(settings?.storeBaseUrl || 'https://www.amalcoolguard.in');
 
   const brandName =
     String(settings?.pickupName || '').trim() ||
@@ -74,15 +74,30 @@ export function buildSeoJsonLdPayload(
     .split(',')
     .map(k => k.trim())
     .filter(Boolean)
-    .slice(0, 20);
+    .slice(0, 25);
 
   return {
     '@context': 'https://schema.org',
     '@type': 'Store',
     name: brandName,
-    alternateName: details.title,
+    alternateName: 'അമൽ കൂൾഗാർഡ്',
     description: details.description,
     url: originUrl,
+    sameAs: ['https://www.amalcoolguard.in', 'https://amalcoolguard.in'],
+    founder: {
+      '@type': 'Person',
+      name: 'Amal',
+      homeLocation: {
+        '@type': 'Place',
+        name: 'Kenichira, Wayanad, Kerala, India',
+      },
+    },
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Kenichira',
+      addressRegion: 'Wayanad, Kerala',
+      addressCountry: 'IN',
+    },
     keywords: details.keywords,
     ...(keywordList.length > 0 ? { knowsAbout: keywordList } : {}),
   };
@@ -103,7 +118,7 @@ export function applySeoMetadataToHead(settings?: Partial<StorePaymentSettings> 
   const pageUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
-      : String(settings?.storeBaseUrl || 'https://amalcoolguard.in');
+      : String(settings?.storeBaseUrl || 'https://www.amalcoolguard.in');
 
   const siteName =
     String(settings?.pickupName || '').trim() ||

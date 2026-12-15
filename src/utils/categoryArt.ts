@@ -176,7 +176,7 @@ export function getCategoryAutoImage(categoryName: string): string {
     theme = ART_THEMES.tshirt;
   } else if (n.includes('shirt') || n.includes('ഷർട്ട്') || n.includes('kurta') || n.includes('fashion')) {
     theme = ART_THEMES.shirt;
-  } else if (n.includes('coat') || n.includes('jacket') || n.includes('rain') || n.includes('hoodie')) {
+  } else if (n.includes('coat') || n.includes('jacket') || n.includes('hoodie')) {
     theme = ART_THEMES.coat;
   } else if (n.includes('vest') || n.includes('ice') || n.includes('cool')) {
     theme = ART_THEMES.vest;
@@ -328,7 +328,7 @@ export const STARTER_CATEGORIES: CategoryItem[] = [
   { id: 'cat_beauty_care', name: 'Beauty & Care', subTags: ['Sunscreen SPF 50', 'Cooling Gel', 'Grooming'], visible: true, sortOrder: 15, isDemo: true },
   { id: 'cat_sports_fitness', name: 'Sports & Fitness', subTags: ['Gym Gloves', 'Hydration Packs', 'Cap & Visors'], visible: true, sortOrder: 16, isDemo: true },
   { id: 'cat_auto_accessories', name: 'Auto Accessories', subTags: ['Bike Seat Cover', 'Helmet Liner', 'Scooter Cover'], visible: true, sortOrder: 17, isDemo: true },
-  { id: 'cat_kerala_special', name: 'Kerala Special', subTags: ['Monsoon + Heat Kit', 'Wayanad Edition', 'Rider Combo'], visible: true, sortOrder: 18, isDemo: true },
+  { id: 'cat_kerala_special', name: 'Kerala Special', subTags: ['Sun Shield Kit', 'Wayanad Edition', 'Rider Combo'], visible: true, sortOrder: 18, isDemo: true },
 ].map(cat => ({
   ...cat,
   imageUrl: getCategoryAutoImage(cat.name),
@@ -344,7 +344,7 @@ export const STARTER_DEMO_PRODUCTS: Product[] = [
     deliveryCharge: 0,
     estimatedDeliveryDays: '3-5 Days',
     description:
-      'Reflective UPF 50+ heat-shield riding overcoat engineered for Kerala summer sun. Breathable micro-vent fabric lowers inner warmth during daily rides.',
+      'Sun-protection coat only (not a raincoat) providing up to 70% protection from harsh sunlight and heat. Handcrafted by Amal in Kenichira, Wayanad using 100% specialized fabric with zero electricity and zero batteries.',
     imageUrl: getCategoryAutoImage('Coats'),
     galleryImages: getProductAutoGallery('Amal UV Sun Overcoat', 'Coats', 'Best Seller'),
     tag: 'Best Seller',
@@ -355,7 +355,7 @@ export const STARTER_DEMO_PRODUCTS: Product[] = [
     reviewsCount: 128,
     stock: 40,
     gstPercent: 0,
-    features: ['UPF 50+ Sun Shield', 'Heat Reflective Shell', 'Breathable Mesh Lining', 'Washable & Lightweight'],
+    features: ['Up to 70% Sun & Heat Shield', '100% Fabric · Zero Power/Battery', 'Sun Protection Only (Not Raincoat)', 'Kenichira, Wayanad Original'],
   },
   {
     id: 'demo_amal_vest_1',

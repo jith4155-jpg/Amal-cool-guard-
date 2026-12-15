@@ -276,10 +276,17 @@ export default function GroceryView() {
     isMl ? pkg.malayalamTitle?.trim() || pkg.title : pkg.title;
 
   const resolveItemSelection = (item: GroceryItem) => {
+    const baseRate = getItemBaseRate(item);
     const opts =
       item.unitOptions && item.unitOptions.length > 0
         ? item.unitOptions
-        : [{ label: item.unit || '1kg', price: item.price, discountPrice: item.discountPrice }];
+        : [
+            {
+              label: item.unit || baseRate.unitLabel || '1kg',
+              price: item.price,
+              discountPrice: item.discountPrice,
+            },
+          ];
     const existingCartEntry = cart.find(c => !c.isPackage && c.itemId === item.id);
     const saved = itemSelections[item.id];
 
@@ -295,7 +302,7 @@ export default function GroceryView() {
             mode: 'preset',
             presetLabel: matchedPreset.label,
             customAmount: parsed ? String(parsed.amount) : '1',
-            customUnit: parsed ? parsed.unit : 'kg',
+            customUnit: parsed ? parsed.unit : baseRate.parsed.unit,
           };
         } else {
           const parsed = parseWeightExpression(existingCartEntry.unitLabel);
@@ -303,7 +310,7 @@ export default function GroceryView() {
             mode: 'custom',
             presetLabel: opts[0].label,
             customAmount: parsed ? String(parsed.amount) : '1',
-            customUnit: parsed ? parsed.unit : 'kg',
+            customUnit: parsed ? parsed.unit : baseRate.parsed.unit,
           };
         }
       } else {
@@ -313,7 +320,7 @@ export default function GroceryView() {
           mode: 'preset',
           presetLabel: firstOpt.label,
           customAmount: parsed ? String(parsed.amount) : '1',
-          customUnit: parsed ? parsed.unit : 'kg',
+          customUnit: parsed ? parsed.unit : baseRate.parsed.unit,
         };
       }
     }
@@ -389,6 +396,7 @@ export default function GroceryView() {
 
   const handleSelectPreset = (item: GroceryItem, opt: GroceryUnitOption) => {
     const parsed = parseWeightExpression(opt.label);
+    const fallbackUnit = getItemBaseRate(item).parsed.unit;
     const salePrice = opt.discountPrice > 0 ? opt.discountPrice : opt.price;
     const mrpPrice = Math.max(salePrice, opt.price);
     setItemSelections(prev => ({
@@ -397,7 +405,7 @@ export default function GroceryView() {
         mode: 'preset',
         presetLabel: opt.label,
         customAmount: parsed ? String(parsed.amount) : '1',
-        customUnit: parsed ? parsed.unit : 'kg',
+        customUnit: parsed ? parsed.unit : fallbackUnit,
       },
     }));
     syncCartVariantInPlace(item, opt.label, salePrice, mrpPrice);
@@ -1232,10 +1240,10 @@ export default function GroceryView() {
           <section className="space-y-2.5">
             <div className="flex items-center justify-between text-xs px-1">
               <h2 className="font-display font-extrabold text-sm sm:text-base text-[var(--text-primary)]">
-                {isMl ? 'സാധനങ്ങൾ & തൂക്കമനുസരിച്ചുള്ള വില' : 'Products · Select Weight & Live Rate'}
+                {isMl ? 'സാധനങ്ങൾ & അളവ് / എണ്ണം അനുസരിച്ചുള്ള വില' : 'Products · Weight / Qty & Live Rate'}
               </h2>
               <span className="text-[11px] font-bold text-[var(--text-muted)]">
-                {isMl ? 'വലതുവശത്ത് കൃത്യമായ വില' : 'Tap weight for instant price'}
+                {isMl ? 'തൂക്കമോ എണ്ണമോ തിരഞ്ഞെടുക്കാം' : 'Tap preset or type custom qty'}
               </span>
             </div>
 
@@ -1249,6 +1257,8 @@ export default function GroceryView() {
                   price: mrpPrice,
                   discountPrice: salePrice,
                 };
+                const baseRate = getItemBaseRate(item);
+                const isCountItem = baseRate.parsed.family === 'count';
                 const compatibleUnits = getCompatibleUnits(item);
                 const discountPct =
                   mrpPrice > salePrice && salePrice > 0
@@ -1292,7 +1302,7 @@ export default function GroceryView() {
                       </div>
                     </div>
 
-                    {/* Middle: Title & Compact Weight Strip */}
+                    {/* Middle: Title & Compact Weight/Qty Strip */}
                     <div className="space-y-1 sm:space-y-1.5 flex-1 min-w-0">
                       <div>
                         <h3
@@ -1308,11 +1318,12 @@ export default function GroceryView() {
                         )}
                       </div>
 
-                      {/* Compact Weight Strip: Quick Pills + Slim Custom Input in One Row */}
+                      {/* Compact Weight / Count Strip: Quick Pills + Slim Custom Input in One Row */}
                       <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
                         {unitOpts.map(opt => {
                           const isSelected =
-                            selection.mode === 'preset' && opt.label === unitLabel;
+                            selection.mode === 'preset' &&
+                            opt.label.toLowerCase() === unitLabel.toLowerCase();
                           return (
                             <button
                               key={opt.label}
@@ -1329,7 +1340,7 @@ export default function GroceryView() {
                           );
                         })}
 
-                        {/* Inline Custom Weight Input */}
+                        {/* Inline Custom Weight / Count Input */}
                         <div
                           className={`inline-flex items-center rounded-lg border overflow-hidden shrink-0 transition ${
                             selection.mode === 'custom'
@@ -1339,9 +1350,11 @@ export default function GroceryView() {
                         >
                           <input
                             type="number"
-                            inputMode="decimal"
-                            step="any"
-                            min="0.05"
+                            inputMode={
+                              isCountItem && selection.customUnit === 'pcs' ? 'numeric' : 'decimal'
+                            }
+                            step={isCountItem && selection.customUnit === 'pcs' ? '1' : 'any'}
+                            min={isCountItem ? '1' : '0.05'}
                             value={selection.customAmount}
                             onFocus={() => {
                               if (selection.mode !== 'custom') {
@@ -1352,13 +1365,13 @@ export default function GroceryView() {
                               }
                             }}
                             onChange={e => handleCustomAmountChange(item, e.target.value)}
-                            placeholder="Qty"
+                            placeholder={isCountItem ? '1' : 'Qty'}
                             aria-label={
                               isMl
-                                ? `${primaryName} തൂക്കം`
-                                : `Custom weight for ${primaryName}`
+                                ? `${primaryName} അളവ് / എണ്ണം`
+                                : `Custom ${isCountItem ? 'count' : 'weight'} for ${primaryName}`
                             }
-                            className="w-11 sm:w-12 h-6 px-1 text-[10.5px] font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
+                            className="w-12 sm:w-14 h-6 px-1 text-[10.5px] font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
                           />
                           <select
                             value={selection.customUnit}

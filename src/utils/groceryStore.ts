@@ -334,9 +334,13 @@ export function parseWeightExpression(rawLabel: string): ParsedWeight | null {
 }
 
 export function formatWeightLabel(amount: number, unit: GroceryUnitKind): string {
-  if (!Number.isFinite(amount) || amount <= 0) return `1 ${unit}`;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return unit === 'pcs' ? '1 pc' : unit === 'pack' ? '1 pack' : `1 ${unit}`;
+  }
   const rounded = Math.round(amount * 1000) / 1000;
   const numStr = Number.isInteger(rounded) ? String(rounded) : String(Number(rounded.toFixed(2)));
+  if (unit === 'pcs') return `${numStr} ${rounded === 1 ? 'pc' : 'pcs'}`;
+  if (unit === 'pack') return `${numStr} ${rounded === 1 ? 'pack' : 'packs'}`;
   return `${numStr} ${unit}`;
 }
 
@@ -372,7 +376,7 @@ export function getItemBaseRate(item: GroceryItem): {
         ];
 
   const preferredOpt =
-    opts.find(o => /^(1\s*(?:kg|l|pc|pcs|pack))$/i.test(o.label.trim())) || opts[0];
+    opts.find(o => /^(1\s*(?:kg|l|pc|pcs|pack|packs)|10\s*pcs)$/i.test(o.label.trim())) || opts[0];
   const parsedOpt = parseWeightExpression(preferredOpt.label) || {
     amount: 1,
     unit: 'kg' as GroceryUnitKind,
@@ -418,9 +422,9 @@ export function getItemBaseRate(item: GroceryItem): {
 
 export function getCompatibleUnits(item: GroceryItem): GroceryUnitKind[] {
   const base = getItemBaseRate(item);
-  if (base.parsed.family === 'volume') return ['L', 'ml', 'kg', 'g', 'pcs'];
-  if (base.parsed.family === 'count') return ['pcs', 'pack', 'kg', 'g', 'L', 'ml'];
-  return ['kg', 'g', 'L', 'ml', 'pcs'];
+  if (base.parsed.family === 'volume') return ['L', 'ml', 'kg', 'g'];
+  if (base.parsed.family === 'count') return ['pcs', 'pack'];
+  return ['kg', 'g', 'L', 'ml'];
 }
 
 export function calculateProportionalPrice(
@@ -482,11 +486,19 @@ export function generatePresetOptionsFromBaseRate(
           { label: '5L', normalized: 5000 },
         ]
       : parsed.family === 'count'
-        ? [
-            { label: parsed.unit === 'pack' ? '1pack' : '1pc', normalized: 1 },
-            { label: parsed.unit === 'pack' ? '2packs' : '2pcs', normalized: 2 },
-            { label: parsed.unit === 'pack' ? '4packs' : '4pcs', normalized: 4 },
-          ]
+        ? parsed.unit === 'pack'
+          ? [
+              { label: '1 pack', normalized: 1 },
+              { label: '2 packs', normalized: 2 },
+              { label: '6 packs', normalized: 6 },
+              { label: '10 packs', normalized: 10 },
+            ]
+          : [
+              { label: '1 pc', normalized: 1 },
+              { label: '6 pcs', normalized: 6 },
+              { label: '10 pcs', normalized: 10 },
+              { label: '30 pcs', normalized: 30 },
+            ]
         : [
             { label: '500g', normalized: 500 },
             { label: '1kg', normalized: 1000 },

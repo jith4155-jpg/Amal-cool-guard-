@@ -2117,8 +2117,8 @@ export function getPaymentSettings(): StorePaymentSettings {
     drop2Color: String(saved?.drop2Color || '').trim().slice(0, 30),
     drop3Color: String(saved?.drop3Color || '').trim().slice(0, 30),
     seoTitle: String(saved?.seoTitle || '').trim().slice(0, 120),
-    seoDescription: String(saved?.seoDescription || '').trim().slice(0, 320),
-    seoKeywords: String(saved?.seoKeywords || '').trim().slice(0, 500),
+    seoDescription: String(saved?.seoDescription || '').trim().slice(0, 1200),
+    seoKeywords: String(saved?.seoKeywords || '').trim().slice(0, 800),
   };
 }
 
@@ -2194,8 +2194,8 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     drop2Color: String(next.drop2Color || '').trim().slice(0, 30),
     drop3Color: String(next.drop3Color || '').trim().slice(0, 30),
     seoTitle: String(next.seoTitle || '').trim().slice(0, 120),
-    seoDescription: String(next.seoDescription || '').trim().slice(0, 320),
-    seoKeywords: String(next.seoKeywords || '').trim().slice(0, 500),
+    seoDescription: String(next.seoDescription || '').trim().slice(0, 1200),
+    seoKeywords: String(next.seoKeywords || '').trim().slice(0, 800),
   };
   safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
   notifyStoreUpdated();
