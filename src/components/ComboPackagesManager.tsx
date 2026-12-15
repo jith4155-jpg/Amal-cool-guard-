@@ -167,7 +167,7 @@ export default function ComboPackagesManager({
     if (!file) return;
     setUploadingPkgPhoto(true);
     try {
-      const compressed = await compressImageToTargetKB(file, 12);
+      const compressed = await compressImageToTargetKB(file, 60);
       const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
       const cloudUrl = await uploadDataUrlToStorage(
         compressed.dataUrl,

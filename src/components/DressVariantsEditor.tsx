@@ -78,7 +78,7 @@ export default function DressVariantsEditor({
     if (!file) return;
     setUploadingVariantId(variantId);
     try {
-      const compressed = await compressImageToTargetKB(file, 10);
+      const compressed = await compressImageToTargetKB(file, 60);
       const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
       const cloudUrl = await uploadDataUrlToStorage(
         compressed.dataUrl,

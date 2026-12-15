@@ -586,12 +586,6 @@ export default function AdminServicesTab({
               ? '✓ Local Services Section: SHOWN (ON)'
               : '✕ Local Services Section: HIDDEN (OFF)'}
           </button>
-          <a
-            href="/technician"
-            className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-sky-600 hover:bg-sky-700 text-white shadow-2xs"
-          >
-            Open Technician Portal →
-          </a>
         </div>
       </div>
 
@@ -683,7 +677,7 @@ export default function AdminServicesTab({
 
           {filteredBookings.length === 0 ? (
             <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-xs text-gray-500">
-              No service bookings found for this filter yet. Customer requests submitted on /services appear here and in the Technician Portal automatically.
+              No service bookings found for this filter yet. Customer requests submitted on /services appear here automatically.
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1473,7 +1467,7 @@ export default function AdminServicesTab({
             <div>
               <h3 className="text-sm font-extrabold text-gray-900">Local Technician Roster</h3>
               <p className="text-gray-500 mt-0.5">
-                Assign incoming service requests from Admin Panel or let technicians accept them in the Technician Portal.
+                Assign incoming service requests directly from the Admin Panel.
               </p>
             </div>
 

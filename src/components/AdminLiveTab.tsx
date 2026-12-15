@@ -433,7 +433,7 @@ export default function AdminLiveTab({
       const addedUrls: string[] = [];
       const sizeLabels: string[] = [];
       for (let i = 0; i < files.length; i++) {
-        const compressed = await compressImageToTargetKB(files[i], 10);
+        const compressed = await compressImageToTargetKB(files[i], 60);
         const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
         const cloudUrl = await uploadDataUrlToStorage(
           compressed.dataUrl,
@@ -1511,13 +1511,13 @@ export default function AdminLiveTab({
             </div>
           </div>
 
-          {/* Multi-Image Uploader (~10 KB Auto Compression) */}
+          {/* Multi-Image Uploader (Crisp ~35-80 KB Auto Compression) */}
           <div className="bg-blue-50/70 p-3.5 rounded-2xl border border-blue-200 space-y-2.5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <label className="font-extrabold text-blue-950">
                 📸 Multiple Photos for This Live Card ({itemForm.images.length}/15)
               </label>
-              <span className="text-[10px] font-bold text-blue-700">Auto-compressed ~10 KB</span>
+              <span className="text-[10px] font-bold text-blue-700">Auto-compressed ~35-80 KB</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

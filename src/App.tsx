@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import AppStorefront from './AppStorefront';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
@@ -14,8 +14,6 @@ import ProductDetails from './components/ProductDetails';
 import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
 import LocalServicesView from './components/LocalServicesView';
-import TechnicianPortal from './components/TechnicianPortal';
-import DeliveryPartnerPortal from './components/DeliveryPartnerPortal';
 import Layout from './components/Layout';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -38,8 +36,6 @@ function RoleQueryHashRedirect() {
 
     const map: Record<string, string> = {
       admin: '/admin',
-      technician: '/technician',
-      delivery: '/delivery',
       services: '/services',
       grocery: '/grocery',
       promoter: '/promoter',
@@ -116,10 +112,11 @@ export default function App() {
               <Route path="/libinamal" element={<AdminLogin />} />
               <Route path="/libinamal/dashboard" element={<AdminDashboard />} />
 
-              {/* Standalone Promoter, Technician & Delivery Partner Portals */}
+              {/* Standalone Promoter Portal */}
               <Route path="/promoter" element={<PromoterPortal />} />
-              <Route path="/technician" element={<TechnicianPortal />} />
-              <Route path="/delivery" element={<DeliveryPartnerPortal />} />
+              {/* Disabled Portals Redirect Safely to Storefront */}
+              <Route path="/technician" element={<Navigate to="/" replace />} />
+              <Route path="/delivery" element={<Navigate to="/" replace />} />
 
               {/* Customer Storefront routes with Layout */}
               <Route element={<Layout />}>

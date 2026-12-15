@@ -473,8 +473,8 @@ export default function LocalServicesView() {
                 </h2>
                 <p className="text-xs opacity-80 leading-relaxed">
                   {isMl
-                    ? 'നിങ്ങളുടെ അഭ്യർത്ഥന അഡ്മിൻ പാനലിലേക്കും ടെക്നീഷ്യൻ പോർട്ടലിലേക്കും ഉടൻ അയച്ചിട്ടുണ്ട്. ഇപ്പോൾ പണമൊന്നും നൽകേണ്ടതില്ല.'
-                    : 'Your request has been sent live to both the Admin Panel and Technician Portal. No upfront payment is required at booking.'}
+                    ? 'നിങ്ങളുടെ അഭ്യർത്ഥന അഡ്മിൻ പാനലിലേക്ക് ഉടൻ അയച്ചിട്ടുണ്ട്. ഇപ്പോൾ പണമൊന്നും നൽകേണ്ടതില്ല.'
+                    : 'Your request has been sent live to the Admin Panel. No upfront payment is required at booking.'}
                 </p>
               </div>
               <button

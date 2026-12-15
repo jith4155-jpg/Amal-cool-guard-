@@ -274,7 +274,7 @@ export default function AdminGroceryTab({
     if (!file) return;
     setUploadingPhoto(true);
     try {
-      const compressed = await compressImageToTargetKB(file, 10);
+      const compressed = await compressImageToTargetKB(file, 60);
       const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
       const cloudUrl = await uploadDataUrlToStorage(
         compressed.dataUrl,

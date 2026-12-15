@@ -16,7 +16,6 @@ import { ThemeSwitcher, useTheme } from './context/ThemeContext';
 import { useAuth } from './context/AuthContext';
 import LiveShowcaseSection from './components/LiveShowcaseSection';
 import LocationPickerModal from './components/LocationPickerModal';
-import StaffLinksModal from './components/StaffLinksModal';
 import { CardPaginationDots, MultiSlideCardMedia } from './components/MultiSlideCardMedia';
 import { getSavedLocationDisplayLabel } from './utils/locationSync';
 import { type CategoryItem, getCategoryAutoImage } from './utils/categoryArt';
@@ -71,7 +70,6 @@ export default function AppStorefront() {
     getSavedLocationDisplayLabel()
   );
   const [showLocationModal, setShowLocationModal] = useState(false);
-  const [showStaffLinksModal, setShowStaffLinksModal] = useState(false);
   const [profileAvatarFailed, setProfileAvatarFailed] = useState(false);
   const { theme } = useTheme();
   const topbarRef = useRef<HTMLDivElement | null>(null);
@@ -1161,20 +1159,7 @@ export default function AppStorefront() {
       {/* Discreet Store Footer */}
       <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6 border-t border-[var(--border-subtle)] mt-8 flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-70">
         <span>© {new Date().getFullYear()} Amal Daily Mart &amp; CoolGuard</span>
-        <button
-          type="button"
-          onClick={() => setShowStaffLinksModal(true)}
-          className="font-semibold hover:underline cursor-pointer"
-        >
-          {lang === 'ml' ? 'സ്റ്റാഫ് / പാർട്ണർ ലിങ്കുകൾ' : 'Staff / Partner Links'}
-        </button>
       </footer>
-
-      <StaffLinksModal
-        isOpen={showStaffLinksModal}
-        onClose={() => setShowStaffLinksModal(false)}
-        isMl={lang === 'ml'}
-      />
 
       {/* Interactive Live GPS & Google Maps Location Modal */}
       <LocationPickerModal
@@ -1248,22 +1233,23 @@ function StoreProductCard({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="theme-card rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex-1 flex flex-col justify-between overflow-hidden group">
-        <div>
-          <div className="relative">
+      <div className="theme-card rounded-xl sm:rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition duration-150 h-full flex-1 flex flex-col justify-between overflow-hidden group">
+        <div className="flex-1 flex flex-col">
+          <div className="relative shrink-0">
             <MultiSlideCardMedia
               images={slides}
               alt={product.name}
               linkTo={destLink}
               fallbackImage={fallbackImg}
-              aspectClass="aspect-[4/5] sm:aspect-square"
+              aspectClass="h-28 sm:h-32 md:h-40 w-full"
+              className="bg-slate-50/80 dark:bg-slate-900/40"
               autoScrollMs={4700}
               staggerDelayMs={(index % 5) * 650}
               activeIndex={slideIndex}
               onIndexChange={setSlideIndex}
             >
               {offerLabel && (
-                <span className="absolute top-2.5 left-2.5 theme-cta-btn text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs uppercase tracking-wider truncate max-w-[65%] pointer-events-none z-10">
+                <span className="absolute top-1.5 left-1.5 theme-cta-btn text-[8.5px] sm:text-[9.5px] font-extrabold px-1.5 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[70%] pointer-events-none z-10">
                   {offerLabel}
                 </span>
               )}
@@ -1274,7 +1260,7 @@ function StoreProductCard({
                   onClick={e => onToggleWishlist(e, product.id)}
                   title={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
                   aria-label={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
-                  className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center text-sm shadow-sm z-10 transition active:scale-110 border cursor-pointer ${
+                  className={`absolute top-1.5 right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs sm:text-sm shadow-xs z-10 transition active:scale-110 border cursor-pointer ${
                     isSavedInWishlist
                       ? 'bg-rose-50 text-rose-600 border-rose-200'
                       : 'theme-card hover:text-rose-500'
@@ -1285,50 +1271,69 @@ function StoreProductCard({
               )}
 
               {slides.length > 1 && (
-                <span className="absolute bottom-2.5 left-2.5 bg-slate-950/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-md backdrop-blur-xs tabular-nums pointer-events-none z-10">
+                <span className="absolute bottom-1.5 left-1.5 bg-slate-950/75 text-white text-[8.5px] sm:text-[9.5px] font-bold px-1.5 py-0.2 rounded backdrop-blur-xs tabular-nums pointer-events-none z-10">
                   {slideIndex + 1}/{slides.length}
                 </span>
               )}
             </MultiSlideCardMedia>
           </div>
 
-          <Link to={destLink} className="block p-3 sm:p-3.5 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-[0.08em] theme-accent-text truncate">
-              {product.category}
+          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2 sm:p-2.5 gap-1">
+            <div className="space-y-1">
+              <div className="h-4 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider theme-accent-text overflow-hidden">
+                <span className="truncate">{product.category}</span>
+                {totals.deliveryFee === 0 && (
+                  <span className="text-[8.5px] sm:text-[9.5px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+                    {t('freeDelivery')}
+                  </span>
+                )}
+              </div>
+
+              <h3
+                className="font-extrabold text-xs sm:text-sm leading-tight line-clamp-2 h-[1.95rem] sm:h-[2.25rem] overflow-hidden"
+                title={product.name}
+              >
+                {product.name}
+              </h3>
+
+              {/* Combined compact secondary details line (rating · reviews · delivery) */}
+              <div className="h-4 flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] tabular-nums opacity-85 whitespace-nowrap overflow-hidden">
+                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-extrabold px-1 py-0.2 rounded text-[8.5px] sm:text-[9.5px] shrink-0">
+                  {product.rating || 4.8} ★
+                </span>
+                {product.reviewsCount && (
+                  <span className="opacity-60 text-[9px] sm:text-[10px] shrink-0">({product.reviewsCount})</span>
+                )}
+                {deliveryText && (
+                  <>
+                    <span aria-hidden="true" className="opacity-40 shrink-0">·</span>
+                    <span className="opacity-75 truncate text-[9px] sm:text-[10px]">
+                      {deliveryText}
+                    </span>
+                  </>
+                )}
+                {totals.deliveryFee > 0 && (
+                  <>
+                    <span aria-hidden="true" className="opacity-40 shrink-0">·</span>
+                    <span className="opacity-75 text-[9px] sm:text-[10px] shrink-0">
+                      +₹{totals.deliveryFee}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
 
-            <h3 className="font-bold text-xs sm:text-sm leading-snug line-clamp-2 min-h-[2.3rem] sm:min-h-[2.5rem]">
-              {product.name}
-            </h3>
-
-            <div className="flex items-center gap-1.5 text-[11px] flex-wrap tabular-nums">
-              <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[10px]">
-                {product.rating || 4.8} ★
-              </span>
-              <span className="opacity-70 font-semibold">({product.reviewsCount || 45})</span>
-              <span aria-hidden="true" className="opacity-45">·</span>
-              <span className="font-semibold opacity-75 truncate">
-                {totals.deliveryFee > 0 ? `+₹${totals.deliveryFee} Del.` : t('freeDelivery')}
-              </span>
-            </div>
-
-            {deliveryText && (
-              <p className="text-[10.5px] font-medium opacity-70 truncate">
-                Delivery in {deliveryText}
-              </p>
-            )}
-
-            <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap tabular-nums">
-              <span className="font-display text-base sm:text-lg font-extrabold">
+            <div className="h-6 flex items-baseline gap-1 sm:gap-1.5 pt-0.5 whitespace-nowrap overflow-hidden tabular-nums shrink-0">
+              <span className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
                 ₹{totalWithExtras}
               </span>
               {totals.originalTotal > totalWithExtras && (
-                <span className="text-xs opacity-50 line-through">
+                <span className="text-[10px] sm:text-xs opacity-50 line-through">
                   ₹{totals.originalTotal}
                 </span>
               )}
               {discountPercent > 0 && (
-                <span className="text-[11px] font-bold text-emerald-500">
+                <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                   {discountPercent}% off
                 </span>
               )}
@@ -1337,20 +1342,23 @@ function StoreProductCard({
         </div>
 
         {showOrderNow && (
-          <Link to={destLink} className="block px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0">
-            <span className="h-9 sm:h-10 w-full theme-cta-btn font-extrabold text-xs rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap">
+          <Link to={destLink} className="block px-2 pb-2 sm:px-2.5 sm:pb-2.5 pt-0 shrink-0">
+            <span className="h-7 sm:h-8 w-full theme-cta-btn font-extrabold text-[11px] sm:text-xs rounded-lg sm:rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap cursor-pointer">
               {t('orderNow')}
             </span>
           </Link>
         )}
       </div>
 
-      {/* Pagination Dots Directly Underneath Single Multi-Slide Card */}
-      <CardPaginationDots
-        total={slides.length}
-        activeIndex={slideIndex}
-        onSelect={setSlideIndex}
-      />
+      {/* Fixed-height dot slot so single-slide and multi-slide cards keep uniform row height */}
+      <div className="h-4 flex items-center justify-center shrink-0">
+        <CardPaginationDots
+          total={slides.length}
+          activeIndex={slideIndex}
+          onSelect={setSlideIndex}
+          className="py-0"
+        />
+      </div>
     </div>
   );
 }
@@ -1368,10 +1376,10 @@ function StoreProductGrid({
     products.length === 1
       ? 'flex justify-center'
       : products.length === 2
-      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 lg:gap-5 w-full'
+      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2 sm:gap-4 lg:gap-5 w-full'
       : products.length === 3
-      ? 'grid grid-cols-2 md:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 lg:gap-5 w-full'
-      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5 w-full';
+      ? 'grid grid-cols-2 md:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 lg:gap-5 w-full'
+      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4 lg:gap-5 w-full';
 
   return (
     <div className={containerClass}>

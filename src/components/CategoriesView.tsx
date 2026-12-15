@@ -520,56 +520,66 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
 
   return (
     <div className="flex flex-col h-full">
-      <div className="theme-card rounded-xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition flex-1 flex flex-col justify-between overflow-hidden group">
-        <div>
+      <div className="theme-card rounded-xl sm:rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition h-full flex-1 flex flex-col justify-between overflow-hidden group">
+        <div className="flex-1 flex flex-col">
           <MultiSlideCardMedia
             images={slides}
             alt={product.name}
             linkTo={destLink}
             fallbackImage={fallbackImg}
-            aspectClass="aspect-[4/5] sm:aspect-square"
+            aspectClass="h-28 sm:h-32 md:h-40 w-full"
+            className="bg-slate-50/80 dark:bg-slate-900/40 shrink-0"
             autoScrollMs={4600}
             staggerDelayMs={(index % 5) * 650}
             activeIndex={slideIndex}
             onIndexChange={setSlideIndex}
           >
             {product.tag && (
-              <span className="absolute top-2 left-2 theme-cta-btn text-[9.5px] font-bold px-2 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none z-10">
+              <span className="absolute top-1.5 left-1.5 theme-cta-btn text-[8.5px] sm:text-[9.5px] font-extrabold px-1.5 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none z-10">
                 {product.tag}
+              </span>
+            )}
+            {slides.length > 1 && (
+              <span className="absolute bottom-1.5 left-1.5 bg-slate-950/75 text-white text-[8.5px] sm:text-[9.5px] font-bold px-1.5 py-0.2 rounded backdrop-blur-xs tabular-nums pointer-events-none z-10">
+                {slideIndex + 1}/{slides.length}
               </span>
             )}
           </MultiSlideCardMedia>
 
-          <Link to={destLink} className="block p-2.5 sm:p-3 space-y-1">
-            <div className="flex items-center justify-between gap-1 text-[10px] font-bold opacity-65">
-              <span className="uppercase tracking-wider truncate">
-                {product.sectionLabel ? `${product.category} · ${product.sectionLabel}` : product.category}
-              </span>
-              {slides.length > 1 && (
-                <span className="shrink-0 tabular-nums">{slides.length} photos</span>
-              )}
+          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2 sm:p-2.5 gap-1">
+            <div className="space-y-1">
+              <div className="h-4 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] font-bold opacity-65 overflow-hidden">
+                <span className="uppercase tracking-wider truncate">
+                  {product.sectionLabel ? `${product.category} · ${product.sectionLabel}` : product.category}
+                </span>
+              </div>
+
+              <h3
+                className="font-extrabold text-xs sm:text-[13px] leading-tight line-clamp-2 h-[1.95rem] sm:h-[2.1rem] overflow-hidden"
+                title={product.name}
+              >
+                {product.name}
+              </h3>
+
+              <div className="h-4 flex items-center gap-1.5 text-[10px] sm:text-[10.5px] tabular-nums whitespace-nowrap overflow-hidden">
+                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-extrabold px-1 py-0.2 rounded text-[8.5px] sm:text-[9.5px] shrink-0">
+                  {product.rating || 4.8} ★
+                </span>
+                <span className="opacity-65 font-semibold text-[9px] sm:text-[10px] shrink-0">
+                  ({product.reviewsCount || 45})
+                </span>
+              </div>
             </div>
 
-            <h3 className="font-bold text-xs sm:text-[13px] leading-snug line-clamp-2 min-h-[2.1rem]">
-              {product.name}
-            </h3>
-
-            <div className="flex items-center gap-1.5 text-[10.5px] tabular-nums">
-              <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[9.5px]">
-                {product.rating || 4.8} ★
-              </span>
-              <span className="opacity-65 font-semibold">({product.reviewsCount || 45})</span>
-            </div>
-
-            <div className="flex items-baseline gap-1.5 pt-0.5 flex-wrap tabular-nums">
+            <div className="h-6 flex items-baseline gap-1 sm:gap-1.5 pt-0.5 whitespace-nowrap overflow-hidden tabular-nums shrink-0">
               <span className="font-display text-sm sm:text-base font-extrabold">₹{totalWithExtras}</span>
               {totals.originalTotal > totalWithExtras && (
-                <span className="text-[11px] opacity-50 line-through">
+                <span className="text-[10px] sm:text-[11px] opacity-50 line-through">
                   ₹{totals.originalTotal}
                 </span>
               )}
               {discountPercent > 0 && (
-                <span className="text-[10.5px] font-bold text-emerald-500">
+                <span className="text-[10px] sm:text-[10.5px] font-bold text-emerald-500">
                   {discountPercent}% off
                 </span>
               )}
@@ -578,11 +588,14 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
         </div>
       </div>
 
-      <CardPaginationDots
-        total={slides.length}
-        activeIndex={slideIndex}
-        onSelect={setSlideIndex}
-      />
+      <div className="h-4 flex items-center justify-center shrink-0">
+        <CardPaginationDots
+          total={slides.length}
+          activeIndex={slideIndex}
+          onSelect={setSlideIndex}
+          className="py-0"
+        />
+      </div>
     </div>
   );
 }
@@ -615,10 +628,10 @@ function ProductResultGrid({
     products.length === 1
       ? 'flex justify-center'
       : products.length === 2
-      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2.5 sm:gap-4 w-full'
+      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2 sm:gap-4 w-full'
       : products.length === 3
-      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2.5 sm:gap-4 w-full'
-      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 w-full';
+      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 w-full'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4 w-full';
 
   return (
     <div className={gridClass}>

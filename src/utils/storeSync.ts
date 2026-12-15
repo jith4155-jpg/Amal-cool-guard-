@@ -671,17 +671,17 @@ export function getImageExtensionFromDataUrl(dataUrl: string): 'webp' | 'jpg' {
 }
 
 /**
- * Compresses any uploaded image (large high-res or small thumbnail) on the client side using Canvas
- * so the resulting JPEG/WebP Data URL is as close to targetKB (~10 KB by default) as possible
- * without failing upload or distorting aspect ratio.
+ * Compresses any uploaded image on the client side using Canvas
+ * with balanced clarity (max 800px, quality ~0.78, typically ~35-80 KB)
+ * keeping storage usage low while preserving crisp, readable product details.
  */
 export async function compressImageToTargetKB(
   file: File,
-  targetKB = 10
+  targetKB = 60
 ): Promise<{ dataUrl: string; sizeKB: number; mimeType: 'image/webp' | 'image/jpeg' }> {
-  const safeTarget = Math.max(4, targetKB);
-  const toleranceLow = Math.max(4, safeTarget * 0.8);
-  const toleranceHigh = safeTarget + 1.5;
+  const safeTarget = Math.max(35, targetKB);
+  const toleranceLow = Math.max(25, Math.round(safeTarget * 0.58));
+  const toleranceHigh = Math.max(80, safeTarget + 20);
 
   return new Promise((resolve, reject) => {
     let objectUrl = '';
@@ -704,8 +704,8 @@ export async function compressImageToTargetKB(
 
     const processLoadedImage = (sourceUrl: string) => {
       try {
-        const naturalW = img.naturalWidth || img.width || 480;
-        const naturalH = img.naturalHeight || img.height || 480;
+        const naturalW = img.naturalWidth || img.width || 800;
+        const naturalH = img.naturalHeight || img.height || 800;
         const webpOk = supportsCanvasWebP();
 
         const renderCandidate = (
@@ -761,8 +761,8 @@ export async function compressImageToTargetKB(
           mime: 'image/webp' | 'image/jpeg',
           allowUpscale: boolean
         ) => {
-          let lo = 0.12;
-          let hi = 0.94;
+          let lo = 0.52;
+          let hi = 0.86;
           let bestUnder = renderCandidate(dim, lo, mime, allowUpscale);
           let bestOverall = bestUnder;
 
@@ -782,45 +782,33 @@ export async function compressImageToTargetKB(
             }
           }
 
-          // Pick closest candidate near targetKB, preferring <= toleranceHigh
           return bestUnder.kb <= toleranceHigh &&
-            Math.abs(bestUnder.kb - safeTarget) <= Math.abs(bestOverall.kb - safeTarget) + 0.8
+            Math.abs(bestUnder.kb - safeTarget) <= Math.abs(bestOverall.kb - safeTarget) + 5
             ? bestUnder
             : bestOverall;
         };
 
-        // Small source image handling: normalize cleanly so tiny photos stay crisp near ~10 KB
-        const initialCandidate = renderCandidate(
-          360,
-          0.88,
-          webpOk ? 'image/webp' : 'image/jpeg',
-          false
-        );
+        const preferredMime: 'image/webp' | 'image/jpeg' = webpOk ? 'image/webp' : 'image/jpeg';
+
+        // Primary clarity pass: max 800px at quality 0.78 (no forced upscaling or blurring)
+        const initialCandidate = renderCandidate(800, 0.78, preferredMime, false);
         if (initialCandidate.kb <= toleranceHigh) {
-          const smallDims = [360, 440, 520, 280];
-          let bestSmall = initialCandidate;
-          for (const dim of smallDims) {
-            const cand = searchMimeForTarget(dim, webpOk ? 'image/webp' : 'image/jpeg', true);
-            if (
-              cand.kb <= toleranceHigh + 1 &&
-              Math.abs(cand.kb - safeTarget) < Math.abs(bestSmall.kb - safeTarget)
-            ) {
-              bestSmall = cand;
-            }
-            if (bestSmall.kb >= toleranceLow && bestSmall.kb <= toleranceHigh) break;
-          }
           cleanup();
-          resolve({ dataUrl: bestSmall.url, sizeKB: bestSmall.kb, mimeType: bestSmall.mime });
+          resolve({
+            dataUrl: initialCandidate.url,
+            sizeKB: initialCandidate.kb,
+            mimeType: initialCandidate.mime,
+          });
           return;
         }
 
-        // Large / normal high-resolution image handling: evaluate WebP & JPEG across balanced sizes
-        const dimLadder = [520, 440, 360, 300, 240, 180, 140];
+        // Larger / detailed image: step gently down from 800px preserving best clarity inside ~35-80 KB
+        const dimLadder = [800, 720, 640, 560, 480];
         const codecs: ('image/webp' | 'image/jpeg')[] = webpOk
           ? ['image/webp', 'image/jpeg']
           : ['image/jpeg'];
 
-        let chosen = renderCandidate(280, 0.5, codecs[0], false);
+        let chosen = initialCandidate;
 
         for (const dim of dimLadder) {
           for (const codec of codecs) {
@@ -828,7 +816,6 @@ export async function compressImageToTargetKB(
             const candDist = Math.abs(cand.kb - safeTarget);
             const chosenDist = Math.abs(chosen.kb - safeTarget);
 
-            // Prefer crisp resolution inside [toleranceLow, toleranceHigh]
             const candInBand = cand.kb >= toleranceLow && cand.kb <= toleranceHigh;
             const chosenInBand = chosen.kb >= toleranceLow && chosen.kb <= toleranceHigh;
 
@@ -838,6 +825,8 @@ export async function compressImageToTargetKB(
               if (cand.dim > chosen.dim || (cand.dim === chosen.dim && candDist < chosenDist)) {
                 chosen = cand;
               }
+            } else if (!chosenInBand && cand.kb <= toleranceHigh && chosen.kb > toleranceHigh) {
+              chosen = cand;
             } else if (!chosenInBand && candDist < chosenDist) {
               chosen = cand;
             }
@@ -847,11 +836,11 @@ export async function compressImageToTargetKB(
           }
         }
 
-        // Absolute fallback: ensure we never exceed reasonable size if image is extremely noisy
-        if (chosen.kb > Math.max(18, safeTarget * 1.8)) {
-          const ultraCompact = renderCandidate(140, 0.2, webpOk ? 'image/webp' : 'image/jpeg', false);
-          if (ultraCompact.kb < chosen.kb) {
-            chosen = ultraCompact;
+        // Gentle cap fallback if an image is unusually noisy
+        if (chosen.kb > Math.max(95, safeTarget * 1.6)) {
+          const compactFallback = renderCandidate(480, 0.55, preferredMime, false);
+          if (compactFallback.kb < chosen.kb) {
+            chosen = compactFallback;
           }
         }
 
@@ -900,17 +889,16 @@ export async function compressImageToTargetKB(
 }
 
 /**
- * Resizes and compresses an uploaded image into a requested KB band.
- * For product/category uploads targeting ~10 KB (maxKB <= 15), delegates directly to compressImageToTargetKB.
+ * Resizes and compresses an uploaded image into a balanced KB band (~35-80 KB by default).
  */
 export async function compressProductImageToRange(
   file: File,
-  minKB = 8,
-  maxKB = 12
+  minKB = 35,
+  maxKB = 80
 ): Promise<{ dataUrl: string; sizeKB: number }> {
-  if (maxKB <= 15) {
+  if (maxKB <= 100) {
     const target = Math.round(((minKB + maxKB) / 2) * 10) / 10;
-    const res = await compressImageToTargetKB(file, target || 10);
+    const res = await compressImageToTargetKB(file, target || 60);
     return { dataUrl: res.dataUrl, sizeKB: res.sizeKB };
   }
 

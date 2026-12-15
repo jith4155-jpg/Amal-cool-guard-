@@ -36,7 +36,6 @@ import AdminGroceryTab from './AdminGroceryTab';
 import AdminServicesTab from './AdminServicesTab';
 import AdminBundleTab from './AdminBundleTab';
 import AdminQuickListTab from './AdminQuickListTab';
-import RolePortalSwitcher from './RolePortalSwitcher';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -281,7 +280,8 @@ export default function AdminDashboard() {
     | 'quicklist'
     | 'promoters'
     | 'payments'
-  >('orders');
+    | null
+  >(null);
 
   // Toast feedback state (replaces blocked window.alert)
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -1392,7 +1392,7 @@ export default function AdminDashboard() {
     }
   };
 
-  // Auto-compressed ~10 KB image compressor + direct Firebase Storage upload
+  // Balanced high-clarity image compressor (~35-80 KB) + direct Firebase Storage upload
   const handleImageFileUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     target: 'newMain' | 'newGallery' | 'editMain' | 'editGallery' | 'newCat' | 'editCat' | 'quickNewCat'
@@ -1404,7 +1404,7 @@ export default function AdminDashboard() {
     try {
       const uploadedOrCompressed: { url: string; sizeKB: number; isCloud: boolean }[] = [];
       for (let i = 0; i < files.length; i++) {
-        const result = await compressImageToTargetKB(files[i], 10);
+        const result = await compressImageToTargetKB(files[i], 60);
         const folder =
           target === 'newCat' || target === 'editCat' || target === 'quickNewCat'
             ? 'categories'
@@ -2920,61 +2920,78 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         </div>
       </header>
 
-      <RolePortalSwitcher
-        activeRole="admin"
-        variant="portal"
-        className="rounded-2xl mb-6 border shadow-sm"
-      />
+      {/* Analytics Summary Bar (Shown on Main Category Menu) */}
+      {!activeTab && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
+            <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center text-lg font-bold">📦</div>
+            <div>
+              <p className="text-[11px] font-bold text-gray-500">Total Bookings</p>
+              <p className="text-xl font-extrabold text-gray-900">{orders.length}</p>
+            </div>
+          </div>
 
-      {/* Analytics Summary Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
-          <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center text-lg font-bold">📦</div>
-          <div>
-            <p className="text-[11px] font-bold text-gray-500">Total Bookings</p>
-            <p className="text-xl font-extrabold text-gray-900">{orders.length}</p>
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 bg-amber-50/40 flex items-center gap-3">
+            <div className="w-10 h-10 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-lg font-bold animate-pulse">⏳</div>
+            <div>
+              <p className="text-[11px] font-bold text-amber-800">Pending Approval</p>
+              <p className="text-xl font-extrabold text-amber-900">{pendingCount}</p>
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-green-200 bg-green-50/40 flex items-center gap-3">
+            <div className="w-10 h-10 bg-green-100 text-green-700 rounded-xl flex items-center justify-center text-lg font-bold">💰</div>
+            <div>
+              <p className="text-[11px] font-bold text-green-800">Confirmed Revenue</p>
+              <p className="text-xl font-extrabold text-green-900">₹{totalRevenue}</p>
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
+            <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center text-lg font-bold">🏷️</div>
+            <div>
+              <p className="text-[11px] font-bold text-gray-500">Active Products</p>
+              <p className="text-xl font-extrabold text-gray-900">{products.length}</p>
+            </div>
           </div>
         </div>
+      )}
 
-        <div className="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 bg-amber-50/40 flex items-center gap-3">
-          <div className="w-10 h-10 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-lg font-bold animate-pulse">⏳</div>
-          <div>
-            <p className="text-[11px] font-bold text-amber-800">Pending Approval</p>
-            <p className="text-xl font-extrabold text-amber-900">{pendingCount}</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl shadow-sm border border-green-200 bg-green-50/40 flex items-center gap-3">
-          <div className="w-10 h-10 bg-green-100 text-green-700 rounded-xl flex items-center justify-center text-lg font-bold">💰</div>
-          <div>
-            <p className="text-[11px] font-bold text-green-800">Confirmed Revenue</p>
-            <p className="text-xl font-extrabold text-green-900">₹{totalRevenue}</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
-          <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center text-lg font-bold">🏷️</div>
-          <div>
-            <p className="text-[11px] font-bold text-gray-500">Active Products</p>
-            <p className="text-xl font-extrabold text-gray-900">{products.length}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs Navigation */}
-      <div className="flex gap-2 overflow-x-auto pb-2 mb-6">
-        {[
-          { id: 'orders', label: '📦 Customer Orders', badge: pendingCount ? `${pendingCount} Pending` : `${orders.length}` },
-          { id: 'customers', label: '👥 Registered Customers', badge: 'Manage' },
-          { id: 'products', label: '🏷️ Products & Multi-Images', badge: `${products.length}` },
-          { id: 'reviews', label: '⭐ Ratings & Reviews', badge: `${customerReviews.length}` },
+      {/* Admin Categories Menu OR Single Active Category Header */}
+      {(() => {
+        const adminCategories = [
           {
-            id: 'live',
-            label: '🔴 Live Sale & Offers',
-            badge: liveConfig.active ? `${liveItems.length} LIVE` : `OFF (${liveItems.length})`,
+            id: 'orders' as const,
+            label: '📦 Customer Orders',
+            badge: pendingCount ? `${pendingCount} Pending` : `${orders.length}`,
+            badgeTone: pendingCount ? 'amber' : 'neutral',
           },
           {
-            id: 'grocery',
+            id: 'customers' as const,
+            label: '👥 Registered Customers',
+            badge: 'Manage',
+            badgeTone: 'neutral',
+          },
+          {
+            id: 'products' as const,
+            label: '🏷️ Products & Multi-Images',
+            badge: `${products.length}`,
+            badgeTone: 'neutral',
+          },
+          {
+            id: 'reviews' as const,
+            label: '⭐ Ratings & Reviews',
+            badge: `${customerReviews.length}`,
+            badgeTone: 'neutral',
+          },
+          {
+            id: 'live' as const,
+            label: '🔴 Live Sale & Offers',
+            badge: liveConfig.active ? `${liveItems.length} LIVE` : `OFF (${liveItems.length})`,
+            badgeTone: liveConfig.active ? 'emerald' : 'muted',
+          },
+          {
+            id: 'grocery' as const,
             label: '🛒 Grocery & Daily Mart',
             badge:
               paymentSettings.showGrocerySection !== false &&
@@ -2982,9 +2999,15 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               paymentSettings.enableGroceryTab !== false
                 ? 'SHOWN'
                 : 'HIDDEN',
+            badgeTone:
+              paymentSettings.showGrocerySection !== false &&
+              paymentSettings.groceryEnabled !== false &&
+              paymentSettings.enableGroceryTab !== false
+                ? 'emerald'
+                : 'muted',
           },
           {
-            id: 'services',
+            id: 'services' as const,
             label: '🛠️ Local Services & Repair',
             badge:
               paymentSettings.showServicesSection !== false &&
@@ -2992,40 +3015,128 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               paymentSettings.enableServicesTab !== false
                 ? 'SHOWN'
                 : 'HIDDEN',
+            badgeTone:
+              paymentSettings.showServicesSection !== false &&
+              paymentSettings.servicesEnabled !== false &&
+              paymentSettings.enableServicesTab !== false
+                ? 'emerald'
+                : 'muted',
           },
           {
-            id: 'bundles',
+            id: 'bundles' as const,
             label: '🎁 Custom Bundles',
             badge: paymentSettings.enableBundleBuilder !== false ? 'SHOWN' : 'HIDDEN',
+            badgeTone: paymentSettings.enableBundleBuilder !== false ? 'emerald' : 'muted',
           },
           {
-            id: 'quicklist',
+            id: 'quicklist' as const,
             label: '📝 Quick List Orders',
             badge: paymentSettings.enableQuickList !== false ? 'SHOWN' : 'HIDDEN',
+            badgeTone: paymentSettings.enableQuickList !== false ? 'emerald' : 'muted',
           },
-          { id: 'promoters', label: '🤝 Affiliates & Promoters', badge: `${Object.keys(promotersMap).length}` },
-          { id: 'payments', label: '💳 Store & Payment Settings', badge: 'Controls' },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-5 py-3 rounded-2xl font-bold text-xs shadow-sm transition flex items-center gap-2 whitespace-nowrap ${
-              activeTab === tab.id
-                ? 'bg-blue-600 text-white ring-2 ring-blue-300'
-                : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
-            }`}
-          >
-            <span>{tab.label}</span>
+          {
+            id: 'promoters' as const,
+            label: '🤝 Affiliates & Promoters',
+            badge: `${Object.keys(promotersMap).length}`,
+            badgeTone: 'neutral',
+          },
+          {
+            id: 'payments' as const,
+            label: '💳 Store & Payment Settings',
+            badge: 'Controls',
+            badgeTone: 'neutral',
+          },
+        ];
+
+        const badgeClassForTone = (tone: string) => {
+          if (tone === 'emerald') {
+            return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+          }
+          if (tone === 'amber') {
+            return 'bg-amber-100 text-amber-900 border border-amber-200';
+          }
+          if (tone === 'muted') {
+            return 'bg-slate-100 text-slate-500 border border-slate-200';
+          }
+          return 'bg-slate-100 text-slate-700 border border-slate-200';
+        };
+
+        const activeCategory = adminCategories.find(c => c.id === activeTab) || null;
+
+        if (!activeCategory) {
+          return (
+            <section aria-label="Admin Categories Menu" className="max-w-xl mx-auto pb-8">
+              <div className="text-center mb-4">
+                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+                  Admin Categories
+                </h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Select a section below to view and manage controls
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {adminCategories.map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full min-h-[54px] px-4 py-3 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-200 shadow-2xs transition flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <span className="font-extrabold text-xs sm:text-sm text-slate-900 truncate">
+                      {tab.label}
+                    </span>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap ${badgeClassForTone(
+                          tab.badgeTone
+                        )}`}
+                      >
+                        {tab.badge}
+                      </span>
+                      <span aria-hidden="true" className="text-slate-400 font-bold text-sm">
+                        →
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        }
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 mb-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab(null);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition"
+              >
+                ← Back to Categories
+              </button>
+              <h2 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">
+                {activeCategory.label}
+              </h2>
+            </div>
+
             <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
-                activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-              }`}
+              className={`text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap shrink-0 ${badgeClassForTone(
+                activeCategory.badgeTone
+              )}`}
             >
-              {tab.badge}
+              {activeCategory.badge}
             </span>
-          </button>
-        ))}
-      </div>
+          </div>
+        );
+      })()}
 
       {/* TAB 1: CUSTOMER ORDERS */}
       {activeTab === 'orders' && (
@@ -4073,7 +4184,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   </div>
                   <div className="flex flex-col gap-1 shrink-0">
                     <label
-                      title="Upload Category Image (auto-compressed ~10 KB)"
+                      title="Upload Category Image (balanced clarity ~35-80 KB)"
                       className="inline-flex items-center justify-center gap-1.5 bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-gray-800 hover:bg-blue-50 hover:border-blue-300 cursor-pointer whitespace-nowrap transition shadow-2xs"
                     >
                       <span>📷 Category Image</span>
@@ -4086,7 +4197,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     </label>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-semibold text-blue-700 whitespace-nowrap">
-                        {newCategoryImage.trim() ? 'Custom photo (~10 KB)' : 'Auto-matched art'}
+                        {newCategoryImage.trim() ? 'Custom photo (crisp compressed)' : 'Auto-matched art'}
                       </span>
                       {newCategoryImage.trim() && (
                         <button
@@ -5050,7 +5161,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                 <div className="col-span-1 md:col-span-2 bg-blue-50/60 p-4 rounded-2xl border border-blue-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="block font-bold text-blue-900">
-                      Main Product Image (Auto-Compressed ~10 KB):
+                      Main Product Image (Crisp &amp; Optimized ~35-80 KB):
                     </label>
                     <div className="flex items-center gap-2">
                       <button
@@ -5082,7 +5193,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <span className="text-[10px] font-bold text-gray-500 block mb-1">Upload Photo File (Auto-compressed ~10 KB):</span>
+                      <span className="text-[10px] font-bold text-gray-500 block mb-1">Upload Photo File (Crisp &amp; Optimized ~35-80 KB):</span>
                       <input
                         type="file"
                         accept="image/*"

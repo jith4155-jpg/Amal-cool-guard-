@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db, mapServiceBookingFromDb } from '../firebase';
 import { LanguageSelector, useLanguage } from '../context/LanguageContext';
-import RolePortalSwitcher from './RolePortalSwitcher';
 import PorterRouteCard from './PorterRouteCard';
 import {
   COMMON_WORK_PRESETS,
@@ -569,8 +568,6 @@ export default function TechnicianPortal() {
           </div>
         </div>
       </header>
-
-      <RolePortalSwitcher activeRole="technician" isMl={isMl} variant="portal" />
 
       {toastMsg && (
         <div className="fixed top-16 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-extrabold">
