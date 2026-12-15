@@ -15,14 +15,75 @@ import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
 import LocalServicesView from './components/LocalServicesView';
 import Layout from './components/Layout';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from './firebase';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+import { applySeoMetadataToHead } from './utils/seoManager';
 import {
   getPaymentSettings,
   isGrocerySectionEnabled,
+  isPaymentSettingsDirty,
   isServicesSectionEnabled,
+  savePaymentSettingsSync,
+  type StorePaymentSettings,
 } from './utils/storeSync';
+
+function SeoHeadSync() {
+  const location = useLocation();
+
+  useEffect(() => {
+    applySeoMetadataToHead(getPaymentSettings());
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const syncLocalSeo = () => {
+      if (!isMounted) return;
+      applySeoMetadataToHead(getPaymentSettings());
+    };
+    window.addEventListener('amal_store_updated', syncLocalSeo);
+    window.addEventListener('storage', syncLocalSeo);
+
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'payment'),
+      snap => {
+        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
+        const remote = snap.data() as Partial<StorePaymentSettings>;
+        const current = getPaymentSettings();
+        const nextSeoChanged =
+          String(current.seoTitle || '') !== String(remote.seoTitle || '') ||
+          String(current.seoDescription || '') !== String(remote.seoDescription || '') ||
+          String(current.seoKeywords || '') !== String(remote.seoKeywords || '') ||
+          String(current.pickupName || '') !== String(remote.pickupName || '') ||
+          String(current.storeBaseUrl || '') !== String(remote.storeBaseUrl || '');
+
+        if (nextSeoChanged) {
+          const merged = savePaymentSettingsSync({
+            ...current,
+            ...remote,
+          });
+          applySeoMetadataToHead(merged);
+        } else {
+          applySeoMetadataToHead({ ...current, ...remote });
+        }
+      },
+      () => {
+        // Keep cached SEO metadata if offline
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      unsub();
+      window.removeEventListener('amal_store_updated', syncLocalSeo);
+      window.removeEventListener('storage', syncLocalSeo);
+    };
+  }, []);
+
+  return null;
+}
 
 function RoleQueryHashRedirect() {
   const location = useLocation();
@@ -104,6 +165,7 @@ export default function App() {
             </div>
           )}
           <BrowserRouter>
+            <SeoHeadSync />
             <RoleQueryHashRedirect />
             <Routes>
               {/* Standalone Role & Staff Routes */}

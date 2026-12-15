@@ -140,6 +140,9 @@ export interface StorePaymentSettings {
   courierApiKey?: string;
   courierApiMode?: 'live' | 'test';
   courierWebhookSecret?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
 }
 
 export type CourierProvider =
@@ -389,6 +392,9 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   courierApiKey: '',
   courierApiMode: 'live',
   courierWebhookSecret: '',
+  seoTitle: '',
+  seoDescription: '',
+  seoKeywords: '',
 };
 
 const LEGACY_DEFAULT_SECTION_TITLES = new Set([
@@ -2110,6 +2116,9 @@ export function getPaymentSettings(): StorePaymentSettings {
     drop1Color: String(saved?.drop1Color || '').trim().slice(0, 30),
     drop2Color: String(saved?.drop2Color || '').trim().slice(0, 30),
     drop3Color: String(saved?.drop3Color || '').trim().slice(0, 30),
+    seoTitle: String(saved?.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(saved?.seoDescription || '').trim().slice(0, 320),
+    seoKeywords: String(saved?.seoKeywords || '').trim().slice(0, 500),
   };
 }
 
@@ -2184,6 +2193,9 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     drop1Color: String(next.drop1Color || '').trim().slice(0, 30),
     drop2Color: String(next.drop2Color || '').trim().slice(0, 30),
     drop3Color: String(next.drop3Color || '').trim().slice(0, 30),
+    seoTitle: String(next.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(next.seoDescription || '').trim().slice(0, 320),
+    seoKeywords: String(next.seoKeywords || '').trim().slice(0, 500),
   };
   safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
   notifyStoreUpdated();

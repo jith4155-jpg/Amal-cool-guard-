@@ -280,6 +280,7 @@ service cloud.firestore {
           'sectionTitlesCustomized', 'drop1Color', 'drop2Color', 'drop3Color',
           'categoryCommissions', 'productCommissions', 'defaultTheme',
           'courierProvider', 'courierDefaultProvider', 'courierApiKey', 'courierApiMode', 'courierWebhookSecret',
+          'seoTitle', 'seoDescription', 'seoKeywords',
           'updatedAt'
         ]) &&
         isOptBool(data, 'enableCOD') &&
@@ -319,7 +320,10 @@ service cloud.firestore {
         (!('defaultTheme' in data) || data.defaultTheme == null || data.defaultTheme in ['dark', 'light', 'midnight', 'forest', 'warm']) &&
         (!('categoryCommissions' in data) || data.categoryCommissions == null || (data.categoryCommissions is map && data.categoryCommissions.size() <= 150)) &&
         (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200)) &&
-        (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']);
+        (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']) &&
+        isOptString(data, 'seoTitle', 120) &&
+        isOptString(data, 'seoDescription', 320) &&
+        isOptString(data, 'seoKeywords', 500);
     }
 
     function isValidLiveSetting(data) {

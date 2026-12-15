@@ -36,8 +36,10 @@ import AdminGroceryTab from './AdminGroceryTab';
 import AdminServicesTab from './AdminServicesTab';
 import AdminBundleTab from './AdminBundleTab';
 import AdminQuickListTab from './AdminQuickListTab';
+import AdminSeoBox from './AdminSeoBox';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
+import { hasCustomSeoDetails } from '../utils/seoManager';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
 import {
   buildFeaturesFromSpecs,
@@ -46,7 +48,7 @@ import {
   resolveActiveSpecType,
   type ProductSpecDraft,
 } from '../utils/categorySpecs';
-import { ThemeSwitcher, THEME_OPTIONS, useTheme, type AppTheme } from '../context/ThemeContext';
+import { THEME_OPTIONS, useTheme, type AppTheme } from '../context/ThemeContext';
 import {
   type CategoryItem,
   getCategoryAutoImage,
@@ -254,6 +256,9 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     courierApiKey: String(settings.courierApiKey || '').trim().slice(0, 500),
     courierApiMode: settings.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(settings.courierWebhookSecret || '').trim().slice(0, 200),
+    seoTitle: String(settings.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(settings.seoDescription || '').trim().slice(0, 320),
+    seoKeywords: String(settings.seoKeywords || '').trim().slice(0, 500),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -279,6 +284,7 @@ export default function AdminDashboard() {
     | 'bundles'
     | 'quicklist'
     | 'promoters'
+    | 'seo'
     | 'payments'
     | null
   >(null);
@@ -2849,7 +2855,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
   const cleanShareDomain = getCleanStoreBaseUrl();
 
   return (
-    <div className="min-h-screen bg-gray-100 p-3 md:p-8 pb-20">
+    <div className="min-h-screen bg-gray-100 p-2.5 md:p-6 pb-16">
       {/* Floating Toast Notification */}
       {toast && (
         <div
@@ -2866,30 +2872,20 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         </div>
       )}
 
-      {/* Top Bar */}
-      <header className="bg-slate-900 text-white p-5 rounded-2xl shadow-xl mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">🛡️</span>
-            <h1 className="text-xl md:text-2xl font-black tracking-tight">AMAL COOLGUARD ADMIN PANEL</h1>
+      {/* Compact Top Bar */}
+      <header className="bg-slate-900 text-white p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-md mb-2.5 sm:mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-base sm:text-lg">🛡️</span>
+            <h1 className="text-sm sm:text-lg font-black tracking-tight truncate">
+              AMAL COOLGUARD ADMIN
+            </h1>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Full Control Panel: Products, Multi-Images, Orders, Customers, Promoters & Store Settings
+          <p className="text-[10.5px] sm:text-xs text-slate-400 leading-tight mt-0.5 truncate">
+            Products, Orders, Customers &amp; Store Settings
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setShowPickupQuickModal(true)}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <span>📍</span>
-            <span>Address</span>
-          </button>
-          <ThemeSwitcher />
-          <span className="bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold px-2.5 py-1.5 rounded-xl">
-            ✓ Admin Active
-          </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => {
@@ -2900,11 +2896,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               fetchCategories();
               showToast('✓ Storefront data synced!');
             }}
-            className="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-3 py-2 rounded-xl text-slate-200 border border-slate-700 cursor-pointer"
+            className="bg-slate-800 hover:bg-slate-700 text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-slate-200 border border-slate-700 cursor-pointer whitespace-nowrap"
           >
             🔄 Sync Data
           </button>
-          <a href="/" className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow">
+          <a
+            href="/"
+            className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg shadow whitespace-nowrap"
+          >
             🏠 Visit Storefront
           </a>
           <button
@@ -2913,45 +2912,69 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               localStorage.removeItem('amal_admin_auth');
               navigate('/libinamal');
             }}
-            className="bg-red-900/80 hover:bg-red-800 text-white text-xs font-bold px-3 py-2 rounded-xl border border-red-700/60 shadow cursor-pointer"
+            className="bg-red-900/80 hover:bg-red-800 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-red-700/60 shadow cursor-pointer whitespace-nowrap"
           >
             🚪 Logout
           </button>
         </div>
       </header>
 
-      {/* Analytics Summary Bar (Shown on Main Category Menu) */}
+      {/* Slim Analytics Summary Strip (Shown on Main Category Menu) */}
       {!activeTab && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center text-lg font-bold">📦</div>
-            <div>
-              <p className="text-[11px] font-bold text-gray-500">Total Bookings</p>
-              <p className="text-xl font-extrabold text-gray-900">{orders.length}</p>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+          <div className="bg-white px-2.5 py-2 rounded-xl shadow-2xs border border-gray-200 flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm font-bold shrink-0">
+              📦
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-gray-500 leading-tight truncate">
+                Total Bookings
+              </p>
+              <p className="text-sm sm:text-base font-extrabold text-gray-900 leading-tight tabular-nums">
+                {orders.length}
+              </p>
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-amber-200 bg-amber-50/40 flex items-center gap-3">
-            <div className="w-10 h-10 bg-amber-100 text-amber-700 rounded-xl flex items-center justify-center text-lg font-bold animate-pulse">⏳</div>
-            <div>
-              <p className="text-[11px] font-bold text-amber-800">Pending Approval</p>
-              <p className="text-xl font-extrabold text-amber-900">{pendingCount}</p>
+          <div className="bg-amber-50/50 px-2.5 py-2 rounded-xl shadow-2xs border border-amber-200 flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-amber-100 text-amber-700 rounded-lg flex items-center justify-center text-sm font-bold shrink-0">
+              ⏳
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-amber-800 leading-tight truncate">
+                Pending Approval
+              </p>
+              <p className="text-sm sm:text-base font-extrabold text-amber-900 leading-tight tabular-nums">
+                {pendingCount}
+              </p>
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-green-200 bg-green-50/40 flex items-center gap-3">
-            <div className="w-10 h-10 bg-green-100 text-green-700 rounded-xl flex items-center justify-center text-lg font-bold">💰</div>
-            <div>
-              <p className="text-[11px] font-bold text-green-800">Confirmed Revenue</p>
-              <p className="text-xl font-extrabold text-green-900">₹{totalRevenue}</p>
+          <div className="bg-green-50/50 px-2.5 py-2 rounded-xl shadow-2xs border border-green-200 flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-green-100 text-green-700 rounded-lg flex items-center justify-center text-sm font-bold shrink-0">
+              💰
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-green-800 leading-tight truncate">
+                Confirmed Revenue
+              </p>
+              <p className="text-sm sm:text-base font-extrabold text-green-900 leading-tight tabular-nums truncate">
+                ₹{totalRevenue}
+              </p>
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
-            <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center text-lg font-bold">🏷️</div>
-            <div>
-              <p className="text-[11px] font-bold text-gray-500">Active Products</p>
-              <p className="text-xl font-extrabold text-gray-900">{products.length}</p>
+          <div className="bg-white px-2.5 py-2 rounded-xl shadow-2xs border border-gray-200 flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center text-sm font-bold shrink-0">
+              🏷️
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-gray-500 leading-tight truncate">
+                Active Products
+              </p>
+              <p className="text-sm sm:text-base font-extrabold text-gray-900 leading-tight tabular-nums">
+                {products.length}
+              </p>
             </div>
           </div>
         </div>
@@ -3041,6 +3064,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             badgeTone: 'neutral',
           },
           {
+            id: 'seo' as const,
+            label: '🔍 Google Search / SEO Details',
+            badge: hasCustomSeoDetails(paymentSettings) ? 'CUSTOM' : 'DEFAULT',
+            badgeTone: hasCustomSeoDetails(paymentSettings) ? 'emerald' : 'neutral',
+          },
+          {
             id: 'payments' as const,
             label: '💳 Store & Payment Settings',
             badge: 'Controls',
@@ -3065,17 +3094,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
         if (!activeCategory) {
           return (
-            <section aria-label="Admin Categories Menu" className="max-w-xl mx-auto pb-8">
-              <div className="text-center mb-4">
-                <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900">
+            <section aria-label="Admin Categories Menu" className="max-w-xl mx-auto pb-6">
+              <div className="text-center mb-2">
+                <h2 className="font-display text-sm sm:text-base font-extrabold text-slate-900">
                   Admin Categories
                 </h2>
-                <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Select a section below to view and manage controls
-                </p>
               </div>
 
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-1.5 sm:gap-2">
                 {adminCategories.map(tab => (
                   <button
                     key={tab.id}
@@ -3084,21 +3110,21 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                       setActiveTab(tab.id);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="w-full min-h-[54px] px-4 py-3 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-200 shadow-2xs transition flex items-center justify-between gap-3 text-left cursor-pointer"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 active:scale-[0.99] border border-slate-200 shadow-2xs transition flex items-center justify-between gap-2.5 text-left cursor-pointer"
                   >
                     <span className="font-extrabold text-xs sm:text-sm text-slate-900 truncate">
                       {tab.label}
                     </span>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`text-[10px] sm:text-[11px] px-2.5 py-0.5 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap ${badgeClassForTone(
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase tracking-wide tabular-nums whitespace-nowrap ${badgeClassForTone(
                           tab.badgeTone
                         )}`}
                       >
                         {tab.badge}
                       </span>
-                      <span aria-hidden="true" className="text-slate-400 font-bold text-sm">
+                      <span aria-hidden="true" className="text-slate-400 font-bold text-xs">
                         →
                       </span>
                     </div>
@@ -6010,6 +6036,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               </p>
             </div>
 
+            <AdminSeoBox
+              paymentSettings={paymentSettings}
+              onSaveSeoDetails={async nextSeo => {
+                await savePaymentSettingsDirect(
+                  {
+                    ...latestPaymentSettingsRef.current,
+                    ...nextSeo,
+                  },
+                  '✓ Search details saved & applied to website!'
+                );
+              }}
+            />
+
             {/* COD Toggle */}
             <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-200">
               <div>
@@ -7645,6 +7684,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           savePaymentSettingsDirect={savePaymentSettingsDirect}
           showToast={showToast}
         />
+      )}
+
+      {/* TAB 10: GOOGLE SEARCH / SEO DETAILS */}
+      {activeTab === 'seo' && (
+        <div className="max-w-2xl">
+          <AdminSeoBox
+            paymentSettings={paymentSettings}
+            onSaveSeoDetails={async nextSeo => {
+              await savePaymentSettingsDirect(
+                {
+                  ...latestPaymentSettingsRef.current,
+                  ...nextSeo,
+                },
+                '✓ Search details saved & applied to website!'
+              );
+            }}
+          />
+        </div>
       )}
 
       {/* EDIT PRODUCT MODAL */}
