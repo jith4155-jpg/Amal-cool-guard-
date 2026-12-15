@@ -37,6 +37,7 @@ import AdminServicesTab from './AdminServicesTab';
 import AdminBundleTab from './AdminBundleTab';
 import AdminQuickListTab from './AdminQuickListTab';
 import AdminSeoBox from './AdminSeoBox';
+import AdminBrandDetailsBox from './AdminBrandDetailsBox';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import { hasCustomSeoDetails } from '../utils/seoManager';
@@ -116,6 +117,7 @@ import {
   syncRemoteReviews,
   saveQuickProductRating,
   formatDeliveryTimeLabel,
+  hasCustomBrandDetails,
   isProductDropEnabled,
   sanitizeCommissionMap,
   findCategoryCommissionRule,
@@ -257,8 +259,13 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     courierApiMode: settings.courierApiMode === 'test' ? 'test' : 'live',
     courierWebhookSecret: String(settings.courierWebhookSecret || '').trim().slice(0, 200),
     seoTitle: String(settings.seoTitle || '').trim().slice(0, 120),
-    seoDescription: String(settings.seoDescription || '').trim().slice(0, 320),
-    seoKeywords: String(settings.seoKeywords || '').trim().slice(0, 500),
+    seoDescription: String(settings.seoDescription || '').trim().slice(0, 1200),
+    seoKeywords: String(settings.seoKeywords || '').trim().slice(0, 800),
+    brandInfoTitle: String(settings.brandInfoTitle || '').trim().slice(0, 200),
+    brandInfoFounder: String(settings.brandInfoFounder || '').trim().slice(0, 200),
+    brandInfoMainProduct: String(settings.brandInfoMainProduct || '').trim().slice(0, 500),
+    brandInfoOtherItems: String(settings.brandInfoOtherItems || '').trim().slice(0, 600),
+    brandInfoComingLater: String(settings.brandInfoComingLater || '').trim().slice(0, 500),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -284,6 +291,7 @@ export default function AdminDashboard() {
     | 'bundles'
     | 'quicklist'
     | 'promoters'
+    | 'brandinfo'
     | 'seo'
     | 'payments'
     | null
@@ -3062,6 +3070,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             label: '🤝 Affiliates & Promoters',
             badge: `${Object.keys(promotersMap).length}`,
             badgeTone: 'neutral',
+          },
+          {
+            id: 'brandinfo' as const,
+            label: '🪧 Storefront Brand Details',
+            badge: hasCustomBrandDetails(paymentSettings) ? 'CUSTOM' : 'DEFAULT',
+            badgeTone: hasCustomBrandDetails(paymentSettings) ? 'emerald' : 'neutral',
           },
           {
             id: 'seo' as const,
@@ -7565,7 +7579,25 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
         />
       )}
 
-      {/* TAB 10: GOOGLE SEARCH / SEO DETAILS */}
+      {/* TAB 10: STOREFRONT BRAND DETAILS */}
+      {activeTab === 'brandinfo' && (
+        <div className="max-w-2xl">
+          <AdminBrandDetailsBox
+            paymentSettings={paymentSettings}
+            onSaveBrandDetails={async nextDetails => {
+              await savePaymentSettingsDirect(
+                {
+                  ...latestPaymentSettingsRef.current,
+                  ...nextDetails,
+                },
+                '✓ Storefront Brand Details saved & updated on storefront!'
+              );
+            }}
+          />
+        </div>
+      )}
+
+      {/* TAB 11: GOOGLE SEARCH / SEO DETAILS */}
       {activeTab === 'seo' && (
         <div className="max-w-2xl">
           <AdminSeoBox

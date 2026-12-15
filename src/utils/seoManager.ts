@@ -65,6 +65,10 @@ export function buildSeoJsonLdPayload(
       ? `${window.location.origin}${window.location.pathname}`
       : String(settings?.storeBaseUrl || 'https://www.amalcoolguard.in');
 
+  const canonicalRoot = 'https://www.amalcoolguard.in';
+  const orgId = `${canonicalRoot}/#organization`;
+  const founderId = `${canonicalRoot}/#founder`;
+
   const brandName =
     String(settings?.pickupName || '').trim() ||
     details.title.split(/[—–|-]/)[0]?.trim() ||
@@ -78,28 +82,90 @@ export function buildSeoJsonLdPayload(
 
   return {
     '@context': 'https://schema.org',
-    '@type': 'Store',
-    name: brandName,
-    alternateName: 'അമൽ കൂൾഗാർഡ്',
-    description: details.description,
-    url: originUrl,
-    sameAs: ['https://www.amalcoolguard.in', 'https://amalcoolguard.in'],
-    founder: {
-      '@type': 'Person',
-      name: 'Amal',
-      homeLocation: {
-        '@type': 'Place',
-        name: 'Kenichira, Wayanad, Kerala, India',
+    '@graph': [
+      {
+        '@type': ['Organization', 'Store'],
+        '@id': orgId,
+        name: brandName,
+        alternateName: 'അമൽ കൂൾഗാർഡ്',
+        description: details.description,
+        url: originUrl,
+        mainEntityOfPage: `${canonicalRoot}/#our-story`,
+        foundingDate: '2026-02',
+        foundingLocation: {
+          '@type': 'Place',
+          name: 'Kenichira, Wayanad, Kerala, India',
+        },
+        sameAs: [
+          'https://www.amalcoolguard.in',
+          'https://amalcoolguard.in',
+          'https://www.instagram.com/amalcoolguard',
+          'https://www.facebook.com/amalcoolguard',
+          'https://www.youtube.com/@amalcoolguard',
+        ],
+        founder: {
+          '@id': founderId,
+        },
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Kenichira',
+          addressRegion: 'Wayanad, Kerala',
+          addressCountry: 'IN',
+        },
+        keywords: details.keywords,
+        ...(keywordList.length > 0 ? { knowsAbout: keywordList } : {}),
       },
-    },
-    address: {
-      '@type': 'PostalAddress',
-      addressLocality: 'Kenichira',
-      addressRegion: 'Wayanad, Kerala',
-      addressCountry: 'IN',
-    },
-    keywords: details.keywords,
-    ...(keywordList.length > 0 ? { knowsAbout: keywordList } : {}),
+      {
+        '@type': 'Person',
+        '@id': founderId,
+        name: 'Amal',
+        jobTitle: 'Founder & Innovator',
+        description:
+          'Malayali innovator from Kenichira, Wayanad, Kerala who invented the 100% fabric-only, battery-free, electricity-free Amal Coolguard sun-protection coat from his own real-life experience and original idea, and handcrafts chemical-free body creams fresh to order.',
+        homeLocation: {
+          '@type': 'Place',
+          name: 'Kenichira, Wayanad, Kerala, India',
+        },
+        worksFor: {
+          '@id': orgId,
+        },
+        sameAs: [
+          `${canonicalRoot}/#our-story`,
+          'https://www.instagram.com/amalcoolguard',
+        ],
+      },
+      {
+        '@type': 'Product',
+        '@id': `${canonicalRoot}/#sun-protection-coat`,
+        name: `${brandName} Sun-Protection Coat`,
+        category: 'Sun Protection Coat',
+        material: '100% Specialized Fabric Only (Battery-Free, Electricity-Free)',
+        description:
+          'Sun-protection coat only (not a raincoat) invented by Amal from Kenichira, Wayanad. Protects the body from up to 70% of harsh sunlight and heat using 100% specialized fabric alone with zero electricity and zero batteries.',
+        url: originUrl,
+        brand: {
+          '@id': orgId,
+        },
+        manufacturer: {
+          '@id': orgId,
+        },
+      },
+      {
+        '@type': 'Product',
+        '@id': `${canonicalRoot}/#handmade-body-cream`,
+        name: `${brandName} Handmade Chemical-Free Body Cream`,
+        category: 'Handmade Body Care',
+        description:
+          'Handmade body cream crafted personally by hand by Amal in Kenichira, Wayanad without harsh chemicals, prepared fresh to order.',
+        url: originUrl,
+        brand: {
+          '@id': orgId,
+        },
+        manufacturer: {
+          '@id': orgId,
+        },
+      },
+    ],
   };
 }
 

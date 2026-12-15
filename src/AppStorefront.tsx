@@ -41,6 +41,7 @@ import {
   getPaymentSettings,
   isPaymentSettingsDirty,
   savePaymentSettingsSync,
+  DEFAULT_BRAND_DETAILS,
   type StorePaymentSettings,
   type LiveSaleConfig,
   type LiveSaleItem,
@@ -1156,59 +1157,72 @@ export default function AppStorefront() {
         )}
       </div>
 
-      {/* Storefront Brand Story & Info Section */}
+      {/* Storefront Brand Details Section */}
       <section
-        aria-label="About Amal Coolguard"
+        id="our-story"
+        aria-label="Amal Coolguard Brand Details"
         className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-8"
       >
-        <div className="theme-card border rounded-2xl p-4 sm:p-6 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <h2 className="font-display font-extrabold text-sm sm:text-lg tracking-tight">
-                {lang === 'ml'
-                  ? 'അമൽ കൂൾഗാർഡ് (Amal Coolguard) — കേണിച്ചിറ, വയനാട്'
-                  : 'About Amal Coolguard — Kenichira, Wayanad, Kerala'}
-              </h2>
-              <p className="text-[11px] sm:text-xs opacity-70 mt-0.5">
-                {lang === 'ml'
-                  ? 'www.amalcoolguard.in · ഔദ്യോഗിക ലോഞ്ച്: ഫെബ്രുവരി'
-                  : 'www.amalcoolguard.in · Official Launch & Publication: February'}
-              </p>
-            </div>
-            <span className="text-[11px] font-extrabold theme-accent-text whitespace-nowrap">
-              {lang === 'ml'
-                ? 'സൺ പ്രൊട്ടക്ഷൻ കോട്ട് മാത്രം (മഴക്കോട്ടല്ല)'
-                : 'Sun-Protection Coat Only · Not a Raincoat'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-[13px] leading-relaxed">
-            <div className="theme-alt border rounded-xl p-3.5 space-y-2">
-              <h3 className="font-display font-extrabold text-xs sm:text-sm">
-                {lang === 'ml'
-                  ? '100% തുണിയിലുള്ള സൺ പ്രൊട്ടക്ഷൻ കോട്ട് (വൈദ്യുതിയും ബാറ്ററിയുമില്ല)'
-                  : 'Original Invention · 100% Fabric, Zero Power & Zero Batteries'}
-              </h3>
-              <p className="opacity-85">
-                {lang === 'ml'
-                  ? 'കേണിച്ചിറ, വയനാട് സ്വദേശിയായ അമൽ തന്റെ സ്വന്തം ജീവിതാനുഭവത്തിൽ നിന്നും ആശയത്തിൽ നിന്നും രൂപകൽപ്പന ചെയ്ത് നിർമ്മിച്ച സൺ പ്രൊട്ടക്ഷൻ കോട്ട്. ഇത് മഴക്കോട്ടല്ല—കടുത്ത വെയിലിൽ നിന്നും ചൂടിൽ നിന്നും 70% വരെ സംരക്ഷണം നൽകുന്നതിനായി പ്രത്യേകം നിർമ്മിച്ച തുണി മാത്രം ഉപയോഗിച്ച്, വൈദ്യുതിയോ ബാറ്ററിയോ ഇല്ലാതെയാണ് നിർമ്മിച്ചിരിക്കുന്നത്.'
-                  : 'Invented and handcrafted by Amal, a Malayali innovator from Kenichira, Wayanad (Kerala), born out of his own real-life experience and original idea. Built strictly as a sun-protection coat (NOT a raincoat), it provides up to 70% protection from harsh sunlight and heat using 100% specialized fabric alone—with zero electricity and zero batteries.'}
-              </p>
+        <div className="theme-card border rounded-2xl p-4 sm:p-6 shadow-2xs">
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 text-xs sm:text-[13px]">
+            <div className="space-y-0.5">
+              <dt className="text-[11px] font-semibold opacity-65">
+                {lang === 'ml' ? 'ബ്രാൻഡ്' : 'Brand'}
+              </dt>
+              <dd className="font-display font-bold text-sm">
+                {paymentSettings.brandInfoTitle?.trim() ||
+                  (lang === 'ml' ? DEFAULT_BRAND_DETAILS.ml.title : DEFAULT_BRAND_DETAILS.en.title)}
+              </dd>
             </div>
 
-            <div className="theme-alt border rounded-xl p-3.5 space-y-2">
-              <h3 className="font-display font-extrabold text-xs sm:text-sm">
-                {lang === 'ml'
-                  ? 'കൈകൊണ്ട് നിർമ്മിച്ച ബോഡി ക്രീമുകളും മറ്റ് ഉൽപ്പന്നങ്ങളും'
-                  : 'Handmade Chemical-Free Creams, Everyday Items & Future Services'}
-              </h3>
-              <p className="opacity-85">
-                {lang === 'ml'
-                  ? 'കടുത്ത രാസവസ്തുക്കൾ ചേർക്കാതെ അമൽ സ്വന്തം കൈകൊണ്ട് ഓർഡർ അനുസരിച്ച് ഫ്രഷായി തയ്യാറാക്കുന്ന ബോഡി ക്രീമുകൾക്കൊപ്പം USB മൊബൈൽ ചാർജറുകൾ, ഹെഡ്‌സെറ്റുകൾ, ബ്ലൂടൂത്ത് ഉപകരണങ്ങൾ, വാച്ചുകൾ, വസ്ത്രങ്ങൾ എന്നിവയും ലഭ്യമാണ്. ഡെയ്‌ലി മാർട്ട് ഗ്രോസറിയും ഹോം ടെക്നീഷ്യൻ സർവീസുകളും (ഇലക്ട്രിക്കൽ, വയറിംഗ്, പ്ലംബിംഗ്, എസി മെക്കാനിക്) ഇപ്പോൾ ലഭ്യമല്ല—പിന്നീട് ഘട്ടം ഘട്ടമായി ചേർക്കുന്നതാണ്.'
-                  : 'Alongside our coat, order handmade body creams personally crafted fresh by hand by Amal without harsh chemicals, plus everyday store items including USB mobile chargers, headsets, Bluetooth devices, watches, and clothing. Daily Mart Grocery and Home Technician Services (electrical work, wiring, plumbing, AC mechanic) are not active yet and will be added gradually later.'}
-              </p>
+            <div className="space-y-0.5">
+              <dt className="text-[11px] font-semibold opacity-65">
+                {lang === 'ml' ? 'ഉപജ്ഞാതാവും സ്ഥലവും' : 'Inventor & Location'}
+              </dt>
+              <dd className="font-display font-bold text-sm">
+                {paymentSettings.brandInfoFounder?.trim() ||
+                  (lang === 'ml'
+                    ? DEFAULT_BRAND_DETAILS.ml.founder
+                    : DEFAULT_BRAND_DETAILS.en.founder)}
+              </dd>
             </div>
-          </div>
+
+            <div className="space-y-0.5">
+              <dt className="text-[11px] font-semibold opacity-65">
+                {lang === 'ml' ? 'പ്രധാന ഉൽപ്പന്നം' : 'Main Product'}
+              </dt>
+              <dd className="font-semibold opacity-90 leading-snug">
+                {paymentSettings.brandInfoMainProduct?.trim() ||
+                  (lang === 'ml'
+                    ? DEFAULT_BRAND_DETAILS.ml.mainProduct
+                    : DEFAULT_BRAND_DETAILS.en.mainProduct)}
+              </dd>
+            </div>
+
+            <div className="space-y-0.5 sm:col-span-2 lg:col-span-2">
+              <dt className="text-[11px] font-semibold opacity-65">
+                {lang === 'ml' ? 'മറ്റ് ഉൽപ്പന്നങ്ങൾ' : 'Other Items'}
+              </dt>
+              <dd className="font-semibold opacity-90 leading-snug">
+                {paymentSettings.brandInfoOtherItems?.trim() ||
+                  (lang === 'ml'
+                    ? DEFAULT_BRAND_DETAILS.ml.otherItems
+                    : DEFAULT_BRAND_DETAILS.en.otherItems)}
+              </dd>
+            </div>
+
+            <div className="space-y-0.5">
+              <dt className="text-[11px] font-semibold opacity-65">
+                {lang === 'ml' ? 'പിന്നീട് വരുന്നത്' : 'Coming Later'}
+              </dt>
+              <dd className="font-semibold opacity-90 leading-snug">
+                {paymentSettings.brandInfoComingLater?.trim() ||
+                  (lang === 'ml'
+                    ? DEFAULT_BRAND_DETAILS.ml.comingLater
+                    : DEFAULT_BRAND_DETAILS.en.comingLater)}
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 

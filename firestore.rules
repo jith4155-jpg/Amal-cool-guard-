@@ -281,6 +281,7 @@ service cloud.firestore {
           'categoryCommissions', 'productCommissions', 'defaultTheme',
           'courierProvider', 'courierDefaultProvider', 'courierApiKey', 'courierApiMode', 'courierWebhookSecret',
           'seoTitle', 'seoDescription', 'seoKeywords',
+          'brandInfoTitle', 'brandInfoFounder', 'brandInfoMainProduct', 'brandInfoOtherItems', 'brandInfoComingLater',
           'updatedAt'
         ]) &&
         isOptBool(data, 'enableCOD') &&
@@ -322,8 +323,13 @@ service cloud.firestore {
         (!('productCommissions' in data) || data.productCommissions == null || (data.productCommissions is map && data.productCommissions.size() <= 200)) &&
         (!('courierApiMode' in data) || data.courierApiMode == null || data.courierApiMode in ['test', 'live']) &&
         isOptString(data, 'seoTitle', 120) &&
-        isOptString(data, 'seoDescription', 320) &&
-        isOptString(data, 'seoKeywords', 500);
+        isOptString(data, 'seoDescription', 1200) &&
+        isOptString(data, 'seoKeywords', 800) &&
+        isOptString(data, 'brandInfoTitle', 200) &&
+        isOptString(data, 'brandInfoFounder', 200) &&
+        isOptString(data, 'brandInfoMainProduct', 500) &&
+        isOptString(data, 'brandInfoOtherItems', 600) &&
+        isOptString(data, 'brandInfoComingLater', 500);
     }
 
     function isValidLiveSetting(data) {

@@ -34,26 +34,85 @@
     <script id="amal-seo-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Store",
-        "name": "Amal Coolguard",
-        "alternateName": "അമൽ കൂൾഗാർഡ്",
-        "url": "https://www.amalcoolguard.in/",
-        "sameAs": ["https://www.amalcoolguard.in", "https://amalcoolguard.in"],
-        "description": "Sun-protection coat only (not a raincoat) providing up to 70% protection from harsh sunlight and heat using 100% specialized fabric with zero electricity and zero batteries. Invented by Malayali innovator Amal from Kenichira, Wayanad (Kerala) from his own real-life experience and original idea. Launching in February with handmade chemical-free body creams, USB mobile chargers, headsets, Bluetooth devices, watches, and clothing. Daily Mart Grocery and Home Technician Services will be added gradually later.",
-        "founder": {
-          "@type": "Person",
-          "name": "Amal",
-          "homeLocation": {
-            "@type": "Place",
-            "name": "Kenichira, Wayanad, Kerala, India"
+        "@graph": [
+          {
+            "@type": ["Organization", "Store"],
+            "@id": "https://www.amalcoolguard.in/#organization",
+            "name": "Amal Coolguard",
+            "alternateName": "അമൽ കൂൾഗാർഡ്",
+            "url": "https://www.amalcoolguard.in/",
+            "mainEntityOfPage": "https://www.amalcoolguard.in/#our-story",
+            "foundingDate": "2026-02",
+            "foundingLocation": {
+              "@type": "Place",
+              "name": "Kenichira, Wayanad, Kerala, India"
+            },
+            "description": "Sun-protection coat only (not a raincoat) providing up to 70% protection from harsh sunlight and heat using 100% specialized fabric with zero electricity and zero batteries. Invented by Malayali innovator Amal from Kenichira, Wayanad (Kerala) from his own real-life experience and original idea. Launching in February with handmade chemical-free body creams, USB mobile chargers, headsets, Bluetooth devices, watches, and clothing. Daily Mart Grocery and Home Technician Services will be added gradually later.",
+            "founder": {
+              "@id": "https://www.amalcoolguard.in/#founder"
+            },
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Kenichira",
+              "addressRegion": "Wayanad, Kerala",
+              "addressCountry": "IN"
+            },
+            "sameAs": [
+              "https://www.amalcoolguard.in",
+              "https://amalcoolguard.in",
+              "https://www.instagram.com/amalcoolguard",
+              "https://www.facebook.com/amalcoolguard",
+              "https://www.youtube.com/@amalcoolguard"
+            ]
+          },
+          {
+            "@type": "Person",
+            "@id": "https://www.amalcoolguard.in/#founder",
+            "name": "Amal",
+            "jobTitle": "Founder & Innovator",
+            "description": "Malayali innovator from Kenichira, Wayanad, Kerala who invented the 100% fabric-only, battery-free, electricity-free Amal Coolguard sun-protection coat from his own real-life experience and original idea, and handcrafts chemical-free body creams fresh to order.",
+            "homeLocation": {
+              "@type": "Place",
+              "name": "Kenichira, Wayanad, Kerala, India"
+            },
+            "worksFor": {
+              "@id": "https://www.amalcoolguard.in/#organization"
+            },
+            "sameAs": [
+              "https://www.amalcoolguard.in/#our-story",
+              "https://www.instagram.com/amalcoolguard"
+            ]
+          },
+          {
+            "@type": "Product",
+            "@id": "https://www.amalcoolguard.in/#sun-protection-coat",
+            "name": "Amal Coolguard Sun-Protection Coat",
+            "category": "Sun Protection Coat",
+            "material": "100% Specialized Fabric Only (Battery-Free, Electricity-Free)",
+            "description": "Sun-protection coat only (not a raincoat) invented by Amal from Kenichira, Wayanad. Protects the body from up to 70% of harsh sunlight and heat using 100% specialized fabric alone with zero electricity and zero batteries.",
+            "url": "https://www.amalcoolguard.in/",
+            "brand": {
+              "@id": "https://www.amalcoolguard.in/#organization"
+            },
+            "manufacturer": {
+              "@id": "https://www.amalcoolguard.in/#organization"
+            }
+          },
+          {
+            "@type": "Product",
+            "@id": "https://www.amalcoolguard.in/#handmade-body-cream",
+            "name": "Amal Coolguard Handmade Chemical-Free Body Cream",
+            "category": "Handmade Body Care",
+            "description": "Handmade body cream crafted personally by hand by Amal in Kenichira, Wayanad without harsh chemicals, prepared fresh to order.",
+            "url": "https://www.amalcoolguard.in/",
+            "brand": {
+              "@id": "https://www.amalcoolguard.in/#organization"
+            },
+            "manufacturer": {
+              "@id": "https://www.amalcoolguard.in/#organization"
+            }
           }
-        },
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "Kenichira",
-          "addressRegion": "Wayanad, Kerala",
-          "addressCountry": "IN"
-        }
+        ]
       }
     </script>
   </head>

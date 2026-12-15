@@ -143,6 +143,44 @@ export interface StorePaymentSettings {
   seoTitle?: string;
   seoDescription?: string;
   seoKeywords?: string;
+  brandInfoTitle?: string;
+  brandInfoFounder?: string;
+  brandInfoMainProduct?: string;
+  brandInfoOtherItems?: string;
+  brandInfoComingLater?: string;
+}
+
+export const DEFAULT_BRAND_DETAILS = {
+  en: {
+    title: 'Amal Coolguard (February Launch)',
+    founder: 'Amal — Kenichira, Wayanad, Kerala',
+    mainProduct:
+      '100% fabric-only sun-protection coat (no electricity/battery, not a raincoat, up to 70% sun protection)',
+    otherItems:
+      'Handmade chemical-free body creams (made to order), USB mobile chargers, headsets, Bluetooth devices, watches, and dresses',
+    comingLater:
+      'Grocery (Daily Mart) and Technician Services (electrical, wiring, plumbing, AC mechanic) will be added gradually later',
+  },
+  ml: {
+    title: 'അമൽ കൂൾഗാർഡ് (ഫെബ്രുവരി ലോഞ്ച്)',
+    founder: 'അമൽ — കേണിച്ചിറ, വയനാട്, കേരളം',
+    mainProduct:
+      '100% തുണിയിലുള്ള സൺ പ്രൊട്ടക്ഷൻ കോട്ട് (വൈദ്യുതിയും ബാറ്ററിയുമില്ല, മഴക്കോട്ടല്ല, 70% വരെ വെയിൽ സംരക്ഷണം)',
+    otherItems:
+      'ഓർഡർ അനുസരിച്ച് കൈകൊണ്ട് നിർമ്മിക്കുന്ന രാസവസ്തുക്കളില്ലാത്ത ബോഡി ക്രീമുകൾ, USB മൊബൈൽ ചാർജറുകൾ, ഹെഡ്‌സെറ്റുകൾ, ബ്ലൂടൂത്ത് ഉപകരണങ്ങൾ, വാച്ചുകൾ, വസ്ത്രങ്ങൾ',
+    comingLater:
+      'ഗ്രോസറി (ഡെയ്‌ലി മാർട്ട്), ടെക്നീഷ്യൻ സർവീസുകൾ (ഇലക്ട്രിക്കൽ, വയറിംഗ്, പ്ലംബിംഗ്, എസി മെക്കാനിക്) പിന്നീട് ഘട്ടം ഘട്ടമായി ചേർക്കും',
+  },
+} as const;
+
+export function hasCustomBrandDetails(settings?: Partial<StorePaymentSettings> | null): boolean {
+  return Boolean(
+    String(settings?.brandInfoTitle || '').trim() ||
+      String(settings?.brandInfoFounder || '').trim() ||
+      String(settings?.brandInfoMainProduct || '').trim() ||
+      String(settings?.brandInfoOtherItems || '').trim() ||
+      String(settings?.brandInfoComingLater || '').trim()
+  );
 }
 
 export type CourierProvider =
@@ -395,6 +433,11 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   seoTitle: '',
   seoDescription: '',
   seoKeywords: '',
+  brandInfoTitle: '',
+  brandInfoFounder: '',
+  brandInfoMainProduct: '',
+  brandInfoOtherItems: '',
+  brandInfoComingLater: '',
 };
 
 const LEGACY_DEFAULT_SECTION_TITLES = new Set([
@@ -2119,6 +2162,11 @@ export function getPaymentSettings(): StorePaymentSettings {
     seoTitle: String(saved?.seoTitle || '').trim().slice(0, 120),
     seoDescription: String(saved?.seoDescription || '').trim().slice(0, 1200),
     seoKeywords: String(saved?.seoKeywords || '').trim().slice(0, 800),
+    brandInfoTitle: String(saved?.brandInfoTitle || '').trim().slice(0, 200),
+    brandInfoFounder: String(saved?.brandInfoFounder || '').trim().slice(0, 200),
+    brandInfoMainProduct: String(saved?.brandInfoMainProduct || '').trim().slice(0, 500),
+    brandInfoOtherItems: String(saved?.brandInfoOtherItems || '').trim().slice(0, 600),
+    brandInfoComingLater: String(saved?.brandInfoComingLater || '').trim().slice(0, 500),
   };
 }
 
@@ -2196,6 +2244,11 @@ export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymen
     seoTitle: String(next.seoTitle || '').trim().slice(0, 120),
     seoDescription: String(next.seoDescription || '').trim().slice(0, 1200),
     seoKeywords: String(next.seoKeywords || '').trim().slice(0, 800),
+    brandInfoTitle: String(next.brandInfoTitle || '').trim().slice(0, 200),
+    brandInfoFounder: String(next.brandInfoFounder || '').trim().slice(0, 200),
+    brandInfoMainProduct: String(next.brandInfoMainProduct || '').trim().slice(0, 500),
+    brandInfoOtherItems: String(next.brandInfoOtherItems || '').trim().slice(0, 600),
+    brandInfoComingLater: String(next.brandInfoComingLater || '').trim().slice(0, 500),
   };
   safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
   notifyStoreUpdated();
