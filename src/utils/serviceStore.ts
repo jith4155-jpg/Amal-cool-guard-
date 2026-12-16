@@ -323,12 +323,18 @@ export function syncDeletedServiceIds(ids: string[]): string[] {
   return clean;
 }
 
+const SERVICE_ITEMS_INITIALIZED_KEY = 'amal_service_items_initialized_v1';
+
 export function getLocalServiceItems(): ServiceItem[] {
   const deletedSet = new Set(getDeletedServiceIds());
   const raw = localStorage.getItem(SERVICE_STORAGE_KEYS.ITEMS);
-  if (!raw) {
+  if (raw === null) {
+    if (localStorage.getItem(SERVICE_ITEMS_INITIALIZED_KEY) === 'true') {
+      return [];
+    }
     const initial = STARTER_SERVICE_ITEMS.filter(item => !deletedSet.has(item.id));
     safeSetStorage(SERVICE_STORAGE_KEYS.ITEMS, JSON.stringify(initial));
+    safeSetStorage(SERVICE_ITEMS_INITIALIZED_KEY, 'true');
     return initial;
   }
   const parsed = safeJsonParse<ServiceItem[]>(raw, []);
@@ -343,14 +349,18 @@ export function saveLocalServiceItems(items: ServiceItem[], emit = true): Servic
     .filter(it => it && it.id && !deletedSet.has(it.id))
     .sort((a, b) => Number(a.sortOrder ?? 99) - Number(b.sortOrder ?? 99));
   safeSetStorage(SERVICE_STORAGE_KEYS.ITEMS, JSON.stringify(clean));
+  safeSetStorage(SERVICE_ITEMS_INITIALIZED_KEY, 'true');
   if (emit) notifyServicesUpdated();
   return clean;
 }
 
-export function mergeRemoteServiceItems(remoteItems: ServiceItem[]): ServiceItem[] {
+export function mergeRemoteServiceItems(
+  remoteItems: ServiceItem[],
+  authoritative = true
+): ServiceItem[] {
   const deletedSet = new Set(getDeletedServiceIds());
   const filtered = remoteItems.filter(it => it && it.id && !deletedSet.has(it.id));
-  if (filtered.length > 0) {
+  if (filtered.length > 0 || authoritative) {
     return saveLocalServiceItems(filtered, false);
   }
   return getLocalServiceItems();

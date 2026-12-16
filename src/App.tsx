@@ -15,7 +15,7 @@ import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
 import LocalServicesView from './components/LocalServicesView';
 import Layout from './components/Layout';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -23,10 +23,11 @@ import { AuthProvider } from './context/AuthContext';
 import { applySeoMetadataToHead } from './utils/seoManager';
 import {
   getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
   isGrocerySectionEnabled,
-  isPaymentSettingsDirty,
   isServicesSectionEnabled,
-  savePaymentSettingsSync,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from './utils/storeSync';
 
@@ -46,28 +47,28 @@ function SeoHeadSync() {
     window.addEventListener('amal_store_updated', syncLocalSeo);
     window.addEventListener('storage', syncLocalSeo);
 
-    const unsub = onSnapshot(
-      doc(db, 'settings', 'payment'),
-      snap => {
-        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-        const remote = snap.data() as Partial<StorePaymentSettings>;
-        const current = getPaymentSettings();
-        const nextSeoChanged =
-          String(current.seoTitle || '') !== String(remote.seoTitle || '') ||
-          String(current.seoDescription || '') !== String(remote.seoDescription || '') ||
-          String(current.seoKeywords || '') !== String(remote.seoKeywords || '') ||
-          String(current.pickupName || '') !== String(remote.pickupName || '') ||
-          String(current.storeBaseUrl || '') !== String(remote.storeBaseUrl || '');
+    const paymentDocRef = doc(db, 'settings', 'payment');
 
-        if (nextSeoChanged) {
-          const merged = savePaymentSettingsSync({
-            ...current,
-            ...remote,
-          });
-          applySeoMetadataToHead(merged);
-        } else {
-          applySeoMetadataToHead({ ...current, ...remote });
-        }
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted || shouldSkipRemotePaymentSnapshot()) return;
+        const merged = mergeRemotePaymentSettings(
+          snap.exists() ? (snap.data() as Partial<StorePaymentSettings>) : null
+        );
+        applySeoMetadataToHead(merged);
+        window.dispatchEvent(new Event('amal_store_updated'));
+      })
+      .catch(() => {
+        // Keep cached SEO metadata if offline
+      });
+
+    const unsub = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
+        applySeoMetadataToHead(merged);
       },
       () => {
         // Keep cached SEO metadata if offline
@@ -88,6 +89,13 @@ function SeoHeadSync() {
 function RoleQueryHashRedirect() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [settingsVersion, setSettingsVersion] = useState(0);
+
+  useEffect(() => {
+    const onStoreUpdated = () => setSettingsVersion(v => v + 1);
+    window.addEventListener('amal_store_updated', onStoreUpdated);
+    return () => window.removeEventListener('amal_store_updated', onStoreUpdated);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -99,25 +107,38 @@ function RoleQueryHashRedirect() {
       admin: '/admin',
       services: '/services',
       grocery: '/grocery',
+      bundles: '/bundles',
+      'quick-list': '/quick-list',
+      live: '/live',
       promoter: '/promoter',
+      login: '/login',
     };
 
     const dest = map[target];
-    if (dest) {
-      const settings = getPaymentSettings();
-      if (dest === '/grocery' && !isGrocerySectionEnabled(settings)) {
-        if (location.pathname !== '/') navigate('/', { replace: true });
-        return;
-      }
-      if (dest === '/services' && !isServicesSectionEnabled(settings)) {
-        if (location.pathname !== '/') navigate('/', { replace: true });
-        return;
-      }
-      if (location.pathname !== dest) {
-        navigate(dest, { replace: true });
-      }
+    if (!dest) return;
+
+    if (dest !== '/admin' && dest !== '/promoter' && !hasConfirmedRemotePaymentSettings()) {
+      return;
     }
-  }, [location.search, location.hash, location.pathname, navigate]);
+
+    const settings = getPaymentSettings();
+    const isBlockedDest =
+      (dest === '/grocery' && !isGrocerySectionEnabled(settings)) ||
+      (dest === '/bundles' && (!isGrocerySectionEnabled(settings) || settings.enableBundleBuilder === false)) ||
+      (dest === '/quick-list' && (!isGrocerySectionEnabled(settings) || settings.enableQuickList === false)) ||
+      (dest === '/services' && !isServicesSectionEnabled(settings)) ||
+      (dest === '/live' && (settings.enableStorefrontButtons === false || settings.enableLiveShowcase === false)) ||
+      (dest === '/login' && settings.enableLoginButton === false);
+
+    if (isBlockedDest) {
+      if (location.pathname !== '/') navigate('/', { replace: true });
+      return;
+    }
+
+    if (location.pathname !== dest) {
+      navigate(dest, { replace: true });
+    }
+  }, [location.search, location.hash, location.pathname, navigate, settingsVersion]);
 
   return null;
 }

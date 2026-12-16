@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db, mapLiveConfigFromDb } from '../firebase';
 import {
   getLiveConfig,
   saveLiveConfig,
   getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
   isGrocerySectionEnabled,
-  isPaymentSettingsDirty,
   isServicesSectionEnabled,
-  savePaymentSettingsSync,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import { useLanguage } from '../context/LanguageContext';
@@ -22,6 +24,9 @@ export default function Layout() {
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
   );
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -29,9 +34,19 @@ export default function Layout() {
       if (!isMounted) return;
       setIsLiveActive(getLiveConfig().active);
       setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) {
+        setRemoteReady(true);
+      }
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
+
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
 
     const unsubLive = onSnapshot(
       doc(db, 'settings', 'live'),
@@ -45,15 +60,32 @@ export default function Layout() {
       }
     );
 
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
+          setPaymentSettings(merged);
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
     const unsubPayment = onSnapshot(
-      doc(db, 'settings', 'payment'),
+      paymentDocRef,
       snap => {
-        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-        const merged = savePaymentSettingsSync({
-          ...getPaymentSettings(),
-          ...(snap.data() as Partial<StorePaymentSettings>),
-        });
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         setPaymentSettings(merged);
+        setRemoteReady(true);
       },
       () => {
         // Keep local settings gracefully if offline
@@ -62,6 +94,7 @@ export default function Layout() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubLive();
       unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
@@ -169,24 +202,48 @@ export default function Layout() {
   ];
 
   const showLiveTab =
+    remoteReady &&
     paymentSettings.enableStorefrontButtons !== false &&
     paymentSettings.enableLiveShowcase !== false;
-  const showGroceryTab = isGrocerySectionEnabled(paymentSettings);
-  const showServicesTab = isServicesSectionEnabled(paymentSettings);
+  const showGroceryTab = remoteReady && isGrocerySectionEnabled(paymentSettings);
+  const showServicesTab = remoteReady && isServicesSectionEnabled(paymentSettings);
+  const showBundlesRoute =
+    remoteReady && showGroceryTab && paymentSettings.enableBundleBuilder !== false;
+  const showQuickListRoute =
+    remoteReady && showGroceryTab && paymentSettings.enableQuickList !== false;
 
   useEffect(() => {
+    if (!remoteReady) return;
     const path = location.pathname;
-    if (
-      !showGroceryTab &&
-      (path === '/grocery' || path === '/bundles' || path === '/quick-list')
-    ) {
+    if (!showLiveTab && path === '/live') {
+      navigate('/', { replace: true });
+      return;
+    }
+    if (!showGroceryTab && path === '/grocery') {
+      navigate('/', { replace: true });
+      return;
+    }
+    if (!showBundlesRoute && path === '/bundles') {
+      navigate('/', { replace: true });
+      return;
+    }
+    if (!showQuickListRoute && path === '/quick-list') {
       navigate('/', { replace: true });
       return;
     }
     if (!showServicesTab && path === '/services') {
       navigate('/', { replace: true });
     }
-  }, [location.pathname, showGroceryTab, showServicesTab, navigate]);
+  }, [
+    remoteReady,
+    location.pathname,
+    showLiveTab,
+    showGroceryTab,
+    showBundlesRoute,
+    showQuickListRoute,
+    showServicesTab,
+    navigate,
+  ]);
 
   const visibleTabs = tabs.filter(tab => {
     if (tab.isLive && !showLiveTab) return false;

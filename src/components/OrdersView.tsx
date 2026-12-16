@@ -1,6 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -17,15 +26,21 @@ import {
   getCatalogProducts,
   getDeletedOrderIds,
   getLocalOrders,
+  getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
   mergeRemoteCatalogProducts,
+  mergeRemotePaymentSettings,
   resolveOrderProductImage,
   resolveShipmentStageIndex,
   saveAllOrders,
-  safeJsonParse,
+  shouldSkipRemotePaymentSnapshot,
+  type StorePaymentSettings,
 } from '../utils/storeSync';
 import PorterRouteCard from './PorterRouteCard';
 
 export default function OrdersView() {
+  const navigate = useNavigate();
   const { t, lang } = useLanguage();
   const {
     user,
@@ -46,6 +61,12 @@ export default function OrdersView() {
   const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
   const [loginError, setLoginError] = useState('');
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
   const [brokenOrderThumbs, setBrokenOrderThumbs] = useState<Record<string, boolean>>({});
   const [localOrdersState, setLocalOrdersState] = useState<any[]>(() => getLocalOrders());
   const [trackInput, setTrackInput] = useState('');
@@ -56,16 +77,45 @@ export default function OrdersView() {
   const [trackingRefreshedMsg, setTrackingRefreshedMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
     const syncLocal = () => {
+      if (!isMounted) return;
       setCatalogProducts(getCatalogProducts());
       setLocalOrdersState(getLocalOrders());
+      setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
     const loadProducts = async () => {
       try {
         const snap = await getDocs(collection(db, 'products'));
+        if (!isMounted) return;
         if (!snap.empty) {
           const fetched = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
           const merged = mergeRemoteCatalogProducts(fetched);
@@ -82,6 +132,7 @@ export default function OrdersView() {
     const unsubProducts = onSnapshot(
       collection(db, 'products'),
       snap => {
+        if (!isMounted) return;
         if (!snap.empty) {
           const fetched = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
           const merged = mergeRemoteCatalogProducts(fetched);
@@ -94,12 +145,31 @@ export default function OrdersView() {
       }
     );
 
+    const unsubPayment = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemoteReady(true);
+      },
+      () => {}
+    );
+
     return () => {
+      isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubProducts();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
   }, []);
+
+  useEffect(() => {
+    if (remoteReady && paymentSettings.blockAccountOrders) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, paymentSettings.blockAccountOrders, navigate]);
 
   const refreshGuestLocalOrders = useCallback(async () => {
     const current = getLocalOrders();
@@ -305,7 +375,7 @@ export default function OrdersView() {
     setConfirmDeleteModal(null);
   };
 
-  if (!authReady) {
+  if (!authReady || !remoteReady) {
     return (
       <div className="theme-page min-h-screen flex items-center justify-center p-6">
         <div className="text-center">
@@ -314,6 +384,9 @@ export default function OrdersView() {
         </div>
       </div>
     );
+  }
+  if (paymentSettings.blockAccountOrders) {
+    return null;
   }
 
   const displayOrders = user ? myOrders : localOrdersState;
@@ -392,29 +465,31 @@ export default function OrdersView() {
           </div>
 
           {/* Strictly Optional Cross-Device Sign-In */}
-          <div className="theme-card p-5 rounded-2xl border space-y-3 text-center">
-            <p className="text-xs font-bold text-[var(--text-primary)]">
-              Optional: Sign in to sync orders across devices
-            </p>
-            <button
-              type="button"
-              onClick={async () => {
-                setLoginError('');
-                const res = await signInWithGoogle();
-                if (res.error) setLoginError(res.error);
-              }}
-              disabled={signingIn}
-              className="w-full h-10 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition text-xs disabled:opacity-60 cursor-pointer"
-            >
-              {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
-            </button>
-
-            {loginError && (
-              <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
-                {loginError}
+          {paymentSettings.enableLoginButton !== false && (
+            <div className="theme-card p-5 rounded-2xl border space-y-3 text-center">
+              <p className="text-xs font-bold text-[var(--text-primary)]">
+                Optional: Sign in to sync orders across devices
               </p>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  setLoginError('');
+                  const res = await signInWithGoogle();
+                  if (res.error) setLoginError(res.error);
+                }}
+                disabled={signingIn}
+                className="w-full h-10 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition text-xs disabled:opacity-60 cursor-pointer"
+              >
+                {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
+              </button>
+
+              {loginError && (
+                <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
+                  {loginError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1001,12 +1076,8 @@ export default function OrdersView() {
                 </div>
 
                 {/* Direct WhatsApp Contact Button for this order */}
-                {(() => {
-                  const savedSettings = safeJsonParse<Record<string, any>>(
-                    localStorage.getItem('amal_payment_settings'),
-                    {}
-                  );
-                  const whatsappNum = savedSettings.whatsappNumber || '6238113451';
+                {paymentSettings.enableWhatsAppWidget !== false && (() => {
+                  const whatsappNum = paymentSettings.whatsappNumber || '6238113451';
                   return (
                     <a
                       href={`https://wa.me/91${whatsappNum}?text=${encodeURIComponent(

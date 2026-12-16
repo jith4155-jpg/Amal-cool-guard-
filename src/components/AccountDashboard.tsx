@@ -1,15 +1,39 @@
 import { useNavigate, Link } from 'react-router-dom';
-import { useState, useEffect, useCallback } from 'react';
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
-import { db, mapLiveConfigFromDb, mapLiveItemFromDb, mapProductFromDb } from '../firebase';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
+  onSnapshot,
+} from 'firebase/firestore';
+import {
+  db,
+  mapCategoryFromDb,
+  mapLiveConfigFromDb,
+  mapLiveItemFromDb,
+  mapProductFromDb,
+} from '../firebase';
 import { Product } from '../data/mockProducts';
+import { type CategoryItem } from '../utils/categoryArt';
 import LiveShowcaseSection from './LiveShowcaseSection';
 import {
   getCatalogProducts,
+  getCategoryItems,
   mergeRemoteCatalogProducts,
+  mergeRemoteCategoryItems,
+  syncDeletedCategoryIds,
+  syncDeletedProductIds,
   catalogProductToLiveItem,
   getPromoterShareLink,
   getLocalOrders,
+  getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   safeJsonParse,
   getLiveConfig,
   saveLiveConfig,
@@ -19,6 +43,7 @@ import {
   syncDeletedLiveItemIds,
   type LiveSaleConfig,
   type LiveSaleItem,
+  type StorePaymentSettings,
 } from '../utils/storeSync';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
@@ -50,12 +75,27 @@ export default function AccountDashboard() {
   const [liveConfig, setLiveConfig] = useState<LiveSaleConfig>(() => getLiveConfig());
   const [liveItems, setLiveItems] = useState<LiveSaleItem[]>(() => getLiveItems());
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(false);
   const [showProfileLiveTab, setShowProfileLiveTab] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const wishlistKey = user ? `amal_wishlist_${user.uid}` : '';
   const cleanStoreBase = 'https://amalcoolguard.in';
   const promoterPortalDisplayUrl = `amalcoolguard.in/promoter`;
+
+  const hiddenCategoryNames = useMemo(
+    () =>
+      new Set(
+        categoryItems
+          .filter(c => c.visible === false)
+          .map(c => c.name.trim().toLowerCase())
+      ),
+    [categoryItems]
+  );
 
   const loadWishlistData = useCallback(() => {
     if (!wishlistKey) {
@@ -64,12 +104,16 @@ export default function AccountDashboard() {
       return;
     }
     const savedIds: string[] = safeJsonParse<string[]>(localStorage.getItem(wishlistKey), []);
-    setWishlistCount(savedIds.length);
-
     const catalog = getCatalogProducts();
-    const items = catalog.filter(p => savedIds.includes(p.id));
+    const items = catalog.filter(
+      p =>
+        savedIds.includes(p.id) &&
+        p.visible !== false &&
+        !hiddenCategoryNames.has((p.category || '').trim().toLowerCase())
+    );
+    setWishlistCount(items.length);
     setSavedProducts(items);
-  }, [wishlistKey]);
+  }, [wishlistKey, hiddenCategoryNames]);
 
   useEffect(() => {
     loadWishlistData();
@@ -83,21 +127,55 @@ export default function AccountDashboard() {
 
   useEffect(() => {
     let isMounted = true;
+    let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
+    let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
+
     const syncLocal = () => {
       if (!isMounted) return;
       setLiveConfig(getLiveConfig());
       setLiveItems(getLiveItems());
       setCatalogProducts(getCatalogProducts());
+      setCategoryItems(getCategoryItems());
+      setPaymentSettings(getPaymentSettings());
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1800);
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
     const loadInitialLive = async () => {
       try {
-        const [cfgSnap, itemsSnap, prodsSnap] = await Promise.all([
+        const [
+          cfgSnap,
+          itemsSnap,
+          catSettingsSnap,
+          catalogMetaSnap,
+          catsSnap,
+          prodsSnap,
+          paySnap,
+        ] = await Promise.all([
           getDoc(doc(db, 'settings', 'live')),
           getDocs(collection(db, 'live_items')),
-          getDocs(collection(db, 'products')),
+          getDocFromServer(doc(db, 'settings', 'categories')).catch(() =>
+            getDoc(doc(db, 'settings', 'categories'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'catalog')).catch(() =>
+            getDoc(doc(db, 'settings', 'catalog'))
+          ),
+          getDocsFromServer(collection(db, 'categories')).catch(() =>
+            getDocs(collection(db, 'categories'))
+          ),
+          getDocsFromServer(collection(db, 'products')).catch(() =>
+            getDocs(collection(db, 'products'))
+          ),
+          getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef)),
         ]);
         if (!isMounted) return;
         if (cfgSnap.exists()) {
@@ -105,12 +183,44 @@ export default function AccountDashboard() {
           if (Array.isArray(d?.deletedLiveIds)) syncDeletedLiveItemIds(d.deletedLiveIds);
           setLiveConfig(saveLiveConfig(mapLiveConfigFromDb(d), false));
         }
-        if (!itemsSnap.empty) {
-          setLiveItems(mergeRemoteLiveItems(itemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id))));
+        setLiveItems(
+          mergeRemoteLiveItems(itemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
+        );
+        if (catSettingsSnap.exists()) {
+          const cData = catSettingsSnap.data();
+          if (cData?.initialized) categoriesInitConfirmed = true;
+          if (Array.isArray(cData?.deletedCategoryIds)) {
+            syncDeletedCategoryIds(cData.deletedCategoryIds);
+          }
         }
-        setCatalogProducts(mergeRemoteCatalogProducts(prodsSnap.docs.map(d => mapProductFromDb(d.data(), d.id))));
+        if (catalogMetaSnap.exists()) {
+          const mData = catalogMetaSnap.data();
+          if (mData?.initialized) catalogInitConfirmed = true;
+          if (Array.isArray(mData?.deletedIds)) {
+            syncDeletedProductIds(mData.deletedIds);
+          }
+        }
+        setCategoryItems(
+          mergeRemoteCategoryItems(
+            catsSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+            { authoritative: categoriesInitConfirmed }
+          )
+        );
+        setCatalogProducts(
+          mergeRemoteCatalogProducts(
+            prodsSnap.docs.map(d => mapProductFromDb(d.data(), d.id)),
+            { authoritative: catalogInitConfirmed }
+          )
+        );
+        if (paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
+        } else if (!hasConfirmedRemotePaymentSettings()) {
+          markRemotePaymentSettingsConfirmed();
+        }
       } catch {
         // ignore
+      } finally {
+        if (isMounted) setRemoteReady(true);
       }
     };
     loadInitialLive();
@@ -126,16 +236,45 @@ export default function AccountDashboard() {
       if (!isMounted) return;
       setLiveItems(mergeRemoteLiveItems(snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id))));
     });
+    const unsubCats = onSnapshot(collection(db, 'categories'), snap => {
+      if (!isMounted) return;
+      const isInit =
+        categoriesInitConfirmed ||
+        localStorage.getItem('amal_categories_initialized') === 'true';
+      if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
+        setCategoryItems(
+          mergeRemoteCategoryItems(
+            snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+            { authoritative: !snap.metadata.fromCache && isInit }
+          )
+        );
+      }
+    });
     const unsubProducts = onSnapshot(collection(db, 'products'), snap => {
       if (!isMounted) return;
-      setCatalogProducts(mergeRemoteCatalogProducts(snap.docs.map(d => mapProductFromDb(d.data(), d.id))));
+      const isInit =
+        catalogInitConfirmed || localStorage.getItem('amal_catalog_initialized') === 'true';
+      setCatalogProducts(
+        mergeRemoteCatalogProducts(
+          snap.docs.map(d => mapProductFromDb(d.data(), d.id)),
+          { authoritative: !snap.metadata.fromCache && isInit }
+        )
+      );
+    });
+    const unsubPayment = onSnapshot(paymentDocRef, snap => {
+      if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+      setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+      setRemoteReady(true);
     });
 
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubCfg();
       unsubItems();
+      unsubCats();
       unsubProducts();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
@@ -147,13 +286,30 @@ export default function AccountDashboard() {
     return () => clearInterval(timer);
   }, [liveConfig.active]);
 
+  const hiddenProductIdSet = useMemo(
+    () => new Set(catalogProducts.filter(p => p.visible === false).map(p => p.id)),
+    [catalogProducts]
+  );
+
   const sessionLiveActive = isLiveConfigCurrentlyActive(liveConfig, nowMs);
   const catalogLiveItems = catalogProducts
-    .filter(p => p.visible !== false && p.isLive)
+    .filter(
+      p =>
+        p.visible !== false &&
+        p.isLive &&
+        !hiddenCategoryNames.has((p.category || '').trim().toLowerCase())
+    )
     .map(catalogProductToLiveItem);
   const combinedLiveItems = [
     ...catalogLiveItems,
-    ...(sessionLiveActive ? liveItems.filter(i => i.visible !== false) : []),
+    ...(sessionLiveActive
+      ? liveItems.filter(
+          i =>
+            i.visible !== false &&
+            !hiddenCategoryNames.has((i.category || '').trim().toLowerCase()) &&
+            (!i.linkedProductId || !hiddenProductIdSet.has(i.linkedProductId))
+        )
+      : []),
   ];
   const hasAnyLive = sessionLiveActive || catalogLiveItems.length > 0;
 
@@ -181,15 +337,37 @@ export default function AccountDashboard() {
     if (res.error) setLoginError(res.error);
   };
 
-  const savedSettings = safeJsonParse<Record<string, any>>(localStorage.getItem('amal_payment_settings'), {});
+  const savedSettings = paymentSettings;
   const whatsappNum = savedSettings.whatsappNumber || '6238113451';
+  const isOrdersBlocked = Boolean(savedSettings.blockAccountOrders);
+  const showLiveOffers =
+    savedSettings.enableStorefrontButtons !== false &&
+    savedSettings.enableLiveShowcase !== false;
+  const showOrderNowButton =
+    savedSettings.enableStorefrontButtons !== false &&
+    savedSettings.enableOrderNowButton !== false;
 
-  if (!authReady) {
+  useEffect(() => {
+    if (
+      (activeModal === 'Wishlist' && savedSettings.blockAccountWishlist) ||
+      (activeModal === 'Coupons' && savedSettings.blockAccountCoupons) ||
+      (activeModal === 'Help Center' && savedSettings.blockAccountHelp)
+    ) {
+      setActiveModal(null);
+    }
+  }, [
+    activeModal,
+    savedSettings.blockAccountWishlist,
+    savedSettings.blockAccountCoupons,
+    savedSettings.blockAccountHelp,
+  ]);
+
+  if (!authReady || !remoteReady) {
     return (
       <div className="theme-page min-h-screen flex items-center justify-center p-6">
         <div className="text-center">
           <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-          <p className="text-xs font-bold text-[var(--text-muted)]">Checking account session...</p>
+          <p className="text-xs font-bold text-[var(--text-muted)]">Loading account...</p>
         </div>
       </div>
     );
@@ -226,54 +404,58 @@ export default function AccountDashboard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className={`grid grid-cols-1 ${!isOrdersBlocked ? 'sm:grid-cols-2' : ''} gap-2.5`}>
               <Link
                 to="/"
                 className="theme-cta-btn h-11 font-bold px-4 rounded-xl shadow-xs transition flex items-center justify-center text-xs sm:text-sm"
               >
                 Browse &amp; Order Now →
               </Link>
-              <Link
-                to="/orders"
-                className="theme-alt h-11 border font-bold px-4 rounded-xl transition flex items-center justify-center text-xs sm:text-sm hover:opacity-90"
-              >
-                📦 Track Guest Orders
-              </Link>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Optional Account Sync
-              </p>
-              <button
-                type="button"
-                onClick={handleQuickLogin}
-                disabled={signingIn}
-                className="w-full h-11 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm disabled:opacity-60 cursor-pointer"
-              >
-                <span>
-                  {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
-                </span>
-              </button>
-
-              {loginError && (
-                <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
-                  {loginError}
-                </p>
+              {!isOrdersBlocked && (
+                <Link
+                  to="/orders"
+                  className="theme-alt h-11 border font-bold px-4 rounded-xl transition flex items-center justify-center text-xs sm:text-sm hover:opacity-90"
+                >
+                  📦 Track Guest Orders
+                </Link>
               )}
-
-              <button
-                type="button"
-                onClick={() => navigate('/login')}
-                className="w-full h-10 theme-alt border font-bold rounded-xl text-xs transition cursor-pointer hover:opacity-90"
-              >
-                Open Sign-In Options
-              </button>
             </div>
+
+            {savedSettings.enableLoginButton !== false && (
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Optional Account Sync
+                </p>
+                <button
+                  type="button"
+                  onClick={handleQuickLogin}
+                  disabled={signingIn}
+                  className="w-full h-11 theme-accent-soft border hover:opacity-90 font-bold px-4 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm disabled:opacity-60 cursor-pointer"
+                >
+                  <span>
+                    {signingIn ? 'Signing in...' : 'Continue with Google / Gmail (Optional)'}
+                  </span>
+                </button>
+
+                {loginError && (
+                  <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl">
+                    {loginError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="w-full h-10 theme-alt border font-bold rounded-xl text-xs transition cursor-pointer hover:opacity-90"
+                >
+                  Open Sign-In Options
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Guest Active Shipment & Tracking Preview in Profile */}
-          {(() => {
+          {!isOrdersBlocked && (() => {
             const guestActiveOrders = getLocalOrders().filter(
               o =>
                 o.status?.toLowerCase() !== 'cancelled' &&
@@ -338,7 +520,7 @@ export default function AccountDashboard() {
           </div>
 
           {/* Lower Profile Section: Live Option & Active Live Offers */}
-          {hasAnyLive && (
+          {showLiveOffers && hasAnyLive && (
             <div className="mt-5 space-y-3">
               <button
                 type="button"
@@ -366,7 +548,12 @@ export default function AccountDashboard() {
               </button>
 
               {showProfileLiveTab && (
-                <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="profile" />
+                <LiveShowcaseSection
+                  config={liveConfig}
+                  items={combinedLiveItems}
+                  variant="profile"
+                  showOrderNow={showOrderNowButton}
+                />
               )}
             </div>
           )}
@@ -472,35 +659,37 @@ export default function AccountDashboard() {
         </div>
 
         {/* Exact Order Count Stats for this Gmail */}
-        <div className="grid grid-cols-3 gap-2 pt-2 border-t text-center">
-          <button
-            type="button"
-            onClick={() => navigate('/orders')}
-            className="bg-blue-50 hover:bg-blue-100 p-2 rounded-xl border border-blue-100 transition cursor-pointer"
-          >
-            <p className="text-[10px] font-bold text-blue-700 uppercase">Total Orders</p>
-            <p className="text-base font-black text-blue-900">{myOrdersCount}</p>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/orders')}
-            className="bg-amber-50 hover:bg-amber-100 p-2 rounded-xl border border-amber-100 transition cursor-pointer"
-          >
-            <p className="text-[10px] font-bold text-amber-700 uppercase">Pending</p>
-            <p className="text-base font-black text-amber-900">{pendingCount}</p>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/orders')}
-            className="bg-emerald-50 hover:bg-emerald-100 p-2 rounded-xl border border-emerald-100 transition cursor-pointer"
-          >
-            <p className="text-[10px] font-bold text-emerald-700 uppercase">Approved</p>
-            <p className="text-base font-black text-emerald-900">{confirmedCount}</p>
-          </button>
-        </div>
+        {!isOrdersBlocked && (
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t text-center">
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="bg-blue-50 hover:bg-blue-100 p-2 rounded-xl border border-blue-100 transition cursor-pointer"
+            >
+              <p className="text-[10px] font-bold text-blue-700 uppercase">Total Orders</p>
+              <p className="text-base font-black text-blue-900">{myOrdersCount}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="bg-amber-50 hover:bg-amber-100 p-2 rounded-xl border border-amber-100 transition cursor-pointer"
+            >
+              <p className="text-[10px] font-bold text-amber-700 uppercase">Pending</p>
+              <p className="text-base font-black text-amber-900">{pendingCount}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/orders')}
+              className="bg-emerald-50 hover:bg-emerald-100 p-2 rounded-xl border border-emerald-100 transition cursor-pointer"
+            >
+              <p className="text-[10px] font-bold text-emerald-700 uppercase">Approved</p>
+              <p className="text-base font-black text-emerald-900">{confirmedCount}</p>
+            </button>
+          </div>
+        )}
 
         {/* Live Courier & Delivery Section inside Customer Profile */}
-        {myOrders.length > 0 && (
+        {!isOrdersBlocked && myOrders.length > 0 && (
           <div className="w-full bg-sky-50 border border-sky-200 p-3 rounded-xl space-y-2">
             <button
               type="button"
@@ -780,7 +969,7 @@ export default function AccountDashboard() {
       </div>
 
       {/* Lower Profile Section: "Live" Tab / Option + Active Live Items & Offers */}
-      {hasAnyLive && (
+      {showLiveOffers && hasAnyLive && (
         <div className="mx-4 mt-4 space-y-3">
           <button
             type="button"
@@ -810,7 +999,12 @@ export default function AccountDashboard() {
           </button>
 
           {showProfileLiveTab && (
-            <LiveShowcaseSection config={liveConfig} items={combinedLiveItems} variant="profile" />
+            <LiveShowcaseSection
+              config={liveConfig}
+              items={combinedLiveItems}
+              variant="profile"
+              showOrderNow={showOrderNowButton}
+            />
           )}
         </div>
       )}
@@ -852,13 +1046,15 @@ export default function AccountDashboard() {
                           <p className="font-bold text-xs text-gray-900 truncate">{p.name}</p>
                           <p className="text-xs font-extrabold text-blue-700">₹{p.discountPrice || p.price}</p>
                           <div className="flex gap-2 mt-2">
-                            <Link
-                              to={`/product/${p.id}`}
-                              onClick={() => setActiveModal(null)}
-                              className="bg-orange-500 text-white font-bold text-[10px] px-3 py-1 rounded-lg"
-                            >
-                              Order Now
-                            </Link>
+                            {showOrderNowButton && (
+                              <Link
+                                to={`/product/${p.id}`}
+                                onClick={() => setActiveModal(null)}
+                                className="bg-orange-500 text-white font-bold text-[10px] px-3 py-1 rounded-lg"
+                              >
+                                Order Now
+                              </Link>
+                            )}
                             <button
                               onClick={() => removeFromWishlist(p.id)}
                               className="text-red-600 font-bold text-[10px] underline"
@@ -968,15 +1164,21 @@ export default function AccountDashboard() {
               <>
                 <span className="text-4xl">🎧</span>
                 <h3 className="text-xl font-extrabold text-gray-900">Help Center</h3>
-                <p className="text-xs text-gray-600">Need help with your order? Contact us on WhatsApp or Call.</p>
-                <a
-                  href={`https://wa.me/91${whatsappNum}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block w-full bg-green-600 text-white font-extrabold py-3 rounded-xl text-xs shadow"
-                >
-                  Open WhatsApp Helpline
-                </a>
+                <p className="text-xs text-gray-600">
+                  {savedSettings.enableWhatsAppWidget !== false
+                    ? 'Need help with your order? Contact us on WhatsApp or Call.'
+                    : 'Support helpline is available inside your account orders history.'}
+                </p>
+                {savedSettings.enableWhatsAppWidget !== false && (
+                  <a
+                    href={`https://wa.me/91${whatsappNum}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block w-full bg-green-600 text-white font-extrabold py-3 rounded-xl text-xs shadow"
+                  >
+                    Open WhatsApp Helpline
+                  </a>
+                )}
               </>
             )}
 

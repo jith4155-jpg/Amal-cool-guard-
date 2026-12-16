@@ -44,7 +44,9 @@ import { isServicesSectionEnabled, type StorePaymentSettings } from '../utils/st
 interface AdminServicesTabProps {
   paymentSettings: StorePaymentSettings;
   savePaymentSettingsDirect: (
-    nextSettings: StorePaymentSettings,
+    nextSettings:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
     successMsg?: string
   ) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
@@ -152,9 +154,12 @@ export default function AdminServicesTab({
     const unsubItems = onSnapshot(
       collection(db, 'service_items'),
       snap => {
-        if (!snap.empty) {
-          const remote = snap.docs.map(d => mapServiceItemFromDb(d.data(), d.id));
-          setServiceItems(mergeRemoteServiceItems(remote));
+        const remote = snap.docs.map(d => mapServiceItemFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedServiceIds().length > 0) ||
+          localStorage.getItem('amal_service_items_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setServiceItems(mergeRemoteServiceItems(remote, hasClearedHistory));
         } else {
           setServiceItems(getLocalServiceItems());
         }
@@ -420,15 +425,15 @@ export default function AdminServicesTab({
       const parsedLat = Number(pickupLatInput);
       const parsedLng = Number(pickupLngInput);
       await savePaymentSettingsDirect(
-        {
-          ...paymentSettings,
+        prev => ({
+          ...prev,
           serviceVisitingMode: visitingMode,
           serviceVisitingFee: Math.max(0, Math.round(Number(visitingFeeInput) || 0)),
           serviceCommissionType: commissionType,
           serviceCommissionValue: Math.max(0, Number(commissionValueInput) || 0),
           pickupLat: Number.isFinite(parsedLat) ? parsedLat : 11.2588,
           pickupLng: Number.isFinite(parsedLng) ? parsedLng : 75.7804,
-        },
+        }),
         '✓ Service rates, commission & hub coordinates saved!'
       );
     } finally {
@@ -505,10 +510,10 @@ export default function AdminServicesTab({
 
     try {
       await savePaymentSettingsDirect(
-        {
-          ...paymentSettings,
+        prev => ({
+          ...prev,
           serviceSettlementHistory: nextHistory,
-        },
+        }),
         `✓ Settled ₹${record.amount} for ${techName} — Balance reset to ₹0!`
       );
     } finally {
@@ -533,7 +538,7 @@ export default function AdminServicesTab({
     const nextTechs = [...technicians, created].slice(0, 30);
     setNewTech({ name: '', phone: '', specialty: '' });
     await savePaymentSettingsDirect(
-      { ...paymentSettings, localTechnicians: nextTechs },
+      prev => ({ ...prev, localTechnicians: nextTechs }),
       '✓ Technician added to roster!'
     );
   };
@@ -541,7 +546,7 @@ export default function AdminServicesTab({
   const handleRemoveTechnician = async (techId: string) => {
     const nextTechs = technicians.filter(t => t.id !== techId);
     await savePaymentSettingsDirect(
-      { ...paymentSettings, localTechnicians: nextTechs },
+      prev => ({ ...prev, localTechnicians: nextTechs }),
       'Technician removed from roster.'
     );
   };
@@ -565,12 +570,12 @@ export default function AdminServicesTab({
               const currentlyShown = isServicesSectionEnabled(paymentSettings);
               const nextVal = !currentlyShown;
               void savePaymentSettingsDirect(
-                {
-                  ...paymentSettings,
+                prev => ({
+                  ...prev,
                   enableServicesTab: nextVal,
                   showServicesSection: nextVal,
                   servicesEnabled: nextVal,
-                },
+                }),
                 nextVal
                   ? '✓ Local Services & Repair Section is now SHOWN across Customer View!'
                   : '🚫 Local Services & Repair Section is now HIDDEN from Customer View.'

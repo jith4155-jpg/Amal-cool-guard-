@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocFromServer, getDocs, onSnapshot } from 'firebase/firestore';
 import { db, mapCategoryFromDb, mapProductFromDb } from '../firebase';
 import { type Product } from '../data/mockProducts';
 import { type CategoryItem } from '../utils/categoryArt';
@@ -12,12 +12,12 @@ import {
   getCategoryItems,
   getPaymentSettings,
   getPromoterShareLink,
-  isPaymentSettingsDirty,
   mergeRemoteCatalogProducts,
   mergeRemoteCategoryItems,
+  mergeRemotePaymentSettings,
   normalizeCommissionRule,
   resolveCommissionForProduct,
-  savePaymentSettingsSync,
+  shouldSkipRemotePaymentSnapshot,
   syncDeletedCategoryIds,
   syncDeletedProductIds,
   type StorePaymentSettings,
@@ -96,20 +96,18 @@ export default function PromoterPortal() {
 
     const loadInitial = async () => {
       try {
+        const paymentDocRef = doc(db, 'settings', 'payment');
         const [paySnap, catSettingsSnap, catalogSettingsSnap, catSnap, prodSnap] = await Promise.all([
-          getDoc(doc(db, 'settings', 'payment')),
+          getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef)),
           getDoc(doc(db, 'settings', 'categories')),
           getDoc(doc(db, 'settings', 'catalog')),
           getDocs(collection(db, 'categories')),
           getDocs(collection(db, 'products')),
         ]);
         if (!isMounted) return;
-        if (paySnap.exists() && !isPaymentSettingsDirty()) {
+        if (paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           setPaymentSettings(
-            savePaymentSettingsSync({
-              ...getPaymentSettings(),
-              ...(paySnap.data() as Partial<StorePaymentSettings>),
-            })
+            mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>)
           );
         }
         if (catSettingsSnap.exists()) {
@@ -144,13 +142,8 @@ export default function PromoterPortal() {
     loadInitial();
 
     const unsubPay = onSnapshot(doc(db, 'settings', 'payment'), snap => {
-      if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-      setPaymentSettings(
-        savePaymentSettingsSync({
-          ...getPaymentSettings(),
-          ...(snap.data() as Partial<StorePaymentSettings>),
-        })
-      );
+      if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+      setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
     });
     const unsubCatSettings = onSnapshot(doc(db, 'settings', 'categories'), snap => {
       if (!isMounted || !snap.exists()) return;

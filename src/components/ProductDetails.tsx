@@ -5,6 +5,9 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -16,6 +19,8 @@ import {
   auth,
   db,
   toAppUser,
+  mapCategoryFromDb,
+  mapLiveConfigFromDb,
   mapProductFromDb,
   mapLiveItemFromDb,
   mapReviewFromDb,
@@ -24,6 +29,7 @@ import {
   handleFirestoreError,
 } from '../firebase';
 import { Product, ProductReview } from '../data/mockProducts';
+import { type CategoryItem } from '../utils/categoryArt';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -36,18 +42,29 @@ import {
 } from '../utils/locationSync';
 import {
   getCatalogProducts,
+  mergeRemoteCatalogProducts,
+  syncDeletedProductIds,
   isProductDeleted,
+  getCategoryItems,
+  mergeRemoteCategoryItems,
+  syncDeletedCategoryIds,
   getActiveReferralCode,
   syncReferralFromUrl,
   restoreDeletedCustomerMobile,
-  DEFAULT_PAYMENT_SETTINGS,
   getPaymentSettings,
-  isPaymentSettingsDirty,
-  savePaymentSettingsSync,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
+  shouldSkipRemotePaymentSnapshot,
+  mergeRemotePaymentSettings,
   StorePaymentSettings,
   calculateProductTotals,
   safeJsonParse,
+  getLiveConfig,
+  saveLiveConfig,
   getLiveItems,
+  mergeRemoteLiveItems,
+  syncDeletedLiveItemIds,
+  isLiveConfigCurrentlyActive,
   liveItemToProduct,
   getYoutubeEmbedUrl,
   getProductReviews,
@@ -55,6 +72,8 @@ import {
   syncRemoteReviews,
   formatDeliveryTimeLabel,
   resolveCommissionForProduct,
+  type LiveSaleConfig,
+  type LiveSaleItem,
 } from '../utils/storeSync';
 import { parseSpecsFromFeatures } from '../utils/categorySpecs';
 
@@ -81,7 +100,16 @@ export default function ProductDetails() {
 
   // Synchronous initial product state lookup from Admin-synced catalog
   const [product, setProduct] = useState<DetailedProduct | null>(() => findProductFromCatalog(id));
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const [liveItems, setLiveItems] = useState<LiveSaleItem[]>(() => getLiveItems());
+  const [liveConfig, setLiveConfig] = useState<LiveSaleConfig>(() => getLiveConfig());
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() => getPaymentSettings());
+  const [remotePaymentReady, setRemotePaymentReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
+  const [remoteCatalogReady, setRemoteCatalogReady] = useState<boolean>(false);
+  const remoteReady = remotePaymentReady && remoteCatalogReady;
   const latestProductRef = useRef<DetailedProduct | null>(product);
   latestProductRef.current = product;
   const latestSettingsRef = useRef<StorePaymentSettings>(paymentSettings);
@@ -141,6 +169,7 @@ export default function ProductDetails() {
   const galleryTouchStartXRef = useRef<number | null>(null);
 
   const openCheckout = () => {
+    if (!showOrderNowButton || isProductBlocked) return;
     resetPaymentFlowStates();
     setSubmittedOrderId(null);
     setSubmittedDocId(null);
@@ -262,20 +291,93 @@ export default function ProductDetails() {
     product?.enableCard,
   ]);
 
+  const hiddenCategoryNames = new Set(
+    categoryItems
+      .filter(cat => cat.visible === false)
+      .map(cat => cat.name.trim().toLowerCase())
+  );
+  const hiddenProductIdSet = new Set(
+    catalogProducts.filter(p => p.visible === false).map(p => p.id)
+  );
+  const isLiveItemRoute = Boolean(id && id.startsWith('live_'));
+  const liveAllowed =
+    paymentSettings.enableStorefrontButtons !== false &&
+    paymentSettings.enableLiveShowcase !== false;
+  const sessionLiveActive = isLiveConfigCurrentlyActive(liveConfig);
+  const matchedLiveItem = isLiveItemRoute
+    ? liveItems.find(i => i.id === id!.slice(5) || `live_${i.id}` === id) || null
+    : null;
+
+  const isLiveRouteBlocked = isLiveItemRoute && (
+    !liveAllowed ||
+    !matchedLiveItem ||
+    matchedLiveItem.visible === false ||
+    (!matchedLiveItem.isCatalogProduct && !sessionLiveActive) ||
+    Boolean(matchedLiveItem.category && hiddenCategoryNames.has(matchedLiveItem.category.trim().toLowerCase())) ||
+    Boolean(
+      matchedLiveItem.linkedProductId &&
+        (isProductDeleted(matchedLiveItem.linkedProductId) ||
+          hiddenProductIdSet.has(matchedLiveItem.linkedProductId))
+    )
+  );
+
+  const isCatalogProductBlocked =
+    !product ||
+    (!isLiveItemRoute && isProductDeleted(product.id)) ||
+    product.visible === false ||
+    Boolean(product.category && hiddenCategoryNames.has(product.category.trim().toLowerCase()));
+
+  const isProductBlocked = isLiveRouteBlocked || isCatalogProductBlocked;
+  const showOrderNowButton =
+    remoteReady &&
+    !isProductBlocked &&
+    paymentSettings.enableStorefrontButtons !== false &&
+    paymentSettings.enableOrderNowButton !== false;
+
+  useEffect(() => {
+    if (remoteReady && isLiveItemRoute && !liveAllowed) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, isLiveItemRoute, liveAllowed, navigate]);
+
+  useEffect(() => {
+    if (remoteReady && showOrderModal && (!showOrderNowButton || isProductBlocked)) {
+      setShowOrderModal(false);
+    }
+  }, [remoteReady, showOrderModal, showOrderNowButton, isProductBlocked]);
+
   // If user just returned from /login?redirect=...openOrder=1, open the booking modal automatically
   useEffect(() => {
-    if (authReady && user && searchParams.get('openOrder') === '1' && product) {
+    if (
+      remoteReady &&
+      authReady &&
+      user &&
+      searchParams.get('openOrder') === '1' &&
+      product &&
+      showOrderNowButton &&
+      !isProductBlocked
+    ) {
       openCheckout();
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('openOrder');
       setSearchParams(nextParams, { replace: true });
     }
-  }, [authReady, user, product, searchParams, setSearchParams]);
+  }, [remoteReady, authReady, user, product, showOrderNowButton, isProductBlocked, searchParams, setSearchParams]);
 
   useEffect(() => {
     let isMounted = true;
+    let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
+    let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
 
     syncReferralFromUrl(false);
+
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemotePaymentReady(true);
+        setRemoteCatalogReady(true);
+      }
+    }, 1800);
 
     const applySettings = (nextSettings: StorePaymentSettings, targetProd?: Product | null) => {
       latestSettingsRef.current = nextSettings;
@@ -306,7 +408,12 @@ export default function ProductDetails() {
       if (isMounted) {
         const updatedP = findProductFromCatalog(id);
         setProduct(updatedP);
+        setCatalogProducts(getCatalogProducts());
+        setCategoryItems(getCategoryItems());
+        setLiveItems(getLiveItems());
+        setLiveConfig(getLiveConfig());
         applySettings(getPaymentSettings(), updatedP);
+        if (hasConfirmedRemotePaymentSettings()) setRemotePaymentReady(true);
         setSelectedLocation(getSavedLocationDisplayLabel());
 
         const latestLoc = getSavedDeliveryLocation();
@@ -329,65 +436,140 @@ export default function ProductDetails() {
 
     const fetchRemoteSettingsAndProduct = async () => {
       try {
-        const settingsSnap = await getDoc(doc(db, 'settings', 'payment'));
-        if (settingsSnap.exists() && isMounted && !isPaymentSettingsDirty()) {
-          const remoteSettings = settingsSnap.data() as Partial<StorePaymentSettings>;
-          const synced = savePaymentSettingsSync({
-            ...DEFAULT_PAYMENT_SETTINGS,
-            ...remoteSettings,
-          });
+        const paymentDocRef = doc(db, 'settings', 'payment');
+        const [
+          settingsSnap,
+          catSettingsSnap,
+          catalogSettingsSnap,
+          liveCfgSnap,
+          catsSnap,
+          prodsSnap,
+          liveItemsSnap,
+        ] = await Promise.all([
+          getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef)),
+          getDocFromServer(doc(db, 'settings', 'categories')).catch(() =>
+            getDoc(doc(db, 'settings', 'categories'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'catalog')).catch(() =>
+            getDoc(doc(db, 'settings', 'catalog'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'live')).catch(() =>
+            getDoc(doc(db, 'settings', 'live'))
+          ),
+          getDocsFromServer(collection(db, 'categories')).catch(() =>
+            getDocs(collection(db, 'categories'))
+          ),
+          getDocsFromServer(collection(db, 'products')).catch(() =>
+            getDocs(collection(db, 'products'))
+          ),
+          getDocsFromServer(collection(db, 'live_items')).catch(() =>
+            getDocs(collection(db, 'live_items'))
+          ),
+        ]);
+
+        if (!isMounted) return;
+
+        if (settingsSnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          const synced = mergeRemotePaymentSettings(
+            settingsSnap.data() as Partial<StorePaymentSettings>
+          );
           applySettings(synced, latestProductRef.current);
+        }
+
+        if (catSettingsSnap.exists()) {
+          const csData = catSettingsSnap.data();
+          if (csData?.initialized) categoriesInitConfirmed = true;
+          if (Array.isArray(csData?.deletedCategoryIds)) {
+            syncDeletedCategoryIds(csData.deletedCategoryIds);
+          }
+        }
+        if (catalogSettingsSnap.exists()) {
+          const catData = catalogSettingsSnap.data();
+          if (catData?.initialized) catalogInitConfirmed = true;
+          if (Array.isArray(catData?.deletedIds)) {
+            syncDeletedProductIds(catData.deletedIds);
+          }
+        }
+        if (liveCfgSnap.exists()) {
+          const lData = liveCfgSnap.data();
+          if (Array.isArray(lData?.deletedLiveIds)) {
+            syncDeletedLiveItemIds(lData.deletedLiveIds);
+          }
+          setLiveConfig(saveLiveConfig(mapLiveConfigFromDb(lData), false));
+        }
+
+        setCategoryItems(
+          mergeRemoteCategoryItems(
+            catsSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+            { authoritative: categoriesInitConfirmed }
+          )
+        );
+        const fetchedProds = prodsSnap.docs.map(d => mapProductFromDb(d.data(), d.id));
+        setCatalogProducts(
+          mergeRemoteCatalogProducts(fetchedProds, { authoritative: catalogInitConfirmed })
+        );
+        setLiveItems(
+          mergeRemoteLiveItems(liveItemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
+        );
+
+        if (id) {
+          if (id.startsWith('live_')) {
+            const liveId = id.slice(5);
+            try {
+              const liveSnap = await getDocFromServer(doc(db, 'live_items', liveId)).catch(() =>
+                getDoc(doc(db, 'live_items', liveId))
+              );
+              if (isMounted) {
+                if (liveSnap.exists()) {
+                  const lp = liveItemToProduct(mapLiveItemFromDb(liveSnap.data(), liveSnap.id));
+                  setProduct(lp);
+                  applySettings(latestSettingsRef.current, lp);
+                } else {
+                  setProduct(null);
+                  applySettings(latestSettingsRef.current, null);
+                }
+              }
+            } catch {
+              if (isMounted) {
+                const cp = findProductFromCatalog(id);
+                setProduct(cp);
+                applySettings(latestSettingsRef.current, cp);
+              }
+            }
+          } else if (isProductDeleted(id)) {
+            if (isMounted) setProduct(null);
+          } else {
+            try {
+              const prodSnap = await getDocFromServer(doc(db, 'products', id)).catch(() =>
+                getDoc(doc(db, 'products', id))
+              );
+              if (isMounted) {
+                if (prodSnap.exists()) {
+                  const rp = mapProductFromDb(prodSnap.data(), prodSnap.id);
+                  setProduct(rp);
+                  applySettings(latestSettingsRef.current, rp);
+                } else {
+                  const cp = findProductFromCatalog(id);
+                  setProduct(cp);
+                  applySettings(latestSettingsRef.current, cp);
+                }
+              }
+            } catch {
+              if (isMounted) {
+                const cp = findProductFromCatalog(id);
+                setProduct(cp);
+                applySettings(latestSettingsRef.current, cp);
+              }
+            }
+          }
         }
       } catch {
         // Fallback silently to local settings
-      }
-
-      if (id) {
-        if (id.startsWith('live_')) {
-          const liveId = id.slice(5);
-          try {
-            const liveSnap = await getDoc(doc(db, 'live_items', liveId));
-            if (isMounted) {
-              if (liveSnap.exists()) {
-                const lp = liveItemToProduct(mapLiveItemFromDb(liveSnap.data(), liveSnap.id));
-                setProduct(lp);
-                applySettings(latestSettingsRef.current, lp);
-              } else {
-                const cp = findProductFromCatalog(id);
-                setProduct(cp);
-                applySettings(latestSettingsRef.current, cp);
-              }
-            }
-          } catch {
-            if (isMounted) {
-              const cp = findProductFromCatalog(id);
-              setProduct(cp);
-              applySettings(latestSettingsRef.current, cp);
-            }
-          }
-        } else if (isProductDeleted(id)) {
-          if (isMounted) setProduct(null);
-        } else {
-          try {
-            const prodSnap = await getDoc(doc(db, 'products', id));
-            if (isMounted) {
-              if (prodSnap.exists()) {
-                const rp = mapProductFromDb(prodSnap.data(), prodSnap.id);
-                setProduct(rp);
-                applySettings(latestSettingsRef.current, rp);
-              } else {
-                const cp = findProductFromCatalog(id);
-                setProduct(cp);
-                applySettings(latestSettingsRef.current, cp);
-              }
-            }
-          } catch {
-            if (isMounted) {
-              const cp = findProductFromCatalog(id);
-              setProduct(cp);
-              applySettings(latestSettingsRef.current, cp);
-            }
-          }
+      } finally {
+        if (isMounted) {
+          markRemotePaymentSettingsConfirmed();
+          setRemotePaymentReady(true);
+          setRemoteCatalogReady(true);
         }
       }
     };
@@ -397,16 +579,121 @@ export default function ProductDetails() {
     const unsubSettings = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
-        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-        const remoteSettings = snap.data() as Partial<StorePaymentSettings>;
-        const synced = savePaymentSettingsSync({
-          ...DEFAULT_PAYMENT_SETTINGS,
-          ...remoteSettings,
-        });
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemotePaymentReady(true);
+        if (!snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        const synced = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         applySettings(synced, latestProductRef.current);
       },
       error => {
         handleFirestoreError(error, OperationType.GET, 'settings/payment');
+      }
+    );
+
+    const unsubCatSettings = onSnapshot(
+      doc(db, 'settings', 'categories'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const data = snap.data();
+        if (data?.initialized) categoriesInitConfirmed = true;
+        if (Array.isArray(data?.deletedCategoryIds)) {
+          syncDeletedCategoryIds(data.deletedCategoryIds);
+          setCategoryItems(getCategoryItems());
+        }
+      },
+      error => {
+        handleFirestoreError(error, OperationType.GET, 'settings/categories');
+      }
+    );
+
+    const unsubCategories = onSnapshot(
+      collection(db, 'categories'),
+      snap => {
+        if (!isMounted) return;
+        const isInit =
+          categoriesInitConfirmed ||
+          localStorage.getItem('amal_categories_initialized') === 'true';
+        if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
+          setCategoryItems(
+            mergeRemoteCategoryItems(
+              snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+              { authoritative: !snap.metadata.fromCache && isInit }
+            )
+          );
+        }
+      },
+      error => {
+        handleFirestoreError(error, OperationType.LIST, 'categories');
+      }
+    );
+
+    const unsubCatalogSettings = onSnapshot(
+      doc(db, 'settings', 'catalog'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const data = snap.data();
+        if (data?.initialized) catalogInitConfirmed = true;
+        if (Array.isArray(data?.deletedIds)) {
+          syncDeletedProductIds(data.deletedIds);
+          setCatalogProducts(getCatalogProducts());
+          if (id && !id.startsWith('live_') && isProductDeleted(id)) {
+            setProduct(null);
+          }
+        }
+      },
+      error => {
+        handleFirestoreError(error, OperationType.GET, 'settings/catalog');
+      }
+    );
+
+    const unsubProducts = onSnapshot(
+      collection(db, 'products'),
+      snap => {
+        if (!isMounted) return;
+        const isInit =
+          catalogInitConfirmed ||
+          localStorage.getItem('amal_catalog_initialized') === 'true';
+        if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
+          setCatalogProducts(
+            mergeRemoteCatalogProducts(
+              snap.docs.map(d => mapProductFromDb(d.data(), d.id)),
+              { authoritative: !snap.metadata.fromCache && isInit }
+            )
+          );
+        }
+      },
+      error => {
+        handleFirestoreError(error, OperationType.LIST, 'products');
+      }
+    );
+
+    const unsubLiveCfg = onSnapshot(
+      doc(db, 'settings', 'live'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const data = snap.data();
+        if (Array.isArray(data?.deletedLiveIds)) {
+          syncDeletedLiveItemIds(data.deletedLiveIds);
+        }
+        setLiveConfig(saveLiveConfig(mapLiveConfigFromDb(data), false));
+        setLiveItems(getLiveItems());
+      },
+      error => {
+        handleFirestoreError(error, OperationType.GET, 'settings/live');
+      }
+    );
+
+    const unsubLiveItems = onSnapshot(
+      collection(db, 'live_items'),
+      snap => {
+        if (!isMounted) return;
+        setLiveItems(
+          mergeRemoteLiveItems(snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
+        );
+      },
+      error => {
+        handleFirestoreError(error, OperationType.LIST, 'live_items');
       }
     );
 
@@ -415,7 +702,13 @@ export default function ProductDetails() {
         ? onSnapshot(
             doc(db, 'live_items', id.slice(5)),
             snap => {
-              if (!isMounted || !snap.exists()) return;
+              if (!isMounted) return;
+              if (!snap.exists()) {
+                if (!snap.metadata.fromCache) {
+                  setProduct(null);
+                }
+                return;
+              }
               const lp = liveItemToProduct(mapLiveItemFromDb(snap.data(), snap.id));
               setProduct(lp);
               applySettings(latestSettingsRef.current, lp);
@@ -434,6 +727,8 @@ export default function ProductDetails() {
                 const rp = mapProductFromDb(snap.data(), snap.id);
                 setProduct(rp);
                 applySettings(latestSettingsRef.current, rp);
+              } else if (!snap.metadata.fromCache && catalogInitConfirmed) {
+                setProduct(null);
               }
             },
             error => {
@@ -491,7 +786,14 @@ export default function ProductDetails() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubSettings();
+      unsubCatSettings();
+      unsubCategories();
+      unsubCatalogSettings();
+      unsubProducts();
+      unsubLiveCfg();
+      unsubLiveItems();
       if (unsubProd) unsubProd();
       if (unsubReviews) unsubReviews();
       window.removeEventListener('amal_store_updated', handleReviewsSync);
@@ -605,14 +907,10 @@ export default function ProductDetails() {
 
   const fetchLatestPaymentSettingsForCheckout = async (): Promise<StorePaymentSettings> => {
     try {
-      const snap = await getDoc(doc(db, 'settings', 'payment'));
-      if (snap.exists() && !isPaymentSettingsDirty()) {
-        const remote = snap.data() as Partial<StorePaymentSettings>;
-        const merged = savePaymentSettingsSync({
-          ...DEFAULT_PAYMENT_SETTINGS,
-          ...paymentSettings,
-          ...remote,
-        });
+      const paymentDocRef = doc(db, 'settings', 'payment');
+      const snap = await getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef));
+      if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+        const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         setPaymentSettings(merged);
         latestSettingsRef.current = merged;
         return merged;
@@ -988,7 +1286,7 @@ export default function ProductDetails() {
     forcedMethod?: string,
     options?: { gatewayVerified?: boolean; transactionId?: string }
   ) => {
-    if (!product || submitting) return;
+    if (!product || submitting || !showOrderNowButton || isProductBlocked) return;
     if (typeof product.stock === 'number' && Number.isFinite(product.stock) && Math.floor(product.stock) <= 0) {
       setOrderErrorMsg('This product is currently out of stock.');
       return;
@@ -1404,7 +1702,7 @@ export default function ProductDetails() {
     setSubmittedDocId(createdDocId);
   };
 
-  if (loading) {
+  if (loading || !remoteReady) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
         <div className="text-center">
@@ -1415,10 +1713,10 @@ export default function ProductDetails() {
     );
   }
 
-  if (!product) {
+  if (!product || isProductBlocked) {
     return (
       <div className="min-h-screen bg-gray-50 p-6 text-center flex flex-col items-center justify-center">
-        <p className="text-red-500 font-bold mb-4">Product not found or removed by Admin</p>
+        <p className="text-red-500 font-bold mb-4">This product is currently unavailable or hidden by Admin</p>
         <Link to="/" className="bg-blue-600 text-white px-6 py-2 rounded-full font-bold">Back to Shop</Link>
       </div>
     );
@@ -1711,20 +2009,22 @@ export default function ProductDetails() {
             </div>
 
             {/* Desktop Primary Purchase CTA right under gallery */}
-            <div className="hidden lg:block pt-2">
-              <button
-                type="button"
-                disabled={isOutOfStock}
-                onClick={openCheckout}
-                className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span>
-                  {isOutOfStock
-                    ? 'Out of Stock'
-                    : `${t('orderNow')} — ₹${finalTotalPayable}${safeQuantity > 1 ? ` (Qty ${safeQuantity})` : ''}`}
-                </span>
-              </button>
-            </div>
+            {showOrderNowButton && (
+              <div className="hidden lg:block pt-2">
+                <button
+                  type="button"
+                  disabled={isOutOfStock}
+                  onClick={openCheckout}
+                  className="theme-cta-btn w-full h-12 font-extrabold text-sm rounded-xl shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <span>
+                    {isOutOfStock
+                      ? 'Out of Stock'
+                      : `${t('orderNow')} — ₹${finalTotalPayable}${safeQuantity > 1 ? ` (Qty ${safeQuantity})` : ''}`}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Right Column: Contiguous Product Information & Reviews */}
@@ -2008,24 +2308,26 @@ export default function ProductDetails() {
                 </div>
 
                 <div className="divide-y divide-gray-100 text-xs sm:text-sm">
-                  <div className="px-4 py-3 flex items-center justify-between gap-3 bg-blue-50/50">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <svg className="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
-                        <circle cx="12" cy="11" r="2.2" />
-                      </svg>
-                      <span className="text-gray-800 font-semibold truncate">
-                        Deliver to {formData.pincode ? `${formData.pincode} · ` : ''}{selectedLocation}
-                      </span>
+                  {paymentSettings.enableLocationBar !== false && (
+                    <div className="px-4 py-3 flex items-center justify-between gap-3 bg-blue-50/50">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <svg className="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
+                          <circle cx="12" cy="11" r="2.2" />
+                        </svg>
+                        <span className="text-gray-800 font-semibold truncate">
+                          Deliver to {formData.pincode ? `${formData.pincode} · ` : ''}{selectedLocation}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowLocationModal(true)}
+                        className="text-xs font-bold text-blue-600 hover:underline shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        Change
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowLocationModal(true)}
-                      className="text-xs font-bold text-blue-600 hover:underline shrink-0 whitespace-nowrap cursor-pointer"
-                    >
-                      Change
-                    </button>
-                  </div>
+                  )}
 
                   <div className="px-4 py-3 flex items-center gap-2.5">
                     <svg className="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2246,14 +2548,16 @@ export default function ProductDetails() {
           <p className="text-lg font-extrabold text-[var(--text-primary)] leading-tight">₹{finalTotalPayable}</p>
         </div>
 
-        <button
-          type="button"
-          disabled={isOutOfStock}
-          onClick={openCheckout}
-          className="theme-cta-btn h-11 px-6 font-extrabold text-sm rounded-xl shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <span>{isOutOfStock ? 'Out of Stock' : `${t('orderNow')} — ₹${finalTotalPayable}`}</span>
-        </button>
+        {showOrderNowButton && (
+          <button
+            type="button"
+            disabled={isOutOfStock}
+            onClick={openCheckout}
+            className="theme-cta-btn h-11 px-6 font-extrabold text-sm rounded-xl shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tabular-nums disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <span>{isOutOfStock ? 'Out of Stock' : `${t('orderNow')} — ₹${finalTotalPayable}`}</span>
+          </button>
+        )}
       </div>
 
       {/* Interactive Product Image Zoom Modal */}
@@ -2581,21 +2885,23 @@ export default function ProductDetails() {
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
-                      <span className="text-gray-500">Need help with this order?</span>
-                      <a
-                        href={`https://wa.me/91${formData.whatsappNumber || '6238113451'}?text=${encodeURIComponent(
-                          `Hello Amal Coolguard Support,\nOrder ID: #${submittedOrderId}\nProduct: ${product.name}${
-                            activeColorVariant?.colorName ? `\nColor: ${activeColorVariant.colorName}` : ''
-                          }${resolvedSelectedSize ? `\nSize: ${resolvedSelectedSize}` : ''}\nQty: ${safeQuantity}\nAmount: ₹${finalTotalPayable}`
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-bold text-blue-600 hover:underline whitespace-nowrap"
-                      >
-                        WhatsApp Support
-                      </a>
-                    </div>
+                    {paymentSettings.enableWhatsAppWidget !== false && (
+                      <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <span className="text-gray-500">Need help with this order?</span>
+                        <a
+                          href={`https://wa.me/91${formData.whatsappNumber || '6238113451'}?text=${encodeURIComponent(
+                            `Hello Amal Coolguard Support,\nOrder ID: #${submittedOrderId}\nProduct: ${product.name}${
+                              activeColorVariant?.colorName ? `\nColor: ${activeColorVariant.colorName}` : ''
+                            }${resolvedSelectedSize ? `\nSize: ${resolvedSelectedSize}` : ''}\nQty: ${safeQuantity}\nAmount: ₹${finalTotalPayable}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold text-blue-600 hover:underline whitespace-nowrap"
+                        >
+                          WhatsApp Support
+                        </a>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3045,7 +3351,9 @@ export default function ProductDetails() {
                   {/* Accordion Payment Options */}
                   {allowedPaymentMethods.length === 0 ? (
                     <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-700 text-center">
-                      All payment methods are temporarily unavailable. Please contact WhatsApp support ({formData.whatsappNumber || '6238113451'}).
+                      {paymentSettings.enableWhatsAppWidget !== false
+                        ? `All payment methods are temporarily unavailable. Please contact WhatsApp support (${formData.whatsappNumber || '6238113451'}).`
+                        : 'All payment methods are temporarily unavailable. Please check back later.'}
                     </div>
                   ) : (
                     <div className="space-y-2.5">

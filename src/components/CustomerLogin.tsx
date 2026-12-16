@@ -1,8 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { LanguageSelector } from '../context/LanguageContext';
+import {
+  getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
+  type StorePaymentSettings,
+} from '../utils/storeSync';
 
 export default function CustomerLogin() {
   const {
@@ -17,11 +27,76 @@ export default function CustomerLogin() {
   const [searchParams] = useSearchParams();
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
   const navigate = useNavigate();
 
   const redirectParam = searchParams.get('redirect') || '';
   const isOrderRedirect = redirectParam.startsWith('/product/') && redirectParam.includes('openOrder=1');
   const safeRedirect = isOrderRedirect ? redirectParam : '/';
+
+  useEffect(() => {
+    let isMounted = true;
+    const syncLocal = () => {
+      if (!isMounted) return;
+      setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
+    };
+    window.addEventListener('amal_store_updated', syncLocal);
+    window.addEventListener('storage', syncLocal);
+
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
+    const unsubPayment = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemoteReady(true);
+      },
+      () => {}
+    );
+
+    return () => {
+      isMounted = false;
+      window.clearTimeout(safetyTimer);
+      unsubPayment();
+      window.removeEventListener('amal_store_updated', syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (remoteReady && paymentSettings.enableLoginButton === false) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, paymentSettings.enableLoginButton, navigate]);
 
   useEffect(() => {
     if (authReady && user) {
@@ -49,6 +124,17 @@ export default function CustomerLogin() {
       setErrorMsg(result.error);
     }
   };
+
+  if (!remoteReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-100 p-6">
+        <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (paymentSettings.enableLoginButton === false) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gray-100 p-4 pb-24">

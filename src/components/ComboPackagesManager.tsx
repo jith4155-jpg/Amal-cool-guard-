@@ -39,7 +39,9 @@ import {
 interface ComboPackagesManagerProps {
   paymentSettings: StorePaymentSettings;
   savePaymentSettingsDirect: (
-    nextSettings: StorePaymentSettings,
+    nextSettings:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
     successMsg?: string
   ) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
@@ -291,10 +293,10 @@ export default function ComboPackagesManager({
     }
     try {
       await deleteDoc(doc(db, 'grocery_packages', pkg.id));
-      await savePaymentSettingsDirect({
-        ...paymentSettings,
+      await savePaymentSettingsDirect(prev => ({
+        ...prev,
         deletedGroceryPackageIds: nextDeleted,
-      });
+      }));
     } catch {
       // ignore offline
     }
@@ -329,10 +331,10 @@ export default function ComboPackagesManager({
         batch.set(doc(db, 'grocery_packages', p.id), mapGroceryPackageToDb(p), { merge: true });
       });
       await batch.commit();
-      await savePaymentSettingsDirect({
-        ...paymentSettings,
+      await savePaymentSettingsDirect(prev => ({
+        ...prev,
         deletedGroceryPackageIds: [],
-      });
+      }));
       showToast(`✓ Synced ${all.length} Combo Packs to Firestore!`);
     } catch {
       showToast('✓ Starter Combo Packs loaded locally.');

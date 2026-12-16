@@ -1,7 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
-import { getPaymentSettings, isPaymentSettingsDirty, savePaymentSettingsSync } from '../utils/storeSync';
+import {
+  getPaymentSettings,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
+  type StorePaymentSettings,
+} from '../utils/storeSync';
 
 export type AppTheme = 'dark' | 'light' | 'midnight' | 'forest' | 'warm';
 
@@ -130,39 +135,42 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
     window.addEventListener('storage', onStorage);
 
+    const syncThemeFromAdminDefault = (remoteTheme?: unknown) => {
+      if (!isValidTheme(remoteTheme)) return;
+      let lastSynced: string | null = null;
+      let userSaved: string | null = null;
+      try {
+        lastSynced = localStorage.getItem(ADMIN_SYNCED_THEME_KEY);
+        userSaved = localStorage.getItem(THEME_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      if (!userSaved || lastSynced !== remoteTheme) {
+        try {
+          localStorage.setItem(ADMIN_SYNCED_THEME_KEY, remoteTheme);
+          localStorage.setItem(THEME_STORAGE_KEY, remoteTheme);
+        } catch {
+          // ignore
+        }
+        setThemeState(remoteTheme);
+      }
+    };
+
+    const onStoreUpdated = () => {
+      syncThemeFromAdminDefault(getPaymentSettings().defaultTheme);
+    };
+    window.addEventListener('amal_store_updated', onStoreUpdated);
+
     const unsubSettings = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
         if (!snap.exists()) return;
-        const data = snap.data();
+        const data = snap.data() as Partial<StorePaymentSettings>;
         if (!data) return;
-        const remoteTheme = data.defaultTheme;
-        if (!isPaymentSettingsDirty()) {
-          savePaymentSettingsSync({
-            ...getPaymentSettings(),
-            ...data,
-          });
-        }
-        if (isValidTheme(remoteTheme)) {
-          let lastSynced: string | null = null;
-          let userSaved: string | null = null;
-          try {
-            lastSynced = localStorage.getItem(ADMIN_SYNCED_THEME_KEY);
-            userSaved = localStorage.getItem(THEME_STORAGE_KEY);
-          } catch {
-            // ignore
-          }
-          // Apply remote Admin theme when visitor has not set one OR whenever Admin publishes a new defaultTheme
-          if (!userSaved || lastSynced !== remoteTheme) {
-            try {
-              localStorage.setItem(ADMIN_SYNCED_THEME_KEY, remoteTheme);
-              localStorage.setItem(THEME_STORAGE_KEY, remoteTheme);
-            } catch {
-              // ignore
-            }
-            setThemeState(remoteTheme);
-          }
-        }
+        const merged = !shouldSkipRemotePaymentSnapshot()
+          ? mergeRemotePaymentSettings(data)
+          : getPaymentSettings();
+        syncThemeFromAdminDefault(merged.defaultTheme || data.defaultTheme);
       },
       () => {
         // Ignore offline errors
@@ -171,6 +179,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => {
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('amal_store_updated', onStoreUpdated);
       unsubSettings();
     };
   }, []);

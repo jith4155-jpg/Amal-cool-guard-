@@ -1,13 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { saveAllOrders, getLocalOrders } from '../utils/storeSync';
-import { addDoc, collection } from 'firebase/firestore';
+import {
+  saveAllOrders,
+  getLocalOrders,
+  getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
+  isGrocerySectionEnabled,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
+  type StorePaymentSettings,
+} from '../utils/storeSync';
+import { addDoc, collection, doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 
 export default function QuickListView() {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
   const [listText, setListText] = useState('');
   const [customerName, setCustomerName] = useState(profile?.name || user?.displayName || '');
   const [phoneNumber, setPhoneNumber] = useState(profile?.mobile || '');
@@ -16,6 +29,72 @@ export default function QuickListView() {
   const [paymentPreference, setPaymentPreference] = useState<'COD' | 'Pay on Delivery / Quoted'>('COD');
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+    const syncLocal = () => {
+      if (isMounted) {
+        setPaymentSettings(getPaymentSettings());
+        if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
+      }
+    };
+    window.addEventListener('amal_store_updated', syncLocal);
+    window.addEventListener('storage', syncLocal);
+
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
+    const unsubPayment = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemoteReady(true);
+      },
+      () => {}
+    );
+
+    return () => {
+      isMounted = false;
+      window.clearTimeout(safetyTimer);
+      unsubPayment();
+      window.removeEventListener('amal_store_updated', syncLocal);
+      window.removeEventListener('storage', syncLocal);
+    };
+  }, []);
+
+  const isQuickListEnabled =
+    isGrocerySectionEnabled(paymentSettings) && paymentSettings.enableQuickList !== false;
+
+  useEffect(() => {
+    if (remoteReady && !isQuickListEnabled) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, isQuickListEnabled, navigate]);
 
   const showToast = (text: string) => {
     setToast(text);
@@ -75,6 +154,17 @@ export default function QuickListView() {
       setSubmitting(false);
     }
   };
+
+  if (!remoteReady) {
+    return (
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!isQuickListEnabled) {
+    return null;
+  }
 
   return (
     <div className="max-w-2xl mx-auto px-3 py-6 space-y-6">

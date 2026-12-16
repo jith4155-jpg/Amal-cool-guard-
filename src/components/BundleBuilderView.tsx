@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, onSnapshot, doc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { db, mapGroceryPackageFromDb } from '../firebase';
 import {
   GROCERY_EXPRESS_HERO_IMAGE,
+  getDeletedGroceryPackageIds,
   getGroceryCart,
   getLocalGroceryPackages,
   getPackagePackItems,
@@ -14,7 +15,11 @@ import {
 } from '../utils/groceryStore';
 import {
   getPaymentSettings,
-  isPaymentSettingsDirty,
+  hasConfirmedRemotePaymentSettings,
+  isGrocerySectionEnabled,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
 
@@ -28,6 +33,9 @@ export default function BundleBuilderView() {
   );
   const [cart, setCart] = useState<GroceryCartEntry[]>(() => getGroceryCart());
   const [toast, setToast] = useState<string | null>(null);
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
 
   const showToast = (text: string) => {
     setToast(text);
@@ -40,9 +48,14 @@ export default function BundleBuilderView() {
       collection(db, 'grocery_packages'),
       snap => {
         if (!isMounted) return;
-        if (!snap.empty) {
-          const remote = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
-          setPackages(mergeRemoteGroceryPackages(remote).filter(p => p.visible !== false));
+        const remote = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedGroceryPackageIds().length > 0) ||
+          localStorage.getItem('amal_grocery_packages_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setPackages(
+            mergeRemoteGroceryPackages(remote, hasClearedHistory).filter(p => p.visible !== false)
+          );
         } else {
           setPackages(getLocalGroceryPackages().filter(p => p.visible !== false));
         }
@@ -54,25 +67,56 @@ export default function BundleBuilderView() {
       }
     );
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
     const unsubPayment = onSnapshot(
-      doc(db, 'settings', 'payment'),
+      paymentDocRef,
       snap => {
-        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-        setPaymentSettings(getPaymentSettings());
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemoteReady(true);
       },
       () => {}
     );
 
-    const syncCart = () => setCart(getGroceryCart());
-    window.addEventListener('storage', syncCart);
-    window.addEventListener('amal_store_updated', syncCart);
+    const syncCartAndSettings = () => {
+      setCart(getGroceryCart());
+      setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
+    };
+    window.addEventListener('storage', syncCartAndSettings);
+    window.addEventListener('amal_store_updated', syncCartAndSettings);
 
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubPackages();
       unsubPayment();
-      window.removeEventListener('storage', syncCart);
-      window.removeEventListener('amal_store_updated', syncCart);
+      window.removeEventListener('storage', syncCartAndSettings);
+      window.removeEventListener('amal_store_updated', syncCartAndSettings);
     };
   }, []);
 
@@ -123,7 +167,25 @@ export default function BundleBuilderView() {
     setCart(saveGroceryCart(nextCart));
   };
 
-  const isEnabled = paymentSettings.enableBundleBuilder !== false;
+  const isEnabled =
+    isGrocerySectionEnabled(paymentSettings) && paymentSettings.enableBundleBuilder !== false;
+
+  useEffect(() => {
+    if (remoteReady && !isEnabled) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, isEnabled, navigate]);
+
+  if (!remoteReady) {
+    return (
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!isEnabled) {
+    return null;
+  }
 
   return (
     <div className="max-w-5xl mx-auto px-3.5 py-6 space-y-6">

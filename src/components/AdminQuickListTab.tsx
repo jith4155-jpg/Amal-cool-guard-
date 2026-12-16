@@ -7,7 +7,12 @@ interface AdminQuickListTabProps {
   orders: any[];
   setOrders: React.Dispatch<React.SetStateAction<any[]>>;
   paymentSettings: StorePaymentSettings;
-  savePaymentSettingsDirect: (next: StorePaymentSettings, msg?: string) => Promise<void>;
+  savePaymentSettingsDirect: (
+    next:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
+    msg?: string
+  ) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
 }
 
@@ -25,7 +30,7 @@ export default function AdminQuickListTab({
   const handleToggle = async () => {
     const nextVal = !isEnabled;
     await savePaymentSettingsDirect(
-      { ...paymentSettings, enableQuickList: nextVal },
+      prev => ({ ...prev, enableQuickList: nextVal }),
       nextVal
         ? '✓ Quick List / Note Order Option is now SHOWN on the storefront!'
         : '🚫 Quick List / Note Order Option is now HIDDEN.'

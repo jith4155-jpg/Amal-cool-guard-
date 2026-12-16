@@ -798,6 +798,7 @@ export const DEFAULT_LOCAL_DELIVERY_BOYS: LocalDeliveryBoy[] = [
 
 const GROCERY_STORAGE_KEY = 'amal_grocery_items_v1';
 const GROCERY_DELETED_KEY = 'amal_deleted_grocery_ids_v1';
+const GROCERY_ITEMS_INITIALIZED_KEY = 'amal_grocery_items_initialized_v1';
 const GROCERY_CART_KEY = 'amal_grocery_cart_v1';
 
 function safeParse<T>(raw: string | null, fallback: T): T {
@@ -827,8 +828,11 @@ export function syncDeletedGroceryIds(ids: string[]): string[] {
 export function getLocalGroceryItems(): GroceryItem[] {
   const deletedSet = new Set(getDeletedGroceryIds());
   const raw = safeParse<GroceryItem[] | null>(localStorage.getItem(GROCERY_STORAGE_KEY), null);
-  if (Array.isArray(raw) && raw.length > 0) {
+  if (Array.isArray(raw)) {
     return raw.filter(it => it && it.id && !deletedSet.has(it.id));
+  }
+  if (localStorage.getItem(GROCERY_ITEMS_INITIALIZED_KEY) === 'true') {
+    return [];
   }
   return STARTER_GROCERY_ITEMS.filter(it => !deletedSet.has(it.id));
 }
@@ -838,6 +842,7 @@ export function saveLocalGroceryItems(items: GroceryItem[]): GroceryItem[] {
   const clean = items.filter(it => it && it.id && !deletedSet.has(it.id));
   try {
     localStorage.setItem(GROCERY_STORAGE_KEY, JSON.stringify(clean));
+    localStorage.setItem(GROCERY_ITEMS_INITIALIZED_KEY, 'true');
     window.dispatchEvent(new Event('amal_store_updated'));
   } catch {
     // ignore quota
@@ -845,7 +850,10 @@ export function saveLocalGroceryItems(items: GroceryItem[]): GroceryItem[] {
   return clean;
 }
 
-export function mergeRemoteGroceryItems(remote: GroceryItem[]): GroceryItem[] {
+export function mergeRemoteGroceryItems(
+  remote: GroceryItem[],
+  authoritative = true
+): GroceryItem[] {
   const deletedSet = new Set(getDeletedGroceryIds());
   const remoteMap = new Map<string, GroceryItem>();
   remote.forEach(it => {
@@ -853,6 +861,9 @@ export function mergeRemoteGroceryItems(remote: GroceryItem[]): GroceryItem[] {
       remoteMap.set(it.id, it);
     }
   });
+  if (remoteMap.size === 0 && authoritative) {
+    return saveLocalGroceryItems([]);
+  }
   const localOnly = getLocalGroceryItems().filter(
     it => it && it.id && !deletedSet.has(it.id) && !remoteMap.has(it.id)
   );
@@ -1000,6 +1011,7 @@ export const STARTER_GROCERY_PACKAGES: GroceryPackage[] = [
 
 const GROCERY_PACKAGES_KEY = 'amal_grocery_packages_v1';
 const GROCERY_PACKAGES_DELETED_KEY = 'amal_deleted_grocery_package_ids_v1';
+const GROCERY_PACKAGES_INITIALIZED_KEY = 'amal_grocery_packages_initialized_v1';
 
 export function getDeletedGroceryPackageIds(): string[] {
   const parsed = safeParse<unknown[]>(localStorage.getItem(GROCERY_PACKAGES_DELETED_KEY), []);
@@ -1019,8 +1031,11 @@ export function syncDeletedGroceryPackageIds(ids: string[]): string[] {
 export function getLocalGroceryPackages(): GroceryPackage[] {
   const deletedSet = new Set(getDeletedGroceryPackageIds());
   const raw = safeParse<GroceryPackage[] | null>(localStorage.getItem(GROCERY_PACKAGES_KEY), null);
-  if (Array.isArray(raw) && raw.length > 0) {
+  if (Array.isArray(raw)) {
     return raw.filter(p => p && p.id && !deletedSet.has(p.id));
+  }
+  if (localStorage.getItem(GROCERY_PACKAGES_INITIALIZED_KEY) === 'true') {
+    return [];
   }
   return STARTER_GROCERY_PACKAGES.filter(p => !deletedSet.has(p.id));
 }
@@ -1030,6 +1045,7 @@ export function saveLocalGroceryPackages(packages: GroceryPackage[]): GroceryPac
   const clean = packages.filter(p => p && p.id && !deletedSet.has(p.id));
   try {
     localStorage.setItem(GROCERY_PACKAGES_KEY, JSON.stringify(clean));
+    localStorage.setItem(GROCERY_PACKAGES_INITIALIZED_KEY, 'true');
     window.dispatchEvent(new Event('amal_store_updated'));
   } catch {
     // ignore quota
@@ -1037,7 +1053,10 @@ export function saveLocalGroceryPackages(packages: GroceryPackage[]): GroceryPac
   return clean;
 }
 
-export function mergeRemoteGroceryPackages(remote: GroceryPackage[]): GroceryPackage[] {
+export function mergeRemoteGroceryPackages(
+  remote: GroceryPackage[],
+  authoritative = true
+): GroceryPackage[] {
   const deletedSet = new Set(getDeletedGroceryPackageIds());
   const remoteMap = new Map<string, GroceryPackage>();
   remote.forEach(p => {
@@ -1045,6 +1064,9 @@ export function mergeRemoteGroceryPackages(remote: GroceryPackage[]): GroceryPac
       remoteMap.set(p.id, p);
     }
   });
+  if (remoteMap.size === 0 && authoritative) {
+    return saveLocalGroceryPackages([]);
+  }
   const localOnly = getLocalGroceryPackages().filter(
     p => p && p.id && !deletedSet.has(p.id) && !remoteMap.has(p.id)
   );

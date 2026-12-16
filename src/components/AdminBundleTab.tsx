@@ -8,7 +8,12 @@ interface AdminBundleTabProps {
   orders: any[];
   setOrders: React.Dispatch<React.SetStateAction<any[]>>;
   paymentSettings: StorePaymentSettings;
-  savePaymentSettingsDirect: (next: StorePaymentSettings, msg?: string) => Promise<void>;
+  savePaymentSettingsDirect: (
+    next:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
+    msg?: string
+  ) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
   requestConfirm?: (cfg: {
     title: string;
@@ -44,7 +49,7 @@ export default function AdminBundleTab({
   const handleToggle = async () => {
     const nextVal = !isEnabled;
     await savePaymentSettingsDirect(
-      { ...paymentSettings, enableBundleBuilder: nextVal },
+      prev => ({ ...prev, enableBundleBuilder: nextVal }),
       nextVal
         ? '✓ Combo Packs & Value Boxes are now SHOWN in Amal Daily Mart!'
         : '🚫 Combo Packs & Value Boxes are now HIDDEN.'
@@ -63,12 +68,12 @@ export default function AdminBundleTab({
     setSavingSettings(true);
     try {
       await savePaymentSettingsDirect(
-        {
-          ...paymentSettings,
+        prev => ({
+          ...prev,
           bundleDiscountType: discountType,
           bundleDiscountValue: val,
           bundleMinItems: min,
-        },
+        }),
         '✓ Bundle discount rules updated successfully!'
       );
     } catch {

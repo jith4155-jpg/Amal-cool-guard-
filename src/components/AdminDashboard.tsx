@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   query,
@@ -100,10 +101,12 @@ import {
   saveCatalogProducts,
   DEFAULT_PAYMENT_SETTINGS,
   getPaymentSettings,
-  isPaymentSettingsDirty,
+  hasPendingSessionPaymentChanges,
+  shouldSkipRemotePaymentSnapshot,
   markPaymentSettingsDirty,
   clearPaymentSettingsDirty,
   savePaymentSettingsSync,
+  mergeRemotePaymentSettings,
   StorePaymentSettings,
   calculateProductTotals,
   getLiveConfig,
@@ -194,14 +197,34 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     enableBundleBuilder: settings.enableBundleBuilder !== false,
     enableQuickList: settings.enableQuickList !== false,
     bundleDiscountType: settings.bundleDiscountType === 'amount' ? 'amount' : 'percent',
-    bundleDiscountValue: Math.max(0, Number(settings.bundleDiscountValue ?? 15)),
-    bundleMinItems: Math.max(1, Number(settings.bundleMinItems ?? 3)),
+    bundleDiscountValue: Math.max(
+      0,
+      Number.isFinite(Number(settings.bundleDiscountValue))
+        ? Number(settings.bundleDiscountValue)
+        : 15
+    ),
+    bundleMinItems: Math.max(
+      1,
+      Number.isFinite(Number(settings.bundleMinItems))
+        ? Number(settings.bundleMinItems)
+        : 3
+    ),
     groceryDeliveryMode:
       settings.groceryDeliveryMode === 'fixed' || settings.groceryDeliveryMode === 'min_order'
         ? settings.groceryDeliveryMode
         : 'free',
-    groceryDeliveryFee: Math.max(0, Number(settings.groceryDeliveryFee ?? 25)),
-    groceryFreeDeliveryMinOrder: Math.max(0, Number(settings.groceryFreeDeliveryMinOrder ?? 300)),
+    groceryDeliveryFee: Math.max(
+      0,
+      Number.isFinite(Number(settings.groceryDeliveryFee))
+        ? Number(settings.groceryDeliveryFee)
+        : 25
+    ),
+    groceryFreeDeliveryMinOrder: Math.max(
+      0,
+      Number.isFinite(Number(settings.groceryFreeDeliveryMinOrder))
+        ? Number(settings.groceryFreeDeliveryMinOrder)
+        : 300
+    ),
     localDeliveryBoys: Array.isArray(settings.localDeliveryBoys)
       ? settings.localDeliveryBoys.slice(0, 30)
       : [],
@@ -224,11 +247,21 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
       settings.servicesEnabled !== false &&
       settings.enableServicesTab !== false,
     serviceVisitingMode: settings.serviceVisitingMode === 'fixed' ? 'fixed' : 'free',
-    serviceVisitingFee: Math.max(0, Number(settings.serviceVisitingFee ?? 50)),
+    serviceVisitingFee: Math.max(
+      0,
+      Number.isFinite(Number(settings.serviceVisitingFee))
+        ? Number(settings.serviceVisitingFee)
+        : 50
+    ),
     serviceCommissionType: settings.serviceCommissionType === 'fixed' ? 'fixed' : 'percent',
-    serviceCommissionValue: Math.max(0, Number(settings.serviceCommissionValue ?? 10)),
-    pickupLat: settings.pickupLat != null ? Number(settings.pickupLat) : 11.2588,
-    pickupLng: settings.pickupLng != null ? Number(settings.pickupLng) : 75.7804,
+    serviceCommissionValue: Math.max(
+      0,
+      Number.isFinite(Number(settings.serviceCommissionValue))
+        ? Number(settings.serviceCommissionValue)
+        : 10
+    ),
+    pickupLat: Number.isFinite(Number(settings.pickupLat)) ? Number(settings.pickupLat) : 11.2588,
+    pickupLng: Number.isFinite(Number(settings.pickupLng)) ? Number(settings.pickupLng) : 75.7804,
     localTechnicians: Array.isArray(settings.localTechnicians)
       ? settings.localTechnicians.slice(0, 30)
       : [],
@@ -360,6 +393,8 @@ export default function AdminDashboard() {
   latestPaymentSettingsRef.current = paymentSettings;
   const [savingPaymentKey, setSavingPaymentKey] = useState<string | null>(null);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
+  const [paymentSyncPending, setPaymentSyncPending] = useState<boolean>(() => hasPendingSessionPaymentChanges());
+  const [syncingPaymentCloud, setSyncingPaymentCloud] = useState(false);
   const [savingSectionTitles, setSavingSectionTitles] = useState(false);
   const [sectionTitlesDirty, setSectionTitlesDirty] = useState(false);
   const adminSectionFilterState = useState<string>('all');
@@ -512,8 +547,13 @@ export default function AdminDashboard() {
       collection(db, 'products'),
       snapshot => {
         const fetched = snapshot.docs.map(d => mapProductFromDb(d.data(), d.id));
-        if (fetched.length > 0) {
-          setProducts(mergeRemoteCatalogProducts(fetched));
+        const isInitialized = localStorage.getItem('amal_catalog_initialized') === 'true';
+        if (fetched.length > 0 || isInitialized) {
+          setProducts(
+            mergeRemoteCatalogProducts(fetched, {
+              authoritative: !snapshot.metadata.fromCache && isInitialized,
+            })
+          );
         }
       },
       err => {
@@ -524,9 +564,14 @@ export default function AdminDashboard() {
     const unsubCategories = onSnapshot(
       collection(db, 'categories'),
       snapshot => {
-        if (!snapshot.empty) {
+        const isInitialized = localStorage.getItem('amal_categories_initialized') === 'true';
+        if (!snapshot.empty || isInitialized) {
           const fetchedCats = snapshot.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-          setCategoryItems(mergeRemoteCategoryItems(fetchedCats));
+          setCategoryItems(
+            mergeRemoteCategoryItems(fetchedCats, {
+              authoritative: !snapshot.metadata.fromCache && isInitialized,
+            })
+          );
         }
       },
       err => {
@@ -553,10 +598,8 @@ export default function AdminDashboard() {
     const unsubLiveItems = onSnapshot(
       collection(db, 'live_items'),
       snap => {
-        if (!snap.empty) {
-          const fetchedLive = snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id));
-          setLiveItems(mergeRemoteLiveItems(fetchedLive));
-        }
+        const fetchedLive = snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id));
+        setLiveItems(mergeRemoteLiveItems(fetchedLive));
       },
       err => {
         console.warn('Firestore live items listener warning:', err);
@@ -581,14 +624,13 @@ export default function AdminDashboard() {
     const unsubPayment = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
-        if (!snap.exists() || isPaymentSettingsDirty()) return;
-        const remote = snap.data() as Partial<StorePaymentSettings>;
-        const merged = savePaymentSettingsSync({
-          ...DEFAULT_PAYMENT_SETTINGS,
-          ...remote,
-        });
+        if (!snap.exists()) return;
+        if (shouldSkipRemotePaymentSnapshot() || hasPendingSessionPaymentChanges()) return;
+        const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         latestPaymentSettingsRef.current = merged;
         setPaymentSettings(merged);
+        clearPaymentSettingsDirty();
+        setPaymentSyncPending(false);
       },
       err => {
         console.warn('Firestore payment settings listener warning:', err);
@@ -600,6 +642,14 @@ export default function AdminDashboard() {
     };
     window.addEventListener('amal_store_updated', handleLocalSync);
 
+    const handleRetryDirtySettings = () => {
+      if (hasPendingSessionPaymentChanges()) {
+        void fetchPaymentSettings();
+      }
+    };
+    window.addEventListener('online', handleRetryDirtySettings);
+    window.addEventListener('focus', handleRetryDirtySettings);
+
     return () => {
       unsubProducts();
       unsubCategories();
@@ -608,6 +658,8 @@ export default function AdminDashboard() {
       unsubReviews();
       unsubPayment();
       window.removeEventListener('amal_store_updated', handleLocalSync);
+      window.removeEventListener('online', handleRetryDirtySettings);
+      window.removeEventListener('focus', handleRetryDirtySettings);
     };
   }, []);
 
@@ -684,6 +736,7 @@ export default function AdminDashboard() {
         getDoc(doc(db, 'settings', 'categories')),
         getDocs(collection(db, 'categories')),
       ]);
+      const isInit = Boolean(settingsSnap.exists() && settingsSnap.data()?.initialized);
       if (settingsSnap.exists()) {
         const sData = settingsSnap.data();
         if (Array.isArray(sData?.deletedCategoryIds)) {
@@ -692,7 +745,9 @@ export default function AdminDashboard() {
       }
       if (!collSnap.empty) {
         const remote = collSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-        setCategoryItems(mergeRemoteCategoryItems(remote));
+        setCategoryItems(mergeRemoteCategoryItems(remote, { authoritative: true }));
+      } else if (isInit) {
+        setCategoryItems(mergeRemoteCategoryItems([], { authoritative: true }));
       } else {
         const localItems = getCategoryItems();
         setCategoryItems(localItems);
@@ -810,8 +865,12 @@ export default function AdminDashboard() {
       );
       try {
         await syncCategoriesToCloud(items);
-      } catch (err) {
+      } catch (err: any) {
         console.warn('Firestore toggle category warning:', err);
+        showToast(
+          `Saved locally; cloud category sync failed (${err?.message || 'click Sync Data'})`,
+          'error'
+        );
       }
     }
   };
@@ -928,32 +987,37 @@ export default function AdminDashboard() {
     }
   };
 
-  const fetchPaymentSettings = async () => {
+  const fetchPaymentSettings = async (forceDiscardLocalDirty = false) => {
+    setSyncingPaymentCloud(true);
     try {
-      const snap = await getDoc(doc(db, 'settings', 'payment'));
+      const paymentDocRef = doc(db, 'settings', 'payment');
+      const snap = await getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef));
+      if (!forceDiscardLocalDirty && hasPendingSessionPaymentChanges()) {
+        const local = latestPaymentSettingsRef.current || getPaymentSettings();
+        latestPaymentSettingsRef.current = local;
+        setPaymentSettings(local);
+        await setDoc(paymentDocRef, buildPaymentSettingsPayload(local));
+        clearPaymentSettingsDirty();
+        setPaymentSyncPending(false);
+        return;
+      }
       if (snap.exists()) {
-        const remote = snap.data() as Partial<StorePaymentSettings>;
-        if (isPaymentSettingsDirty()) {
-          const local = getPaymentSettings();
-          latestPaymentSettingsRef.current = local;
-          setPaymentSettings(local);
-          await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local));
-          clearPaymentSettingsDirty();
-          return;
-        }
-        const merged = savePaymentSettingsSync({
-          ...DEFAULT_PAYMENT_SETTINGS,
-          ...remote,
-        });
+        const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         latestPaymentSettingsRef.current = merged;
         setPaymentSettings(merged);
-      } else {
-        const local = getPaymentSettings();
-        await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(local));
         clearPaymentSettingsDirty();
+        setPaymentSyncPending(false);
+      } else {
+        const local = latestPaymentSettingsRef.current || getPaymentSettings();
+        await setDoc(paymentDocRef, buildPaymentSettingsPayload(local));
+        clearPaymentSettingsDirty();
+        setPaymentSyncPending(false);
       }
     } catch (err) {
       console.warn('Fetch payment settings warning (using persisted local state):', err);
+      setPaymentSyncPending(hasPendingSessionPaymentChanges());
+    } finally {
+      setSyncingPaymentCloud(false);
     }
   };
 
@@ -964,6 +1028,7 @@ export default function AdminDashboard() {
     const base = latestPaymentSettingsRef.current || getPaymentSettings();
     const nextVal = !base[key];
     markPaymentSettingsDirty();
+    setPaymentSyncPending(true);
     const updated = savePaymentSettingsSync({
       ...base,
       [key]: nextVal,
@@ -975,6 +1040,7 @@ export default function AdminDashboard() {
     try {
       await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(updated));
       clearPaymentSettingsDirty();
+      setPaymentSyncPending(false);
       setSettingsSavedMsg(true);
       showToast(
         nextVal
@@ -994,11 +1060,17 @@ export default function AdminDashboard() {
   };
 
   const savePaymentSettingsDirect = async (
-    nextSettings: StorePaymentSettings,
+    nextOrUpdater:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
     successToast = '✓ Store, theme & payment settings saved to Firebase!'
   ) => {
     markPaymentSettingsDirty();
-    const cleanSettings = savePaymentSettingsSync(nextSettings);
+    setPaymentSyncPending(true);
+    const base = latestPaymentSettingsRef.current || getPaymentSettings();
+    const resolved =
+      typeof nextOrUpdater === 'function' ? nextOrUpdater(base) : nextOrUpdater;
+    const cleanSettings = savePaymentSettingsSync(resolved);
     latestPaymentSettingsRef.current = cleanSettings;
     setPaymentSettings(cleanSettings);
     setSectionTitlesDirty(false);
@@ -1009,6 +1081,7 @@ export default function AdminDashboard() {
     try {
       await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
       clearPaymentSettingsDirty();
+      setPaymentSyncPending(false);
       setSettingsSavedMsg(true);
       if (successToast) {
         showToast(successToast);
@@ -1024,31 +1097,26 @@ export default function AdminDashboard() {
   };
 
   const savePaymentSettings = async () => {
-    await savePaymentSettingsDirect(paymentSettings);
+    await savePaymentSettingsDirect(latestPaymentSettingsRef.current || paymentSettings);
   };
 
   const handleSaveCourierSettings = async () => {
     try {
+      const base = latestPaymentSettingsRef.current || paymentSettings;
       const resolvedDefault = normalizeCourierProvider(
-        paymentSettings.courierDefaultProvider || paymentSettings.courierProvider
+        base.courierDefaultProvider || base.courierProvider
       );
-      const cleanSettings = savePaymentSettingsSync({
-        ...paymentSettings,
-        courierProvider: normalizeCourierProvider(paymentSettings.courierProvider || resolvedDefault),
-        courierDefaultProvider: resolvedDefault,
-        courierApiKey: (paymentSettings.courierApiKey || '').trim(),
-        courierApiMode: paymentSettings.courierApiMode || 'live',
-      });
-      setPaymentSettings(cleanSettings);
-
-      try {
-        await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
-      } catch (dbErr) {
-        console.error('Firestore courier settings update error:', dbErr);
-      }
-
+      await savePaymentSettingsDirect(
+        prev => ({
+          ...prev,
+          courierProvider: normalizeCourierProvider(prev.courierProvider || resolvedDefault),
+          courierDefaultProvider: resolvedDefault,
+          courierApiKey: (prev.courierApiKey || '').trim(),
+          courierApiMode: prev.courierApiMode || 'live',
+        }),
+        '✓ Courier Settings & API Key saved to database!'
+      );
       setCourierSaveFeedback('Courier Settings & API Key Saved!');
-      showToast('✓ Courier Settings & API Key saved successfully!');
       setTimeout(() => setCourierSaveFeedback(null), 4000);
     } catch (err: any) {
       showToast(`Error saving Courier API settings: ${err?.message || 'Unknown error'}`, 'error');
@@ -1298,18 +1366,14 @@ export default function AdminDashboard() {
     } catch {
       // ignore
     }
-    const updated = savePaymentSettingsSync({
-      ...paymentSettings,
-      defaultTheme: chosenTheme,
-    });
-    setPaymentSettings(updated);
     const label = THEME_OPTIONS.find(t => t.id === chosenTheme)?.name || chosenTheme;
-    showToast(`✓ Storefront color theme updated to "${label}"!`);
-    try {
-      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(updated));
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
-    }
+    await savePaymentSettingsDirect(
+      prev => ({
+        ...prev,
+        defaultTheme: chosenTheme,
+      }),
+      `✓ Storefront color theme updated to "${label}"!`
+    );
   };
 
   const syncCatalogToCloud = async (customList?: Product[]) => {
@@ -1347,11 +1411,22 @@ export default function AdminDashboard() {
   const fetchProducts = async () => {
     setLoadingProducts(true);
     try {
-      const snap = await getDocs(collection(db, 'products'));
+      const [catalogMetaSnap, snap] = await Promise.all([
+        getDoc(doc(db, 'settings', 'catalog')),
+        getDocs(collection(db, 'products')),
+      ]);
+      const isCatalogInitialized = Boolean(
+        catalogMetaSnap.exists() && catalogMetaSnap.data()?.initialized
+      );
       const fetched = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
       if (fetched.length > 0) {
-        const merged = mergeRemoteCatalogProducts(fetched);
+        const merged = mergeRemoteCatalogProducts(fetched, { authoritative: true });
         setProducts(merged);
+        setLoadingProducts(false);
+        return;
+      } else if (isCatalogInitialized) {
+        const cleared = mergeRemoteCatalogProducts([], { authoritative: true });
+        setProducts(cleared);
         setLoadingProducts(false);
         return;
       } else if (getCatalogProducts().length > 0) {
@@ -1608,7 +1683,7 @@ export default function AdminDashboard() {
     setNewGalleryInput('');
     if (sectionTitlesDirty) {
       await savePaymentSettingsDirect(
-        { ...paymentSettings, sectionTitlesCustomized: true },
+        prev => ({ ...prev, sectionTitlesCustomized: true }),
         ''
       );
     }
@@ -1751,7 +1826,7 @@ export default function AdminDashboard() {
     setEditingProduct(null);
     if (sectionTitlesDirty) {
       await savePaymentSettingsDirect(
-        { ...paymentSettings, sectionTitlesCustomized: true },
+        prev => ({ ...prev, sectionTitlesCustomized: true }),
         ''
       );
     }
@@ -1869,8 +1944,12 @@ export default function AdminDashboard() {
     try {
       await setDoc(doc(db, 'products', prod.id), mapProductToDb(updated), { merge: true });
       clearCatalogDirty();
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Toggle product visibility sync warning:', err);
+      showToast(
+        `Saved locally; database sync failed (${err?.message || 'click Sync Data'})`,
+        'error'
+      );
     }
   };
 
@@ -1985,16 +2064,17 @@ export default function AdminDashboard() {
   };
 
   const handleToggleStorefrontMasterButtons = async () => {
-    const currentlyShown = paymentSettings.enableStorefrontButtons !== false;
+    const base = latestPaymentSettingsRef.current || paymentSettings;
+    const currentlyShown = base.enableStorefrontButtons !== false;
     const nextVal = !currentlyShown;
     await savePaymentSettingsDirect(
-      {
-        ...paymentSettings,
+      prev => ({
+        ...prev,
         enableStorefrontButtons: nextVal,
         enableOrderNowButton: nextVal,
         enableLiveShowcase: nextVal,
         enableCardActionButtons: nextVal,
-      },
+      }),
       nextVal
         ? '✓ Storefront action buttons (Order Now · Live · Action Controls) are now SHOWN!'
         : '🚫 Storefront action buttons (Order Now · Live · Action Controls) are now HIDDEN!'
@@ -2005,33 +2085,36 @@ export default function AdminDashboard() {
     key: 'enableOrderNowButton' | 'enableLiveShowcase' | 'enableCardActionButtons',
     label: string
   ) => {
+    const base = latestPaymentSettingsRef.current || paymentSettings;
     const currentlyShown =
-      paymentSettings.enableStorefrontButtons !== false &&
-      (paymentSettings as any)[key] !== false;
+      base.enableStorefrontButtons !== false &&
+      (base as any)[key] !== false;
     const nextVal = !currentlyShown;
-    const nextOrder =
-      key === 'enableOrderNowButton'
-        ? nextVal
-        : paymentSettings.enableStorefrontButtons !== false &&
-          paymentSettings.enableOrderNowButton !== false;
-    const nextLive =
-      key === 'enableLiveShowcase'
-        ? nextVal
-        : paymentSettings.enableStorefrontButtons !== false &&
-          paymentSettings.enableLiveShowcase !== false;
-    const nextAction =
-      key === 'enableCardActionButtons'
-        ? nextVal
-        : paymentSettings.enableStorefrontButtons !== false &&
-          paymentSettings.enableCardActionButtons !== false;
 
     await savePaymentSettingsDirect(
-      {
-        ...paymentSettings,
-        enableOrderNowButton: nextOrder,
-        enableLiveShowcase: nextLive,
-        enableCardActionButtons: nextAction,
-        enableStorefrontButtons: nextOrder || nextLive || nextAction,
+      prev => {
+        const nextOrder =
+          key === 'enableOrderNowButton'
+            ? nextVal
+            : prev.enableStorefrontButtons !== false &&
+              prev.enableOrderNowButton !== false;
+        const nextLive =
+          key === 'enableLiveShowcase'
+            ? nextVal
+            : prev.enableStorefrontButtons !== false &&
+              prev.enableLiveShowcase !== false;
+        const nextAction =
+          key === 'enableCardActionButtons'
+            ? nextVal
+            : prev.enableStorefrontButtons !== false &&
+              prev.enableCardActionButtons !== false;
+        return {
+          ...prev,
+          enableOrderNowButton: nextOrder,
+          enableLiveShowcase: nextLive,
+          enableCardActionButtons: nextAction,
+          enableStorefrontButtons: nextOrder || nextLive || nextAction,
+        };
       },
       nextVal ? `✓ ${label} is now SHOWN on Storefront!` : `🚫 ${label} is now HIDDEN on Storefront!`
     );
@@ -2700,19 +2783,14 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
     nextProductMap: Record<string, CommissionRule>,
     toastMessage: string
   ) => {
-    const cleanSettings = savePaymentSettingsSync({
-      ...paymentSettings,
-      categoryCommissions: nextCategoryMap,
-      productCommissions: nextProductMap,
-    });
-    setPaymentSettings(cleanSettings);
-    try {
-      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
-      showToast(toastMessage);
-    } catch (err) {
-      showToast('Saved locally; cloud sync queued.', 'error');
-      handleFirestoreError(err, OperationType.WRITE, 'settings/payment');
-    }
+    await savePaymentSettingsDirect(
+      prev => ({
+        ...prev,
+        categoryCommissions: nextCategoryMap,
+        productCommissions: nextProductMap,
+      }),
+      toastMessage
+    );
   };
 
   const handleSaveCategoryCommission = async (
@@ -2926,6 +3004,30 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           </button>
         </div>
       </header>
+
+      {paymentSyncPending && (
+        <div className="mb-2.5 bg-amber-50 border border-amber-300 text-amber-950 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm shrink-0">⚠️</span>
+            <span className="font-bold truncate">
+              Cloud settings sync pending — some visibility/store changes are saved locally only.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={syncingPaymentCloud}
+            onClick={async () => {
+              await fetchPaymentSettings(false);
+              if (!hasPendingSessionPaymentChanges()) {
+                showToast('✓ All visibility & store settings synced across every website!');
+              }
+            }}
+            className="bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer"
+          >
+            {syncingPaymentCloud ? 'Syncing...' : '🔄 Sync to Cloud'}
+          </button>
+        </div>
+      )}
 
       {/* Slim Analytics Summary Strip (Shown on Main Category Menu) */}
       {!activeTab && (
@@ -6443,22 +6545,29 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
               <div className="grid grid-cols-2 gap-1.5 text-xs">
                 {[
-                  { key: 'blockAccountOrders', label: '📦 Orders Card' },
-                  { key: 'blockAccountWishlist', label: '❤️ Wishlist Card' },
-                  { key: 'blockAccountCoupons', label: '🎁 Coupons Card' },
-                  { key: 'blockAccountHelp', label: '🎧 Help Center Card' },
+                  { key: 'blockAccountOrders' as const, label: '📦 Orders Card' },
+                  { key: 'blockAccountWishlist' as const, label: '❤️ Wishlist Card' },
+                  { key: 'blockAccountCoupons' as const, label: '🎁 Coupons Card' },
+                  { key: 'blockAccountHelp' as const, label: '🎧 Help Center Card' },
                 ].map(item => (
                   <div key={item.key} className="flex items-center justify-between gap-1.5 bg-white p-2 rounded-lg border border-purple-100">
                     <span className="font-bold text-[11px] text-gray-800 truncate">{item.label}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPaymentSettings(prev => ({
-                          ...prev,
-                          [item.key]: !(prev as any)[item.key],
-                        }))
-                      }
-                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition shrink-0 ${
+                      onClick={() => {
+                        const base = latestPaymentSettingsRef.current || paymentSettings;
+                        const nextBlocked = !Boolean(base[item.key]);
+                        void savePaymentSettingsDirect(
+                          prev => ({
+                            ...prev,
+                            [item.key]: nextBlocked,
+                          }),
+                          nextBlocked
+                            ? `🚫 ${item.label} is now BLOCKED across all views!`
+                            : `✓ ${item.label} is now ACTIVE across all views!`
+                        );
+                      }}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition shrink-0 cursor-pointer ${
                         (paymentSettings as any)[item.key] ? 'bg-red-600 text-white' : 'bg-green-600 text-white'
                       }`}
                     >
@@ -6691,12 +6800,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           } else if (item.key === 'enableGroceryTab') {
                             const nextVal = !isActive;
                             void savePaymentSettingsDirect(
-                              {
-                                ...paymentSettings,
+                              prev => ({
+                                ...prev,
                                 enableGroceryTab: nextVal,
                                 showGrocerySection: nextVal,
                                 groceryEnabled: nextVal,
-                              },
+                              }),
                               nextVal
                                 ? '✓ Grocery / Daily Mart Section is now SHOWN across Customer View!'
                                 : '🚫 Grocery / Daily Mart Section is now HIDDEN from Customer View.'
@@ -6704,23 +6813,24 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           } else if (item.key === 'enableServicesTab') {
                             const nextVal = !isActive;
                             void savePaymentSettingsDirect(
-                              {
-                                ...paymentSettings,
+                              prev => ({
+                                ...prev,
                                 enableServicesTab: nextVal,
                                 showServicesSection: nextVal,
                                 servicesEnabled: nextVal,
-                              },
+                              }),
                               nextVal
                                 ? '✓ Local Services & Repair Section is now SHOWN across Customer View!'
                                 : '🚫 Local Services & Repair Section is now HIDDEN from Customer View.'
                             );
                           } else {
-                            const nextVal = !(paymentSettings[item.key] !== false);
+                            const base = latestPaymentSettingsRef.current || paymentSettings;
+                            const nextVal = !(base[item.key] !== false);
                             void savePaymentSettingsDirect(
-                              {
-                                ...paymentSettings,
+                              prev => ({
+                                ...prev,
                                 [item.key]: nextVal,
-                              },
+                              }),
                               nextVal
                                 ? `✓ ${item.label} is now SHOWN!`
                                 : `🚫 ${item.label} is now HIDDEN!`
@@ -7870,7 +7980,11 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                           type="button"
                           onClick={() =>
                             void savePaymentSettingsDirect(
-                              { ...paymentSettings, sectionTitlesCustomized: true },
+                              prev => ({
+                                ...prev,
+                                [editField]: editSectionTitle,
+                                sectionTitlesCustomized: true,
+                              }),
                               `✓ Section heading updated to "${editSectionTitle.trim() || 'Hidden (blank)'}"!`
                             )
                           }

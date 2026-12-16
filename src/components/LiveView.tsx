@@ -1,33 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
+  onSnapshot,
+} from 'firebase/firestore';
 import {
   db,
   handleFirestoreError,
+  mapCategoryFromDb,
   mapLiveConfigFromDb,
   mapLiveItemFromDb,
   mapProductFromDb,
   OperationType,
 } from '../firebase';
 import { type Product } from '../data/mockProducts';
+import { type CategoryItem, getCategoryAutoImage } from '../utils/categoryArt';
 import {
   type LiveBoxTheme,
   type LiveSaleConfig,
   type LiveSaleItem,
+  type StorePaymentSettings,
   catalogProductToLiveItem,
   formatRemainingLiveTime,
   getCatalogProducts,
+  getCategoryItems,
   getLiveConfig,
   getLiveItems,
+  getPaymentSettings,
   getYoutubeEmbedUrl,
+  hasConfirmedRemotePaymentSettings,
   isLiveConfigCurrentlyActive,
+  markRemotePaymentSettingsConfirmed,
   mergeRemoteCatalogProducts,
+  mergeRemoteCategoryItems,
   mergeRemoteLiveItems,
+  mergeRemotePaymentSettings,
   saveLiveConfig,
+  shouldSkipRemotePaymentSnapshot,
+  syncDeletedCategoryIds,
   syncDeletedLiveItemIds,
   syncDeletedProductIds,
 } from '../utils/storeSync';
-import { getCategoryAutoImage } from '../utils/categoryArt';
 import { useLanguage, LanguageSelector } from '../context/LanguageContext';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { CardPaginationDots, MultiSlideCardMedia } from './MultiSlideCardMedia';
@@ -45,6 +63,7 @@ function LiveGridCard({
   headerLabel,
   sectionBadge,
   isPlayingVideo,
+  showOrderNow = true,
   onToggleVideo,
 }: {
   item: LiveSaleItem;
@@ -52,6 +71,7 @@ function LiveGridCard({
   headerLabel: string;
   sectionBadge?: string;
   isPlayingVideo: boolean;
+  showOrderNow?: boolean;
   onToggleVideo: () => void;
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
@@ -166,14 +186,16 @@ function LiveGridCard({
           </Link>
         </div>
 
-        <div className="px-3 pb-3">
-          <Link
-            to={destLink}
-            className="theme-cta-btn h-9 w-full text-xs font-extrabold rounded-xl transition flex items-center justify-center whitespace-nowrap shadow-2xs"
-          >
-            Order Live Deal →
-          </Link>
-        </div>
+        {showOrderNow && (
+          <div className="px-3 pb-3">
+            <Link
+              to={destLink}
+              className="theme-cta-btn h-9 w-full text-xs font-extrabold rounded-xl transition flex items-center justify-center whitespace-nowrap shadow-2xs"
+            >
+              Order Live Deal →
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Pagination Dots Directly Underneath Single Multi-Slide Card */}
@@ -193,9 +215,29 @@ export default function LiveView() {
   const [liveConfig, setLiveConfig] = useState<LiveSaleConfig>(() => getLiveConfig());
   const [liveItems, setLiveItems] = useState<LiveSaleItem[]>(() => getLiveItems());
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [selectedBoxId, setSelectedBoxId] = useState<string>('ALL');
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
+
+  const showLivePage =
+    paymentSettings.enableStorefrontButtons !== false &&
+    paymentSettings.enableLiveShowcase !== false;
+  const showOrderNowButton =
+    paymentSettings.enableStorefrontButtons !== false &&
+    paymentSettings.enableOrderNowButton !== false;
+
+  useEffect(() => {
+    if (remoteReady && !showLivePage) {
+      navigate('/', { replace: true });
+    }
+  }, [remoteReady, showLivePage, navigate]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -215,17 +257,53 @@ export default function LiveView() {
       setLiveConfig(getLiveConfig());
       setLiveItems(getLiveItems());
       setCatalogProducts(getCatalogProducts());
+      setCategoryItems(getCategoryItems());
+      setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1800);
+
+    let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
+    let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
+
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
     const loadInitialLive = async () => {
       try {
-        const [cfgSnap, itemsSnap, catalogSnap, prodSnap] = await Promise.all([
+        const [
+          cfgSnap,
+          itemsSnap,
+          catSettingsSnap,
+          catalogSnap,
+          catsSnap,
+          prodSnap,
+          paySnap,
+        ] = await Promise.all([
           getDoc(doc(db, 'settings', 'live')),
-          getDocs(collection(db, 'live_items')),
-          getDoc(doc(db, 'settings', 'catalog')),
-          getDocs(collection(db, 'products')),
+          getDocsFromServer(collection(db, 'live_items')).catch(() =>
+            getDocs(collection(db, 'live_items'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'categories')).catch(() =>
+            getDoc(doc(db, 'settings', 'categories'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'catalog')).catch(() =>
+            getDoc(doc(db, 'settings', 'catalog'))
+          ),
+          getDocsFromServer(collection(db, 'categories')).catch(() =>
+            getDocs(collection(db, 'categories'))
+          ),
+          getDocsFromServer(collection(db, 'products')).catch(() =>
+            getDocs(collection(db, 'products'))
+          ),
+          getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef)),
         ]);
         if (!isMounted) return;
         if (cfgSnap.exists()) {
@@ -235,21 +313,43 @@ export default function LiveView() {
           }
           setLiveConfig(saveLiveConfig(mapLiveConfigFromDb(data), false));
         }
-        if (!itemsSnap.empty) {
-          setLiveItems(
-            mergeRemoteLiveItems(itemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
-          );
+        setLiveItems(
+          mergeRemoteLiveItems(itemsSnap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
+        );
+        if (catSettingsSnap.exists()) {
+          const csData = catSettingsSnap.data();
+          if (csData?.initialized) categoriesInitConfirmed = true;
+          if (Array.isArray(csData?.deletedCategoryIds)) {
+            syncDeletedCategoryIds(csData.deletedCategoryIds);
+          }
         }
         if (catalogSnap.exists()) {
           const catData = catalogSnap.data();
+          if (catData?.initialized) catalogInitConfirmed = true;
           if (Array.isArray(catData?.deletedIds)) {
             syncDeletedProductIds(catData.deletedIds);
           }
         }
+        setCategoryItems(
+          mergeRemoteCategoryItems(
+            catsSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+            { authoritative: categoriesInitConfirmed }
+          )
+        );
         const fetchedProds = prodSnap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        setCatalogProducts(mergeRemoteCatalogProducts(fetchedProds));
+        setCatalogProducts(
+          mergeRemoteCatalogProducts(fetchedProds, { authoritative: catalogInitConfirmed })
+        );
+        if (paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
+        }
       } catch (err) {
         console.warn('Live view load warning:', err);
+      } finally {
+        if (isMounted) {
+          markRemotePaymentSettingsConfirmed();
+          setRemoteReady(true);
+        }
       }
     };
     loadInitialLive();
@@ -272,15 +372,44 @@ export default function LiveView() {
       collection(db, 'live_items'),
       snap => {
         if (!isMounted) return;
-        if (!snap.empty) {
-          setLiveItems(
-            mergeRemoteLiveItems(snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
-          );
-        } else {
-          setLiveItems(getLiveItems());
-        }
+        setLiveItems(
+          mergeRemoteLiveItems(snap.docs.map(d => mapLiveItemFromDb(d.data(), d.id)))
+        );
       },
       err => handleFirestoreError(err, OperationType.LIST, 'live_items')
+    );
+
+    const unsubCatSettings = onSnapshot(
+      doc(db, 'settings', 'categories'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const data = snap.data();
+        if (data?.initialized) categoriesInitConfirmed = true;
+        if (Array.isArray(data?.deletedCategoryIds)) {
+          syncDeletedCategoryIds(data.deletedCategoryIds);
+          setCategoryItems(getCategoryItems());
+        }
+      },
+      err => handleFirestoreError(err, OperationType.GET, 'settings/categories')
+    );
+
+    const unsubCategories = onSnapshot(
+      collection(db, 'categories'),
+      snap => {
+        if (!isMounted) return;
+        const isInit =
+          categoriesInitConfirmed ||
+          localStorage.getItem('amal_categories_initialized') === 'true';
+        if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
+          setCategoryItems(
+            mergeRemoteCategoryItems(
+              snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)),
+              { authoritative: !snap.metadata.fromCache && isInit }
+            )
+          );
+        }
+      },
+      err => handleFirestoreError(err, OperationType.LIST, 'categories')
     );
 
     const unsubCatalog = onSnapshot(
@@ -288,6 +417,7 @@ export default function LiveView() {
       snap => {
         if (!isMounted || !snap.exists()) return;
         const data = snap.data();
+        if (data?.initialized) catalogInitConfirmed = true;
         if (Array.isArray(data?.deletedIds)) {
           syncDeletedProductIds(data.deletedIds);
           setCatalogProducts(getCatalogProducts());
@@ -301,28 +431,75 @@ export default function LiveView() {
       snap => {
         if (!isMounted) return;
         const fetchedProds = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        setCatalogProducts(mergeRemoteCatalogProducts(fetchedProds));
+        const isInit =
+          catalogInitConfirmed || localStorage.getItem('amal_catalog_initialized') === 'true';
+        setCatalogProducts(
+          mergeRemoteCatalogProducts(fetchedProds, {
+            authoritative: !snap.metadata.fromCache && isInit,
+          })
+        );
       },
       err => handleFirestoreError(err, OperationType.LIST, 'products')
     );
 
+    const unsubPayment = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemoteReady(true);
+      },
+      () => {
+        // Keep local settings gracefully
+      }
+    );
+
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubCfg();
       unsubItems();
+      unsubCatSettings();
+      unsubCategories();
       unsubCatalog();
       unsubProducts();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
   }, []);
 
+  const hiddenCategoryNames = useMemo(
+    () =>
+      new Set(
+        categoryItems
+          .filter(c => c.visible === false)
+          .map(c => c.name.trim().toLowerCase())
+      ),
+    [categoryItems]
+  );
+
+  const hiddenProductIdSet = useMemo(
+    () => new Set(catalogProducts.filter(p => p.visible === false).map(p => p.id)),
+    [catalogProducts]
+  );
+
   const sessionIsActive = isLiveConfigCurrentlyActive(liveConfig, nowMs);
   const catalogLiveItems = catalogProducts
-    .filter(p => p.visible !== false && p.isLive)
+    .filter(
+      p =>
+        p.visible !== false &&
+        p.isLive &&
+        !hiddenCategoryNames.has((p.category || '').trim().toLowerCase())
+    )
     .map(catalogProductToLiveItem);
   const sessionVisibleItems = sessionIsActive
-    ? liveItems.filter(item => item.visible !== false)
+    ? liveItems.filter(
+        item =>
+          item.visible !== false &&
+          !hiddenCategoryNames.has((item.category || '').trim().toLowerCase()) &&
+          (!item.linkedProductId || !hiddenProductIdSet.has(item.linkedProductId))
+      )
     : [];
   const visibleItems = [...catalogLiveItems, ...sessionVisibleItems];
   const liveBoxes = sessionIsActive ? liveConfig.liveBoxes || [] : [];
@@ -345,6 +522,17 @@ export default function LiveView() {
         liveConfig.defaultOfferAmount > 0));
 
   const timeInfo = formatRemainingLiveTime(liveConfig, nowMs);
+
+  if (!remoteReady) {
+    return (
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!showLivePage) {
+    return null;
+  }
 
   return (
     <div className="theme-page min-h-screen pb-24">
@@ -586,6 +774,7 @@ export default function LiveView() {
                           headerLabel={liveConfig.headerLabel || 'LIVE'}
                           sectionBadge={badge}
                           isPlayingVideo={playingVideoId === item.id}
+                          showOrderNow={showOrderNowButton}
                           onToggleVideo={() =>
                             setPlayingVideoId(prev => (prev === item.id ? null : item.id))
                           }

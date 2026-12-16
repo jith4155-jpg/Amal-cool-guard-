@@ -4,6 +4,8 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
+  getDocFromServer,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -19,6 +21,8 @@ import {
   calculateGroceryDeliveryFee,
   calculateProportionalPrice,
   getCompatibleUnits,
+  getDeletedGroceryIds,
+  getDeletedGroceryPackageIds,
   getGroceryCart,
   getGroceryCategoryImage,
   getItemBaseRate,
@@ -39,13 +43,14 @@ import {
   type GroceryUnitOption,
 } from '../utils/groceryStore';
 import {
-  DEFAULT_PAYMENT_SETTINGS,
   getLocalOrders,
   getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
   isGrocerySectionEnabled,
-  isPaymentSettingsDirty,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
   saveAllOrders,
-  savePaymentSettingsSync,
+  shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import {
@@ -76,6 +81,9 @@ export default function GroceryView() {
   const [packages, setPackages] = useState<GroceryPackage[]>(() => getLocalGroceryPackages());
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
   );
   const latestSettingsRef = useRef<StorePaymentSettings>(paymentSettings);
   latestSettingsRef.current = paymentSettings;
@@ -149,20 +157,33 @@ export default function GroceryView() {
   }, [profile, user, savedLocation]);
 
   useEffect(() => {
+    let isMounted = true;
     const syncLocal = () => {
+      if (!isMounted) return;
       setItems(getLocalGroceryItems());
       setPackages(getLocalGroceryPackages());
       setPaymentSettings(getPaymentSettings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
     const unsubItems = onSnapshot(
       collection(db, 'grocery_items'),
       snap => {
-        if (!snap.empty) {
-          const fetched = snap.docs.map(d => mapGroceryItemFromDb(d.data(), d.id));
-          setItems(mergeRemoteGroceryItems(fetched));
+        const fetched = snap.docs.map(d => mapGroceryItemFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedGroceryIds().length > 0) ||
+          localStorage.getItem('amal_grocery_items_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setItems(mergeRemoteGroceryItems(fetched, hasClearedHistory));
         } else {
           setItems(getLocalGroceryItems());
         }
@@ -175,9 +196,12 @@ export default function GroceryView() {
     const unsubPackages = onSnapshot(
       collection(db, 'grocery_packages'),
       snap => {
-        if (!snap.empty) {
-          const fetched = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
-          setPackages(mergeRemoteGroceryPackages(fetched));
+        const fetched = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedGroceryPackageIds().length > 0) ||
+          localStorage.getItem('amal_grocery_packages_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setPackages(mergeRemoteGroceryPackages(fetched, hasClearedHistory));
         } else {
           setPackages(getLocalGroceryPackages());
         }
@@ -187,25 +211,44 @@ export default function GroceryView() {
       }
     );
 
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
+    const applyRemotePaymentData = (remoteData: Partial<StorePaymentSettings>) => {
+      if (Array.isArray(remoteData.deletedGroceryIds)) {
+        syncDeletedGroceryIds(remoteData.deletedGroceryIds);
+        setItems(getLocalGroceryItems());
+      }
+      if (Array.isArray(remoteData.deletedGroceryPackageIds)) {
+        syncDeletedGroceryPackageIds(remoteData.deletedGroceryPackageIds);
+        setPackages(getLocalGroceryPackages());
+      }
+      const merged = mergeRemotePaymentSettings(remoteData);
+      latestSettingsRef.current = merged;
+      setPaymentSettings(merged);
+    };
+
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          applyRemotePaymentData(snap.data() as Partial<StorePaymentSettings>);
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
     const unsubPayment = onSnapshot(
-      doc(db, 'settings', 'payment'),
+      paymentDocRef,
       snap => {
-        if (!snap.exists() || isPaymentSettingsDirty()) return;
-        const remoteData = snap.data() as Partial<StorePaymentSettings>;
-        if (Array.isArray(remoteData.deletedGroceryIds)) {
-          syncDeletedGroceryIds(remoteData.deletedGroceryIds);
-          setItems(getLocalGroceryItems());
-        }
-        if (Array.isArray(remoteData.deletedGroceryPackageIds)) {
-          syncDeletedGroceryPackageIds(remoteData.deletedGroceryPackageIds);
-          setPackages(getLocalGroceryPackages());
-        }
-        const merged = savePaymentSettingsSync({
-          ...DEFAULT_PAYMENT_SETTINGS,
-          ...remoteData,
-        });
-        latestSettingsRef.current = merged;
-        setPaymentSettings(merged);
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        applyRemotePaymentData(snap.data() as Partial<StorePaymentSettings>);
+        setRemoteReady(true);
       },
       () => {
         // Keep local settings gracefully
@@ -213,6 +256,8 @@ export default function GroceryView() {
     );
 
     return () => {
+      isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubItems();
       unsubPackages();
       unsubPayment();
@@ -231,10 +276,10 @@ export default function GroceryView() {
   const isGroceryEnabled = isGrocerySectionEnabled(paymentSettings);
 
   useEffect(() => {
-    if (!isGroceryEnabled) {
+    if (remoteReady && !isGroceryEnabled) {
       navigate('/', { replace: true });
     }
-  }, [isGroceryEnabled, navigate]);
+  }, [remoteReady, isGroceryEnabled, navigate]);
 
   const visibleItems = useMemo(
     () => items.filter(it => it.visible !== false),
@@ -865,10 +910,6 @@ export default function GroceryView() {
     });
   };
 
-  if (!isGroceryEnabled) {
-    return null;
-  }
-
   const gatewayMeta = parseGatewayMetaFromSettings(paymentSettings);
   const quickSearchChips = isMl
     ? [
@@ -889,6 +930,17 @@ export default function GroceryView() {
         { label: 'Chicken', query: 'Chicken' },
         { label: 'Sardines', query: 'Sardines' },
       ];
+
+  if (!remoteReady) {
+    return (
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!isGroceryEnabled) {
+    return null;
+  }
 
   return (
     <div className="theme-page min-h-screen pb-32">

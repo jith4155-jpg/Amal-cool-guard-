@@ -1,5 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
+  onSnapshot,
+} from 'firebase/firestore';
 import {
   db,
   mapProductFromDb,
@@ -39,8 +47,10 @@ import {
   formatDeliveryTimeLabel,
   isProductDropEnabled,
   getPaymentSettings,
-  isPaymentSettingsDirty,
-  savePaymentSettingsSync,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
+  shouldSkipRemotePaymentSnapshot,
+  mergeRemotePaymentSettings,
   DEFAULT_BRAND_DETAILS,
   type StorePaymentSettings,
   type LiveSaleConfig,
@@ -58,6 +68,11 @@ export default function AppStorefront() {
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
   );
+  const [remotePaymentReady, setRemotePaymentReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
+  );
+  const [remoteCatalogReady, setRemoteCatalogReady] = useState<boolean>(false);
+  const remoteReady = remotePaymentReady && remoteCatalogReady;
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [bannerIndex, setBannerIndex] = useState(0);
   const bannerManualLockRef = useRef<number>(0);
@@ -168,6 +183,9 @@ export default function AppStorefront() {
         setLiveConfig(getLiveConfig());
         setLiveItems(getLiveItems());
         setPaymentSettings(getPaymentSettings());
+        if (hasConfirmedRemotePaymentSettings()) {
+          setRemotePaymentReady(true);
+        }
         setSelectedLocation(getSavedLocationDisplayLabel());
         setBrokenImages({});
       }
@@ -175,13 +193,73 @@ export default function AppStorefront() {
     window.addEventListener('amal_store_updated', handleStoreSync);
     window.addEventListener('storage', handleStoreSync);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemotePaymentReady(true);
+        setRemoteCatalogReady(true);
+      }
+    }, 1800);
+
+    let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
+    let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
+
+    Promise.all([
+      getDocFromServer(doc(db, 'settings', 'categories')).catch(() =>
+        getDoc(doc(db, 'settings', 'categories'))
+      ),
+      getDocFromServer(doc(db, 'settings', 'catalog')).catch(() =>
+        getDoc(doc(db, 'settings', 'catalog'))
+      ),
+      getDocsFromServer(collection(db, 'categories')).catch(() =>
+        getDocs(collection(db, 'categories'))
+      ),
+      getDocsFromServer(collection(db, 'products')).catch(() =>
+        getDocs(collection(db, 'products'))
+      ),
+    ])
+      .then(([catSettingsSnap, catalogMetaSnap, catCollSnap, prodSnap]) => {
+        if (!isMounted) return;
+        if (catSettingsSnap.exists()) {
+          const data = catSettingsSnap.data();
+          if (data?.initialized) categoriesInitConfirmed = true;
+          if (Array.isArray(data?.deletedCategoryIds)) {
+            syncDeletedCategoryIds(data.deletedCategoryIds);
+          }
+        }
+        if (catalogMetaSnap.exists()) {
+          const data = catalogMetaSnap.data();
+          if (data?.initialized) catalogInitConfirmed = true;
+          if (Array.isArray(data?.deletedIds)) {
+            syncDeletedProductIds(data.deletedIds);
+          }
+        }
+        const fetchedCats = catCollSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
+        setCategoryItems(
+          mergeRemoteCategoryItems(fetchedCats, { authoritative: categoriesInitConfirmed })
+        );
+        const fetchedProds = prodSnap.docs.map(d => mapProductFromDb(d.data(), d.id));
+        setProducts(
+          mergeRemoteCatalogProducts(fetchedProds, { authoritative: catalogInitConfirmed })
+        );
+        setRemoteCatalogReady(true);
+      })
+      .catch(() => {
+        if (isMounted) setRemoteCatalogReady(true);
+      });
+
     const unsubProducts = onSnapshot(
       collection(db, 'products'),
       snap => {
         if (!isMounted) return;
         const fetched = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        const merged = mergeRemoteCatalogProducts(fetched);
+        const isInit =
+          catalogInitConfirmed || localStorage.getItem('amal_catalog_initialized') === 'true';
+        const merged = mergeRemoteCatalogProducts(fetched, {
+          authoritative: !snap.metadata.fromCache && isInit,
+        });
         setProducts(merged);
+        if (!snap.metadata.fromCache) setRemoteCatalogReady(true);
         setBrokenImages({});
       },
       error => {
@@ -197,9 +275,16 @@ export default function AppStorefront() {
       collection(db, 'categories'),
       snap => {
         if (!isMounted) return;
-        if (!snap.empty) {
+        const isInit =
+          categoriesInitConfirmed ||
+          localStorage.getItem('amal_categories_initialized') === 'true';
+        if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
           const fetchedCats = snap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-          setCategoryItems(mergeRemoteCategoryItems(fetchedCats));
+          setCategoryItems(
+            mergeRemoteCategoryItems(fetchedCats, {
+              authoritative: !snap.metadata.fromCache && isInit,
+            })
+          );
         } else {
           setCategoryItems(getCategoryItems());
         }
@@ -219,6 +304,7 @@ export default function AppStorefront() {
       snap => {
         if (!isMounted || !snap.exists()) return;
         const data = snap.data();
+        if (data?.initialized) categoriesInitConfirmed = true;
         if (Array.isArray(data?.deletedCategoryIds)) {
           syncDeletedCategoryIds(data.deletedCategoryIds);
           setCategoryItems(getCategoryItems());
@@ -238,6 +324,7 @@ export default function AppStorefront() {
       snap => {
         if (!isMounted || !snap.exists()) return;
         const data = snap.data();
+        if (data?.initialized) catalogInitConfirmed = true;
         if (Array.isArray(data?.deletedIds)) {
           syncDeletedProductIds(data.deletedIds);
           setProducts(getCatalogProducts());
@@ -280,16 +367,32 @@ export default function AppStorefront() {
       }
     );
 
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(
+            mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>)
+          );
+        }
+        markRemotePaymentSettingsConfirmed();
+        setRemotePaymentReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemotePaymentReady(true);
+      });
+
     const unsubPaymentSettings = onSnapshot(
-      doc(db, 'settings', 'payment'),
+      paymentDocRef,
       snap => {
-        if (!isMounted || !snap.exists() || isPaymentSettingsDirty()) return;
-        setPaymentSettings(
-          savePaymentSettingsSync({
-            ...getPaymentSettings(),
-            ...(snap.data() as Partial<StorePaymentSettings>),
-          })
-        );
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+        setRemotePaymentReady(true);
       },
       error => {
         console.warn('Firestore payment settings warning:', error);
@@ -298,6 +401,7 @@ export default function AppStorefront() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubProducts();
       unsubCategoriesColl();
       unsubCategoriesSettings();
@@ -369,12 +473,24 @@ export default function AppStorefront() {
     [visibleProducts]
   );
 
+  const hiddenProductIdSet = useMemo(
+    () => new Set(products.filter(p => p.visible === false).map(p => p.id)),
+    [products]
+  );
+
   const combinedLiveItems = useMemo(
     () => [
       ...catalogLiveItems,
-      ...(sessionLiveActive ? liveItems.filter(i => i.visible !== false) : []),
+      ...(sessionLiveActive
+        ? liveItems.filter(
+            i =>
+              i.visible !== false &&
+              !hiddenCategoryNames.has((i.category || '').trim().toLowerCase()) &&
+              (!i.linkedProductId || !hiddenProductIdSet.has(i.linkedProductId))
+          )
+        : []),
     ],
-    [catalogLiveItems, sessionLiveActive, liveItems]
+    [catalogLiveItems, sessionLiveActive, liveItems, hiddenCategoryNames, hiddenProductIdSet]
   );
 
   const filteredProducts = useMemo(() => {
@@ -480,7 +596,7 @@ export default function AppStorefront() {
   return (
     <div className="min-h-screen theme-page pb-20">
       {/* Top Location Bar (Theme & Accent-Synchronized Auto-Contrast Utility Strip) */}
-      {paymentSettings.enableLocationBar !== false && (
+      {remotePaymentReady && paymentSettings.enableLocationBar !== false && (
         <div
           ref={topbarRef}
           className="theme-topbar px-3 sm:px-6 lg:px-8 py-2 text-[11px] sm:text-xs font-medium"
@@ -603,6 +719,7 @@ export default function AppStorefront() {
                   )}
                 </Link>
               ) : (
+                remotePaymentReady &&
                 paymentSettings.enableLoginButton !== false && (
                   <Link
                     to="/login"
@@ -614,7 +731,7 @@ export default function AppStorefront() {
                 )
               )}
 
-              {paymentSettings.enableWhatsAppWidget !== false && (
+              {remotePaymentReady && paymentSettings.enableWhatsAppWidget !== false && (
                 <a
                   href={`https://wa.me/91${whatsappNum}?text=Hello%20Amal%20Coolguard,%20I%20have%20an%20enquiry.`}
                   target="_blank"
@@ -703,64 +820,87 @@ export default function AppStorefront() {
             </span>
           </button>
 
-          {visibleCategories.map(cat => {
-            const active =
-              selectedCategory.trim().toLowerCase() === cat.name.trim().toLowerCase();
-            const imgSrc = brokenImages[cat.id]
-              ? getCategoryAutoImage(cat.name)
-              : cat.imageUrl || getCategoryAutoImage(cat.name);
+          {remoteReady ? (
+            visibleCategories.map(cat => {
+              const active =
+                selectedCategory.trim().toLowerCase() === cat.name.trim().toLowerCase();
+              const imgSrc = brokenImages[cat.id]
+                ? getCategoryAutoImage(cat.name)
+                : cat.imageUrl || getCategoryAutoImage(cat.name);
 
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.name)}
-                className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.name)}
+                  className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
+                >
+                  <div
+                    className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
+                      active ? 'shadow-sm' : ''
+                    }`}
+                    style={{
+                      borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                      boxShadow: active ? '0 4px 12px var(--accent-soft)' : undefined,
+                    }}
+                  >
+                    <img
+                      src={imgSrc}
+                      alt={cat.name}
+                      referrerPolicy="no-referrer"
+                      onError={() => setBrokenImages(prev => ({ ...prev, [cat.id]: true }))}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                  <span
+                    className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
+                      active
+                        ? 'font-extrabold theme-accent-text'
+                        : 'font-semibold opacity-85 group-hover:opacity-100'
+                    }`}
+                  >
+                    {cat.name}
+                  </span>
+                </button>
+              );
+            })
+          ) : (
+            [0, 1, 2, 3].map(idx => (
+              <div
+                key={`cat_skel_${idx}`}
+                className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center gap-1.5 animate-pulse"
               >
-                <div
-                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
-                    active ? 'shadow-sm' : ''
-                  }`}
-                  style={{
-                    borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                    boxShadow: active ? '0 4px 12px var(--accent-soft)' : undefined,
-                  }}
-                >
-                  <img
-                    src={imgSrc}
-                    alt={cat.name}
-                    referrerPolicy="no-referrer"
-                    onError={() => setBrokenImages(prev => ({ ...prev, [cat.id]: true }))}
-                    className="w-full h-full object-cover object-center"
-                  />
-                </div>
-                <span
-                  className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
-                    active
-                      ? 'font-extrabold theme-accent-text'
-                      : 'font-semibold opacity-85 group-hover:opacity-100'
-                  }`}
-                >
-                  {cat.name}
-                </span>
-              </button>
-            );
-          })}
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full theme-alt border" />
+                <div className="w-11 h-2.5 rounded theme-alt" />
+              </div>
+            ))
+          )}
         </div>
       </div>
 
       {/* Main Store Container */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-7">
-        {!isFilteredView && showLiveShowcase && (sessionLiveActive || catalogLiveItems.length > 0) && (
-          <LiveShowcaseSection
-            config={liveConfig}
-            items={combinedLiveItems}
-            variant="home"
-            showOrderNow={showOrderNowButton}
-          />
-        )}
+        {!remoteReady ? (
+          <div className="space-y-4 animate-pulse py-2">
+            <div className="w-full h-44 sm:h-64 rounded-2xl theme-card border" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+              {[0, 1, 2, 3].map(idx => (
+                <div key={`prod_skel_${idx}`} className="h-60 rounded-xl theme-card border" />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            {!isFilteredView && showLiveShowcase && (sessionLiveActive || catalogLiveItems.length > 0) && (
+              <LiveShowcaseSection
+                config={liveConfig}
+                items={combinedLiveItems}
+                variant="home"
+                showOrderNow={showOrderNowButton}
+              />
+            )}
 
-        {visibleProducts.length === 0 ? (
+            {visibleProducts.length === 0 ? (
           showLiveShowcase && combinedLiveItems.length > 0 ? null : (
             <div className="py-16 px-4 theme-card rounded-2xl border border-dashed text-center space-y-4 max-w-md mx-auto my-4 fk-card-shadow">
               <div className="w-16 h-16 theme-accent-soft border rounded-full flex items-center justify-center mx-auto">
@@ -1153,6 +1293,8 @@ export default function AppStorefront() {
                 />
               </main>
             )}
+          </>
+        )}
           </>
         )}
       </div>

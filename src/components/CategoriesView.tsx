@@ -1,5 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
+  onSnapshot,
+} from 'firebase/firestore';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   db,
@@ -14,11 +22,17 @@ import { type CategoryItem, getCategoryAutoImage } from '../utils/categoryArt';
 import {
   getCatalogProducts,
   getCategoryItems,
+  getPaymentSettings,
+  hasConfirmedRemotePaymentSettings,
+  markRemotePaymentSettingsConfirmed,
   mergeRemoteCatalogProducts,
   mergeRemoteCategoryItems,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   syncDeletedProductIds,
   syncDeletedCategoryIds,
   calculateProductTotals,
+  type StorePaymentSettings,
 } from '../utils/storeSync';
 import { CardPaginationDots, MultiSlideCardMedia } from './MultiSlideCardMedia';
 
@@ -30,6 +44,10 @@ export default function CategoriesView() {
 
   const [products, setProducts] = useState<Product[]>(() => getCatalogProducts());
   const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
+    getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(FOR_YOU_ID);
   const [selectedSubTag, setSelectedSubTag] = useState<string>('All');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -38,28 +56,55 @@ export default function CategoriesView() {
 
   useEffect(() => {
     let isMounted = true;
+    let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
+    let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
 
     const handleStoreSync = () => {
       if (!isMounted) return;
       setProducts(getCatalogProducts());
       setCategoryItems(getCategoryItems());
+      setPaymentSettings(getPaymentSettings());
     };
     window.addEventListener('amal_store_updated', handleStoreSync);
     window.addEventListener('storage', handleStoreSync);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) setRemoteReady(true);
+    }, 1800);
+
     const loadData = async () => {
       try {
-        const [catSettingsSnap, catalogSnap, catCollSnap, prodSnap] = await Promise.all([
-          getDoc(doc(db, 'settings', 'categories')),
-          getDoc(doc(db, 'settings', 'catalog')),
-          getDocs(collection(db, 'categories')),
-          getDocs(collection(db, 'products')),
+        const [catSettingsSnap, catalogSnap, catCollSnap, prodSnap, paySnap] = await Promise.all([
+          getDocFromServer(doc(db, 'settings', 'categories')).catch(() =>
+            getDoc(doc(db, 'settings', 'categories'))
+          ),
+          getDocFromServer(doc(db, 'settings', 'catalog')).catch(() =>
+            getDoc(doc(db, 'settings', 'catalog'))
+          ),
+          getDocsFromServer(collection(db, 'categories')).catch(() =>
+            getDocs(collection(db, 'categories'))
+          ),
+          getDocsFromServer(collection(db, 'products')).catch(() =>
+            getDocs(collection(db, 'products'))
+          ),
+          hasConfirmedRemotePaymentSettings()
+            ? Promise.resolve(null)
+            : getDocFromServer(doc(db, 'settings', 'payment')).catch(() =>
+                getDoc(doc(db, 'settings', 'payment'))
+              ),
         ]);
 
         if (!isMounted) return;
 
+        if (paySnap && paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
+        } else if (!hasConfirmedRemotePaymentSettings()) {
+          markRemotePaymentSettingsConfirmed();
+        }
+
         if (catalogSnap.exists()) {
           const catalogData = catalogSnap.data();
+          if (catalogData?.initialized) catalogInitConfirmed = true;
           if (Array.isArray(catalogData?.deletedIds)) {
             syncDeletedProductIds(catalogData.deletedIds);
           }
@@ -67,22 +112,25 @@ export default function CategoriesView() {
 
         if (catSettingsSnap.exists()) {
           const catSettingsData = catSettingsSnap.data();
+          if (catSettingsData?.initialized) categoriesInitConfirmed = true;
           if (Array.isArray(catSettingsData?.deletedCategoryIds)) {
             syncDeletedCategoryIds(catSettingsData.deletedCategoryIds);
           }
         }
 
-        if (!catCollSnap.empty) {
-          const fetchedCats = catCollSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-          setCategoryItems(mergeRemoteCategoryItems(fetchedCats));
-        } else {
-          setCategoryItems(getCategoryItems());
-        }
+        const fetchedCats = catCollSnap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
+        setCategoryItems(
+          mergeRemoteCategoryItems(fetchedCats, { authoritative: categoriesInitConfirmed })
+        );
 
         const fetchedProds: Product[] = prodSnap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        setProducts(mergeRemoteCatalogProducts(fetchedProds));
+        setProducts(
+          mergeRemoteCatalogProducts(fetchedProds, { authoritative: catalogInitConfirmed })
+        );
       } catch (err) {
         console.warn('Categories load warning:', err);
+      } finally {
+        if (isMounted) setRemoteReady(true);
       }
     };
 
@@ -92,9 +140,16 @@ export default function CategoriesView() {
       collection(db, 'categories'),
       snap => {
         if (!isMounted) return;
-        if (!snap.empty) {
+        const isInit =
+          categoriesInitConfirmed ||
+          localStorage.getItem('amal_categories_initialized') === 'true';
+        if (!snap.empty || (!snap.metadata.fromCache && isInit)) {
           const fetchedCats = snap.docs.map(d => mapCategoryFromDb(d.data(), d.id));
-          setCategoryItems(mergeRemoteCategoryItems(fetchedCats));
+          setCategoryItems(
+            mergeRemoteCategoryItems(fetchedCats, {
+              authoritative: !snap.metadata.fromCache && isInit,
+            })
+          );
         } else {
           setCategoryItems(getCategoryItems());
         }
@@ -108,7 +163,13 @@ export default function CategoriesView() {
       snap => {
         if (!isMounted) return;
         const fetched = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        setProducts(mergeRemoteCatalogProducts(fetched));
+        const isInit =
+          catalogInitConfirmed || localStorage.getItem('amal_catalog_initialized') === 'true';
+        setProducts(
+          mergeRemoteCatalogProducts(fetched, {
+            authoritative: !snap.metadata.fromCache && isInit,
+          })
+        );
       },
       err => handleFirestoreError(err, OperationType.LIST, 'products')
     );
@@ -118,6 +179,7 @@ export default function CategoriesView() {
       snap => {
         if (!isMounted || !snap.exists()) return;
         const data = snap.data();
+        if (data?.initialized) categoriesInitConfirmed = true;
         if (Array.isArray(data?.deletedCategoryIds)) {
           syncDeletedCategoryIds(data.deletedCategoryIds);
           setCategoryItems(getCategoryItems());
@@ -126,11 +188,39 @@ export default function CategoriesView() {
       err => handleFirestoreError(err, OperationType.GET, 'settings/categories')
     );
 
+    const unsubCatalog = onSnapshot(
+      doc(db, 'settings', 'catalog'),
+      snap => {
+        if (!isMounted || !snap.exists()) return;
+        const data = snap.data();
+        if (data?.initialized) catalogInitConfirmed = true;
+        if (Array.isArray(data?.deletedIds)) {
+          syncDeletedProductIds(data.deletedIds);
+          setProducts(getCatalogProducts());
+        }
+      },
+      err => handleFirestoreError(err, OperationType.GET, 'settings/catalog')
+    );
+
+    const unsubPayment = onSnapshot(
+      doc(db, 'settings', 'payment'),
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+      },
+      () => {
+        // ignore offline fallback
+      }
+    );
+
     return () => {
       isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubCategories();
       unsubProducts();
       unsubCatSettings();
+      unsubCatalog();
+      unsubPayment();
       window.removeEventListener('amal_store_updated', handleStoreSync);
       window.removeEventListener('storage', handleStoreSync);
     };
@@ -258,17 +348,19 @@ export default function CategoriesView() {
             </svg>
           </button>
 
-          <Link
-            to="/orders"
-            aria-label="My Orders"
-            className="w-9 h-9 rounded-lg flex items-center justify-center hover:opacity-75 transition"
-          >
-            <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-              <path d="M3 6h18" />
-              <path d="M16 10a4 4 0 0 1-8 0" />
-            </svg>
-          </Link>
+          {remoteReady && !paymentSettings.blockAccountOrders && (
+            <Link
+              to="/orders"
+              aria-label="My Orders"
+              className="w-9 h-9 rounded-lg flex items-center justify-center hover:opacity-75 transition"
+            >
+              <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+                <path d="M3 6h18" />
+                <path d="M16 10a4 4 0 0 1-8 0" />
+              </svg>
+            </Link>
+          )}
         </div>
       </header>
 
@@ -301,6 +393,11 @@ export default function CategoriesView() {
       )}
 
       {/* Strict Side-by-Side Split Layout (Left Category Rail + Right Content Grid) */}
+      {!remoteReady ? (
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : (
       <div className="flex-1 flex flex-row flex-nowrap min-h-0 overflow-hidden max-w-7xl w-full mx-auto">
         {/* LEFT VERTICAL SMOOTH-SCROLLING CATEGORY RAIL */}
         <aside
@@ -488,6 +585,7 @@ export default function CategoriesView() {
           )}
         </main>
       </div>
+      )}
     </div>
   );
 }

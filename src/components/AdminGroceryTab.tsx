@@ -22,6 +22,7 @@ import {
   calculateProportionalPrice,
   generatePresetOptionsFromBaseRate,
   getDeletedGroceryIds,
+  getDeletedGroceryPackageIds,
   getGroceryCategoryImage,
   getItemBaseRate,
   getLocalGroceryItems,
@@ -51,7 +52,9 @@ interface AdminGroceryTabProps {
   setOrders: React.Dispatch<React.SetStateAction<any[]>>;
   paymentSettings: StorePaymentSettings;
   savePaymentSettingsDirect: (
-    nextSettings: StorePaymentSettings,
+    nextSettings:
+      | StorePaymentSettings
+      | ((prev: StorePaymentSettings) => StorePaymentSettings),
     successMsg?: string
   ) => Promise<void>;
   showToast: (text: string, type?: 'success' | 'error') => void;
@@ -168,9 +171,12 @@ export default function AdminGroceryTab({
     const unsubItems = onSnapshot(
       collection(db, 'grocery_items'),
       snap => {
-        if (!snap.empty) {
-          const remote = snap.docs.map(d => mapGroceryItemFromDb(d.data(), d.id));
-          setGroceryItems(mergeRemoteGroceryItems(remote));
+        const remote = snap.docs.map(d => mapGroceryItemFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedGroceryIds().length > 0) ||
+          localStorage.getItem('amal_grocery_items_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setGroceryItems(mergeRemoteGroceryItems(remote, hasClearedHistory));
         } else {
           setGroceryItems(getLocalGroceryItems());
         }
@@ -183,9 +189,12 @@ export default function AdminGroceryTab({
     const unsubPackages = onSnapshot(
       collection(db, 'grocery_packages'),
       snap => {
-        if (!snap.empty) {
-          const remote = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
-          setGroceryPackages(mergeRemoteGroceryPackages(remote));
+        const remote = snap.docs.map(d => mapGroceryPackageFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedGroceryPackageIds().length > 0) ||
+          localStorage.getItem('amal_grocery_packages_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setGroceryPackages(mergeRemoteGroceryPackages(remote, hasClearedHistory));
         } else {
           setGroceryPackages(getLocalGroceryPackages());
         }
@@ -214,12 +223,12 @@ export default function AdminGroceryTab({
   const handleToggleGroceryTab = async () => {
     const nextVal = !isTabEnabled;
     await savePaymentSettingsDirect(
-      {
-        ...paymentSettings,
+      prev => ({
+        ...prev,
         enableGroceryTab: nextVal,
         showGrocerySection: nextVal,
         groceryEnabled: nextVal,
-      },
+      }),
       nextVal
         ? '✓ Grocery / Daily Mart Section is now SHOWN across Customer View!'
         : '🚫 Grocery / Daily Mart Section is now HIDDEN from Customer View.'
@@ -428,12 +437,12 @@ export default function AdminGroceryTab({
             ? `✓ Fixed Grocery Delivery Charge set to ₹${feeNum}!`
             : `✓ Free Delivery above ₹${minOrderNum} (otherwise ₹${feeNum}) saved!`;
       await savePaymentSettingsDirect(
-        {
-          ...paymentSettings,
+        prev => ({
+          ...prev,
           groceryDeliveryMode: deliveryMode,
           groceryDeliveryFee: feeNum,
           groceryFreeDeliveryMinOrder: minOrderNum,
-        },
+        }),
         successMsg
       );
     } finally {
@@ -453,10 +462,10 @@ export default function AdminGroceryTab({
         setGroceryItems(saveLocalGroceryItems(nextList));
         try {
           await deleteDoc(doc(db, 'grocery_items', item.id));
-          await savePaymentSettingsDirect({
-            ...paymentSettings,
+          await savePaymentSettingsDirect(prev => ({
+            ...prev,
             deletedGroceryIds: nextDeleted,
-          });
+          }));
         } catch {
           // ignore
         }
@@ -498,7 +507,7 @@ export default function AdminGroceryTab({
     };
     const nextRiders = [...deliveryBoys, rider].slice(0, 30);
     await savePaymentSettingsDirect(
-      { ...paymentSettings, localDeliveryBoys: nextRiders },
+      prev => ({ ...prev, localDeliveryBoys: nextRiders }),
       `✓ Added local delivery partner "${rider.name}"!`
     );
     setNewRiderName('');
@@ -508,7 +517,7 @@ export default function AdminGroceryTab({
   const handleRemoveDeliveryBoy = async (riderId: string) => {
     const nextRiders = deliveryBoys.filter(b => b.id !== riderId);
     await savePaymentSettingsDirect(
-      { ...paymentSettings, localDeliveryBoys: nextRiders },
+      prev => ({ ...prev, localDeliveryBoys: nextRiders }),
       '✓ Removed delivery partner.'
     );
   };

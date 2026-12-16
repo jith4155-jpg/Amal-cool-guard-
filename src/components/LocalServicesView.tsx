@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { addDoc, collection, onSnapshot } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import {
   auth,
   db,
@@ -17,6 +17,7 @@ import PorterRouteCard from './PorterRouteCard';
 import {
   SERVICE_CATEGORIES,
   calculateServiceVisitingCharge,
+  getDeletedServiceIds,
   getLocalServiceBookings,
   getLocalServiceItems,
   getServiceBookingStatusMeta,
@@ -33,9 +34,11 @@ import {
 } from '../utils/serviceStore';
 import {
   getPaymentSettings,
-  isPaymentSettingsDirty,
+  hasConfirmedRemotePaymentSettings,
   isServicesSectionEnabled,
-  savePaymentSettingsSync,
+  markRemotePaymentSettingsConfirmed,
+  mergeRemotePaymentSettings,
+  shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import {
@@ -62,6 +65,9 @@ export default function LocalServicesView() {
   const [services, setServices] = useState<ServiceItem[]>(() => getLocalServiceItems());
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
+  );
+  const [remoteReady, setRemoteReady] = useState<boolean>(() =>
+    hasConfirmedRemotePaymentSettings()
   );
   const [allBookings, setAllBookings] = useState<ServiceBooking[]>(() =>
     getLocalServiceBookings()
@@ -165,20 +171,33 @@ export default function LocalServicesView() {
   }, [profile, user, savedLocation]);
 
   useEffect(() => {
+    let isMounted = true;
     const syncLocal = () => {
+      if (!isMounted) return;
       setServices(getLocalServiceItems());
       setPaymentSettings(getPaymentSettings());
       setAllBookings(getLocalServiceBookings());
+      if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
     window.addEventListener('storage', syncLocal);
 
+    const safetyTimer = window.setTimeout(() => {
+      if (isMounted) {
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      }
+    }, 1500);
+
     const unsubItems = onSnapshot(
       collection(db, 'service_items'),
       snap => {
-        if (!snap.empty) {
-          const remote = snap.docs.map(d => mapServiceItemFromDb(d.data(), d.id));
-          setServices(mergeRemoteServiceItems(remote));
+        const remote = snap.docs.map(d => mapServiceItemFromDb(d.data(), d.id));
+        const hasClearedHistory =
+          (!snap.metadata.fromCache && getDeletedServiceIds().length > 0) ||
+          localStorage.getItem('amal_service_items_initialized_v1') === 'true';
+        if (!snap.empty || hasClearedHistory) {
+          setServices(mergeRemoteServiceItems(remote, hasClearedHistory));
         } else {
           setServices(getLocalServiceItems());
         }
@@ -203,21 +222,39 @@ export default function LocalServicesView() {
       }
     );
 
-    const unsubSettings = onSnapshot(
-      collection(db, 'settings'),
-      snap => {
-        const paymentDoc = snap.docs.find(d => d.id === 'payment');
-        if (!paymentDoc || isPaymentSettingsDirty()) return;
-        const data = paymentDoc.data() as Partial<StorePaymentSettings>;
-        if (Array.isArray(data.deletedServiceIds)) {
-          syncDeletedServiceIds(data.deletedServiceIds);
-          setServices(getLocalServiceItems());
+    const paymentDocRef = doc(db, 'settings', 'payment');
+
+    const applyRemotePaymentData = (data: Partial<StorePaymentSettings>) => {
+      if (Array.isArray(data.deletedServiceIds)) {
+        syncDeletedServiceIds(data.deletedServiceIds);
+        setServices(getLocalServiceItems());
+      }
+      const merged = mergeRemotePaymentSettings(data);
+      setPaymentSettings(merged);
+    };
+
+    getDocFromServer(paymentDocRef)
+      .catch(() => getDoc(paymentDocRef))
+      .then(snap => {
+        if (!isMounted) return;
+        if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+          applyRemotePaymentData(snap.data() as Partial<StorePaymentSettings>);
         }
-        const merged = savePaymentSettingsSync({
-          ...getPaymentSettings(),
-          ...data,
-        });
-        setPaymentSettings(merged);
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        markRemotePaymentSettingsConfirmed();
+        setRemoteReady(true);
+      });
+
+    const unsubSettings = onSnapshot(
+      paymentDocRef,
+      snap => {
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        applyRemotePaymentData(snap.data() as Partial<StorePaymentSettings>);
+        setRemoteReady(true);
       },
       () => {
         // offline fallback
@@ -225,6 +262,8 @@ export default function LocalServicesView() {
     );
 
     return () => {
+      isMounted = false;
+      window.clearTimeout(safetyTimer);
       unsubItems();
       unsubBookings();
       unsubSettings();
@@ -391,11 +430,18 @@ export default function LocalServicesView() {
   const isServicesEnabled = isServicesSectionEnabled(paymentSettings);
 
   useEffect(() => {
-    if (!isServicesEnabled) {
+    if (remoteReady && !isServicesEnabled) {
       navigate('/', { replace: true });
     }
-  }, [isServicesEnabled, navigate]);
+  }, [remoteReady, isServicesEnabled, navigate]);
 
+  if (!remoteReady) {
+    return (
+      <div className="theme-page min-h-screen flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
   if (!isServicesEnabled) {
     return null;
   }

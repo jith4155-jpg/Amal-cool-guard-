@@ -1326,14 +1326,24 @@ export function clearCatalogDirty() {
   }
 }
 
-export function mergeRemoteCatalogProducts(remoteProducts: Product[]): Product[] {
+export function mergeRemoteCatalogProducts(
+  remoteProducts: Product[],
+  options?: { authoritative?: boolean }
+): Product[] {
   const deletedSet = new Set(getDeletedProductIds());
   const filteredRemote = remoteProducts.filter(p => p && p.id && !deletedSet.has(p.id));
 
   // Authoritative remote Firestore catalog always takes precedence across all devices/browsers
   if (filteredRemote.length > 0) {
+    safeSetStorage(STORAGE_KEYS.CATALOG_INITIALIZED, 'true');
     saveCatalogProducts(filteredRemote, false);
     return filteredRemote;
+  }
+
+  if (options?.authoritative) {
+    safeSetStorage(STORAGE_KEYS.CATALOG_INITIALIZED, 'true');
+    saveCatalogProducts([], false);
+    return [];
   }
 
   return getCatalogProducts();
@@ -1883,11 +1893,17 @@ export function saveCategoryItems(items: CategoryItem[], notify = true): Categor
   return clean;
 }
 
-export function mergeRemoteCategoryItems(remoteItems: CategoryItem[]): CategoryItem[] {
+export function mergeRemoteCategoryItems(
+  remoteItems: CategoryItem[],
+  options?: { authoritative?: boolean }
+): CategoryItem[] {
   const deletedSet = new Set(getDeletedCategoryIds());
   const cleanRemote = remoteItems.filter(c => c && c.name && !deletedSet.has(c.id));
   if (cleanRemote.length > 0) {
     return saveCategoryItems(cleanRemote, false);
+  }
+  if (options?.authoritative) {
+    return saveCategoryItems([], false);
   }
   return getCategoryItems();
 }
@@ -2060,6 +2076,28 @@ export function normalizeAppTheme(
   return 'light';
 }
 
+const PAYMENT_SETTINGS_IN_FLIGHT_KEY = 'amal_payment_settings_in_flight_until';
+let hasSyncedRemotePaymentInSession = false;
+let sessionPaymentSettingsDirty = false;
+
+export function hasConfirmedRemotePaymentSettings(): boolean {
+  return hasSyncedRemotePaymentInSession;
+}
+
+export function markRemotePaymentSettingsConfirmed(): void {
+  hasSyncedRemotePaymentInSession = true;
+}
+
+export function hasPendingSessionPaymentChanges(): boolean {
+  return sessionPaymentSettingsDirty;
+}
+
+function safeFiniteNumber(val: unknown, fallback: number, min = 0): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, num);
+}
+
 export function isPaymentSettingsDirty(): boolean {
   try {
     return localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY) === 'true';
@@ -2068,55 +2106,92 @@ export function isPaymentSettingsDirty(): boolean {
   }
 }
 
-export function markPaymentSettingsDirty(): void {
+export function isPaymentSettingsWriteInFlight(): boolean {
+  try {
+    const raw = Number(localStorage.getItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY) || 0);
+    return Number.isFinite(raw) && raw > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export function shouldSkipRemotePaymentSnapshot(): boolean {
+  return isPaymentSettingsWriteInFlight();
+}
+
+export function markPaymentSettingsDirty(inFlightMs = 8000): void {
+  sessionPaymentSettingsDirty = true;
   try {
     localStorage.setItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY, 'true');
+    localStorage.setItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY, String(Date.now() + inFlightMs));
   } catch {
     // ignore storage errors
   }
 }
 
 export function clearPaymentSettingsDirty(): void {
+  sessionPaymentSettingsDirty = false;
   try {
     localStorage.removeItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY);
+    localStorage.removeItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY);
   } catch {
     // ignore storage errors
   }
 }
 
-export function getPaymentSettings(): StorePaymentSettings {
-  const saved = safeJsonParse<Partial<StorePaymentSettings> | null>(
-    localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS),
-    null
+function normalizePaymentSettingsObject(
+  input?: Partial<StorePaymentSettings> | null
+): StorePaymentSettings {
+  const src = input || {};
+  const sanitizedTitles = sanitizeSectionTitles(src);
+  const resolvedProvider = normalizeCourierProvider(
+    src.courierDefaultProvider || src.courierProvider || DEFAULT_PAYMENT_SETTINGS.courierProvider
   );
-  const sanitizedTitles = sanitizeSectionTitles(saved);
+  const groceryVisible = resolveGrocerySectionVisible(src);
+  const servicesVisible = resolveServicesSectionVisible(src);
+
   return {
     ...DEFAULT_PAYMENT_SETTINGS,
-    ...(saved || {}),
+    ...src,
     ...sanitizedTitles,
-    enableCOD: typeof saved?.enableCOD === 'boolean' ? saved.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
-    enableUPI: typeof saved?.enableUPI === 'boolean' ? saved.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
-    enableCard: typeof saved?.enableCard === 'boolean' ? saved.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
-    enableGroceryTab: resolveGrocerySectionVisible(saved),
-    showGrocerySection: resolveGrocerySectionVisible(saved),
-    groceryEnabled: resolveGrocerySectionVisible(saved),
-    enableServicesTab: resolveServicesSectionVisible(saved),
-    showServicesSection: resolveServicesSectionVisible(saved),
-    servicesEnabled: resolveServicesSectionVisible(saved),
+    enableCOD: typeof src.enableCOD === 'boolean' ? src.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
+    enableUPI: typeof src.enableUPI === 'boolean' ? src.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
+    enableCard: typeof src.enableCard === 'boolean' ? src.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
+    blockAccountOrders: Boolean(src.blockAccountOrders),
+    blockAccountWishlist: Boolean(src.blockAccountWishlist),
+    blockAccountCoupons: Boolean(src.blockAccountCoupons),
+    blockAccountHelp: Boolean(src.blockAccountHelp),
+    enableLocationBar: src.enableLocationBar !== false,
+    enableLoginButton: src.enableLoginButton !== false,
+    enableWhatsAppWidget: src.enableWhatsAppWidget !== false,
+    enableHeroBanner: src.enableHeroBanner !== false,
+    enableValueDeals: src.enableValueDeals !== false,
+    enableSpotlight: src.enableSpotlight !== false,
+    enableSuggestedGrid: src.enableSuggestedGrid !== false,
+    enableStorefrontButtons: src.enableStorefrontButtons !== false,
+    enableOrderNowButton: src.enableOrderNowButton !== false,
+    enableLiveShowcase: src.enableLiveShowcase !== false,
+    enableCardActionButtons: src.enableCardActionButtons !== false,
+    enableGroceryTab: groceryVisible,
+    showGrocerySection: groceryVisible,
+    groceryEnabled: groceryVisible,
+    enableServicesTab: servicesVisible,
+    showServicesSection: servicesVisible,
+    servicesEnabled: servicesVisible,
     enableBundleBuilder:
-      typeof saved?.enableBundleBuilder === 'boolean'
-        ? saved.enableBundleBuilder
+      typeof src.enableBundleBuilder === 'boolean'
+        ? src.enableBundleBuilder
         : DEFAULT_PAYMENT_SETTINGS.enableBundleBuilder,
     enableQuickList:
-      typeof saved?.enableQuickList === 'boolean'
-        ? saved.enableQuickList
+      typeof src.enableQuickList === 'boolean'
+        ? src.enableQuickList
         : DEFAULT_PAYMENT_SETTINGS.enableQuickList,
-    bundleDiscountType: saved?.bundleDiscountType === 'amount' ? 'amount' : 'percent',
-    bundleDiscountValue: Math.max(0, Number(saved?.bundleDiscountValue ?? 15)),
-    bundleMinItems: Math.max(1, Number(saved?.bundleMinItems ?? 3)),
+    bundleDiscountType: src.bundleDiscountType === 'amount' ? 'amount' : 'percent',
+    bundleDiscountValue: safeFiniteNumber(src.bundleDiscountValue ?? 15, 15, 0),
+    bundleMinItems: safeFiniteNumber(src.bundleMinItems ?? 3, 3, 1),
     localDeliveryBoys:
-      Array.isArray(saved?.localDeliveryBoys)
-        ? saved.localDeliveryBoys
+      Array.isArray(src.localDeliveryBoys)
+        ? src.localDeliveryBoys
             .filter((b: any) => b && b.name)
             .slice(0, 30)
             .map((b: any, i: number) => ({
@@ -2127,132 +2202,92 @@ export function getPaymentSettings(): StorePaymentSettings {
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
     groceryDeliveryMode:
-      saved?.groceryDeliveryMode === 'fixed' || saved?.groceryDeliveryMode === 'min_order'
-        ? saved.groceryDeliveryMode
+      src.groceryDeliveryMode === 'fixed' || src.groceryDeliveryMode === 'min_order'
+        ? src.groceryDeliveryMode
         : 'free',
-    groceryDeliveryFee: Math.max(
-      0,
-      Number(saved?.groceryDeliveryFee ?? DEFAULT_PAYMENT_SETTINGS.groceryDeliveryFee ?? 25)
+    groceryDeliveryFee: safeFiniteNumber(
+      src.groceryDeliveryFee ?? DEFAULT_PAYMENT_SETTINGS.groceryDeliveryFee ?? 25,
+      25,
+      0
     ),
-    groceryFreeDeliveryMinOrder: Math.max(
-      0,
-      Number(
-        saved?.groceryFreeDeliveryMinOrder ??
-          DEFAULT_PAYMENT_SETTINGS.groceryFreeDeliveryMinOrder ??
-          300
-      )
+    groceryFreeDeliveryMinOrder: safeFiniteNumber(
+      src.groceryFreeDeliveryMinOrder ?? DEFAULT_PAYMENT_SETTINGS.groceryFreeDeliveryMinOrder ?? 300,
+      300,
+      0
     ),
+    serviceVisitingMode: src.serviceVisitingMode === 'fixed' ? 'fixed' : 'free',
+    serviceVisitingFee: safeFiniteNumber(src.serviceVisitingFee ?? 50, 50, 0),
+    serviceCommissionType: src.serviceCommissionType === 'fixed' ? 'fixed' : 'percent',
+    serviceCommissionValue: safeFiniteNumber(src.serviceCommissionValue ?? 10, 10, 0),
+    pickupLat: Number.isFinite(Number(src.pickupLat)) ? Number(src.pickupLat) : 11.2588,
+    pickupLng: Number.isFinite(Number(src.pickupLng)) ? Number(src.pickupLng) : 75.7804,
     enablePaymentGateway:
-      typeof saved?.enablePaymentGateway === 'boolean'
-        ? saved.enablePaymentGateway
+      typeof src.enablePaymentGateway === 'boolean'
+        ? src.enablePaymentGateway
         : Boolean(DEFAULT_PAYMENT_SETTINGS.enablePaymentGateway),
-    defaultTheme: normalizeAppTheme(saved?.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
-    defaultDeliveryDays: formatDeliveryTimeLabel(saved?.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
-    categoryCommissions: sanitizeCommissionMap(saved?.categoryCommissions, 150),
-    productCommissions: sanitizeCommissionMap(saved?.productCommissions, 200),
-    courierProvider: normalizeCourierProvider(saved?.courierProvider || saved?.courierDefaultProvider),
-    courierDefaultProvider: normalizeCourierProvider(saved?.courierDefaultProvider || saved?.courierProvider),
-    courierApiKey: String(saved?.courierApiKey || '').trim().slice(0, 500),
-    courierApiMode: saved?.courierApiMode === 'test' ? 'test' : 'live',
-    courierWebhookSecret: String(saved?.courierWebhookSecret || '').trim().slice(0, 200),
-    storeBaseUrl: sanitizeStoreBaseUrl(saved?.storeBaseUrl),
-    drop1Color: String(saved?.drop1Color || '').trim().slice(0, 30),
-    drop2Color: String(saved?.drop2Color || '').trim().slice(0, 30),
-    drop3Color: String(saved?.drop3Color || '').trim().slice(0, 30),
-    seoTitle: String(saved?.seoTitle || '').trim().slice(0, 120),
-    seoDescription: String(saved?.seoDescription || '').trim().slice(0, 1200),
-    seoKeywords: String(saved?.seoKeywords || '').trim().slice(0, 800),
-    brandInfoTitle: String(saved?.brandInfoTitle || '').trim().slice(0, 200),
-    brandInfoFounder: String(saved?.brandInfoFounder || '').trim().slice(0, 200),
-    brandInfoMainProduct: String(saved?.brandInfoMainProduct || '').trim().slice(0, 500),
-    brandInfoOtherItems: String(saved?.brandInfoOtherItems || '').trim().slice(0, 600),
-    brandInfoComingLater: String(saved?.brandInfoComingLater || '').trim().slice(0, 500),
+    defaultTheme: normalizeAppTheme(src.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
+    defaultDeliveryDays: formatDeliveryTimeLabel(
+      src.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays
+    ),
+    categoryCommissions: sanitizeCommissionMap(src.categoryCommissions, 150),
+    productCommissions: sanitizeCommissionMap(src.productCommissions, 200),
+    courierProvider: normalizeCourierProvider(src.courierProvider || resolvedProvider),
+    courierDefaultProvider: resolvedProvider,
+    courierApiKey: String(src.courierApiKey || '').trim().slice(0, 500),
+    courierApiMode: src.courierApiMode === 'test' ? 'test' : 'live',
+    courierWebhookSecret: String(src.courierWebhookSecret || '').trim().slice(0, 200),
+    storeBaseUrl: sanitizeStoreBaseUrl(src.storeBaseUrl),
+    drop1Color: String(src.drop1Color || '').trim().slice(0, 30),
+    drop2Color: String(src.drop2Color || '').trim().slice(0, 30),
+    drop3Color: String(src.drop3Color || '').trim().slice(0, 30),
+    seoTitle: String(src.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(src.seoDescription || '').trim().slice(0, 1200),
+    seoKeywords: String(src.seoKeywords || '').trim().slice(0, 800),
+    brandInfoTitle: String(src.brandInfoTitle || '').trim().slice(0, 200),
+    brandInfoFounder: String(src.brandInfoFounder || '').trim().slice(0, 200),
+    brandInfoMainProduct: String(src.brandInfoMainProduct || '').trim().slice(0, 500),
+    brandInfoOtherItems: String(src.brandInfoOtherItems || '').trim().slice(0, 600),
+    brandInfoComingLater: String(src.brandInfoComingLater || '').trim().slice(0, 500),
   };
 }
 
-export function savePaymentSettingsSync(next: StorePaymentSettings): StorePaymentSettings {
-  const sanitizedTitles = sanitizeSectionTitles(next);
-  const resolvedProvider = normalizeCourierProvider(
-    next.courierDefaultProvider || next.courierProvider || DEFAULT_PAYMENT_SETTINGS.courierProvider
+export function getPaymentSettings(): StorePaymentSettings {
+  const saved = safeJsonParse<Partial<StorePaymentSettings> | null>(
+    localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS),
+    null
   );
-  const clean: StorePaymentSettings = {
-    ...DEFAULT_PAYMENT_SETTINGS,
-    ...next,
-    ...sanitizedTitles,
-    enableCOD: typeof next.enableCOD === 'boolean' ? next.enableCOD : DEFAULT_PAYMENT_SETTINGS.enableCOD,
-    enableUPI: typeof next.enableUPI === 'boolean' ? next.enableUPI : DEFAULT_PAYMENT_SETTINGS.enableUPI,
-    enableCard: typeof next.enableCard === 'boolean' ? next.enableCard : DEFAULT_PAYMENT_SETTINGS.enableCard,
-    enableGroceryTab: resolveGrocerySectionVisible(next),
-    showGrocerySection: resolveGrocerySectionVisible(next),
-    groceryEnabled: resolveGrocerySectionVisible(next),
-    enableServicesTab: resolveServicesSectionVisible(next),
-    showServicesSection: resolveServicesSectionVisible(next),
-    servicesEnabled: resolveServicesSectionVisible(next),
-    enableBundleBuilder:
-      typeof next.enableBundleBuilder === 'boolean'
-        ? next.enableBundleBuilder
-        : DEFAULT_PAYMENT_SETTINGS.enableBundleBuilder,
-    enableQuickList:
-      typeof next.enableQuickList === 'boolean'
-        ? next.enableQuickList
-        : DEFAULT_PAYMENT_SETTINGS.enableQuickList,
-    bundleDiscountType: next.bundleDiscountType === 'amount' ? 'amount' : 'percent',
-    bundleDiscountValue: Math.max(0, Number(next.bundleDiscountValue ?? 15)),
-    bundleMinItems: Math.max(1, Number(next.bundleMinItems ?? 3)),
-    localDeliveryBoys:
-      Array.isArray(next.localDeliveryBoys)
-        ? next.localDeliveryBoys
-            .filter(b => b && b.name)
-            .slice(0, 30)
-            .map((b, i) => ({
-              id: String(b.id || `dboy_${i + 1}`).slice(0, 64),
-              name: String(b.name || '').trim().slice(0, 80),
-              phone: String(b.phone || '').trim().slice(0, 30),
-              vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
-            }))
-        : DEFAULT_LOCAL_DELIVERY_BOYS,
-    groceryDeliveryMode:
-      next.groceryDeliveryMode === 'fixed' || next.groceryDeliveryMode === 'min_order'
-        ? next.groceryDeliveryMode
-        : 'free',
-    groceryDeliveryFee: Math.max(
-      0,
-      Number(next.groceryDeliveryFee ?? DEFAULT_PAYMENT_SETTINGS.groceryDeliveryFee ?? 25)
-    ),
-    groceryFreeDeliveryMinOrder: Math.max(
-      0,
-      Number(
-        next.groceryFreeDeliveryMinOrder ??
-          DEFAULT_PAYMENT_SETTINGS.groceryFreeDeliveryMinOrder ??
-          300
-      )
-    ),
-    enablePaymentGateway: Boolean(next.enablePaymentGateway),
-    defaultTheme: normalizeAppTheme(next.defaultTheme || DEFAULT_PAYMENT_SETTINGS.defaultTheme),
-    defaultDeliveryDays: formatDeliveryTimeLabel(next.defaultDeliveryDays || DEFAULT_PAYMENT_SETTINGS.defaultDeliveryDays),
-    categoryCommissions: sanitizeCommissionMap(next.categoryCommissions, 150),
-    productCommissions: sanitizeCommissionMap(next.productCommissions, 200),
-    courierProvider: normalizeCourierProvider(next.courierProvider || resolvedProvider),
-    courierDefaultProvider: resolvedProvider,
-    courierApiKey: String(next.courierApiKey || '').trim().slice(0, 500),
-    courierApiMode: next.courierApiMode === 'test' ? 'test' : 'live',
-    courierWebhookSecret: String(next.courierWebhookSecret || '').trim().slice(0, 200),
-    storeBaseUrl: sanitizeStoreBaseUrl(next.storeBaseUrl),
-    drop1Color: String(next.drop1Color || '').trim().slice(0, 30),
-    drop2Color: String(next.drop2Color || '').trim().slice(0, 30),
-    drop3Color: String(next.drop3Color || '').trim().slice(0, 30),
-    seoTitle: String(next.seoTitle || '').trim().slice(0, 120),
-    seoDescription: String(next.seoDescription || '').trim().slice(0, 1200),
-    seoKeywords: String(next.seoKeywords || '').trim().slice(0, 800),
-    brandInfoTitle: String(next.brandInfoTitle || '').trim().slice(0, 200),
-    brandInfoFounder: String(next.brandInfoFounder || '').trim().slice(0, 200),
-    brandInfoMainProduct: String(next.brandInfoMainProduct || '').trim().slice(0, 500),
-    brandInfoOtherItems: String(next.brandInfoOtherItems || '').trim().slice(0, 600),
-    brandInfoComingLater: String(next.brandInfoComingLater || '').trim().slice(0, 500),
-  };
-  safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, JSON.stringify(clean));
-  notifyStoreUpdated();
+  return normalizePaymentSettingsObject(saved);
+}
+
+export function savePaymentSettingsSync(
+  next: StorePaymentSettings,
+  options?: { notify?: boolean }
+): StorePaymentSettings {
+  const clean = normalizePaymentSettingsObject(next);
+  const serialized = JSON.stringify(clean);
+  const prevRaw = localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS);
+  if (prevRaw !== serialized) {
+    safeSetStorage(STORAGE_KEYS.PAYMENT_SETTINGS, serialized);
+    if (options?.notify !== false) {
+      notifyStoreUpdated();
+    }
+  }
   return clean;
+}
+
+export function mergeRemotePaymentSettings(
+  remote?: Partial<StorePaymentSettings> | null
+): StorePaymentSettings {
+  hasSyncedRemotePaymentInSession = true;
+  if (!remote || typeof remote !== 'object') {
+    return getPaymentSettings();
+  }
+  // Authoritative merge from Firestore using DEFAULT_PAYMENT_SETTINGS as base (never stale local flags)
+  const clean = normalizePaymentSettingsObject({
+    ...DEFAULT_PAYMENT_SETTINGS,
+    ...remote,
+  });
+  return savePaymentSettingsSync(clean);
 }
 
 export function maskApiKey(key?: string): string {
