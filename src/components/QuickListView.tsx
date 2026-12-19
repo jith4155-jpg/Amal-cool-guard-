@@ -115,9 +115,15 @@ export default function QuickListView() {
     setSubmitting(true);
     const orderId = `QL${Math.floor(100000 + Math.random() * 900000)}`;
 
+    let guestUid = localStorage.getItem('amal_guest_uid');
+    if (!guestUid || !/^guest_[a-zA-Z0-9_]+$/.test(guestUid)) {
+      guestUid = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem('amal_guest_uid', guestUid);
+    }
+
     const newOrder = {
       orderId,
-      userId: user?.uid || `guest_${Date.now()}`,
+      userId: user?.uid || guestUid,
       userEmail: user?.email || '',
       userName: profile?.name || user?.displayName || '',
       customerName: customerName.trim(),
@@ -131,7 +137,7 @@ export default function QuickListView() {
       price: 0,
       quantity: 1,
       paymentMethod: paymentPreference,
-      paymentStatus: 'Awaiting Price Quote',
+      paymentStatus: paymentPreference === 'COD' ? 'COD Pending' : 'Pending',
       orderType: 'quick_list',
       quickListText: listText.trim(),
       status: 'pending_verification',
@@ -145,11 +151,11 @@ export default function QuickListView() {
       saveAllOrders([savedWithDoc, ...local]);
       showToast('✓ Quick List sent to Store Admin successfully!');
       navigate('/orders');
-    } catch {
+    } catch (err: any) {
+      console.error('[QuickList] Failed saving order to Firestore:', err);
       const local = getLocalOrders();
       saveAllOrders([newOrder, ...local]);
-      showToast('✓ Quick List sent locally!');
-      navigate('/orders');
+      showToast('⚠ Network/database error — saved only on this device. Please retry when online.');
     } finally {
       setSubmitting(false);
     }

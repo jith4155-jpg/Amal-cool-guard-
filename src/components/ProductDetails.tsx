@@ -948,7 +948,7 @@ export default function ProductDetails() {
         'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
       );
       if (existingScript) {
-        existingScript.addEventListener('load', () => resolve(true), { once: true });
+        existingScript.addEventListener('load', () => resolve(Boolean((window as any).Razorpay)), { once: true });
         existingScript.addEventListener('error', () => resolve(false), { once: true });
         setTimeout(() => resolve(Boolean((window as any).Razorpay)), 3500);
         return;
@@ -956,7 +956,7 @@ export default function ProductDetails() {
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.async = true;
-      script.onload = () => resolve(true);
+      script.onload = () => resolve(Boolean((window as any).Razorpay));
       script.onerror = () => resolve(false);
       document.body.appendChild(script);
     });
@@ -970,7 +970,7 @@ export default function ProductDetails() {
         'script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]'
       );
       if (existingScript) {
-        existingScript.addEventListener('load', () => resolve(true), { once: true });
+        existingScript.addEventListener('load', () => resolve(Boolean((window as any).Cashfree)), { once: true });
         existingScript.addEventListener('error', () => resolve(false), { once: true });
         setTimeout(() => resolve(Boolean((window as any).Cashfree)), 3500);
         return;
@@ -978,7 +978,7 @@ export default function ProductDetails() {
       const script = document.createElement('script');
       script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
       script.async = true;
-      script.onload = () => resolve(true);
+      script.onload = () => resolve(Boolean((window as any).Cashfree));
       script.onerror = () => resolve(false);
       document.body.appendChild(script);
     });

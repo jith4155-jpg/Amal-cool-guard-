@@ -877,15 +877,40 @@ export default function GroceryView() {
       return;
     }
 
+    let freshSettings = latestSettingsRef.current;
+    try {
+      const paymentDocRef = doc(db, 'settings', 'payment');
+      const snap = await getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef));
+      if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
+        freshSettings = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
+        setPaymentSettings(freshSettings);
+        latestSettingsRef.current = freshSettings;
+      }
+    } catch {
+      // fall back to latest loaded settings
+    }
+
     const latestDeliveryCalc = calculateGroceryDeliveryFee(
       cartSummary.totalAmount,
-      latestSettingsRef.current
+      freshSettings
     );
     const payableGrandTotal = cartSummary.totalAmount + latestDeliveryCalc.deliveryFee;
 
+    const freshGatewayMeta = parseGatewayMetaFromSettings(freshSettings);
+    if (!freshGatewayMeta.hasApiKey) {
+      setGatewayFailure({
+        code: 'API_KEY_MISSING',
+        message: isMl
+          ? 'ഓൺലൈൻ പേയ്‌മെന്റ് ഗേറ്റ്‌വേ ഇപ്പോൾ സജീവമല്ല. ക്യാഷ് ഓൺ ഡെലിവറി (COD) തിരഞ്ഞെടുക്കുക.'
+          : 'Online Payment Gateway is not active yet. Please add the Payment Gateway API Key in the Admin Panel, or select Cash on Delivery (COD).',
+        at: new Date().toLocaleTimeString(),
+      });
+      return;
+    }
+
     setProcessingGateway(true);
     await runPaymentGatewaySdkCheckout({
-      settings: latestSettingsRef.current,
+      settings: freshSettings,
       payableAmount: payableGrandTotal,
       description: `${storeBrandName} (${cartSummary.totalItems} ${isMl ? 'സാധനങ്ങൾ' : 'items'})`,
       customerName: checkoutForm.customerName,
@@ -2171,7 +2196,12 @@ export default function GroceryView() {
                 <div className="pt-1 space-y-2">
                   <button
                     type="submit"
-                    disabled={submittingOrder || processingGateway || (!codAllowed && !onlineAllowed)}
+                    disabled={
+                      submittingOrder ||
+                      processingGateway ||
+                      (!codAllowed && !onlineAllowed) ||
+                      (checkoutForm.paymentMethod === 'ONLINE' && !gatewayMeta.hasApiKey)
+                    }
                     className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md transition disabled:opacity-60 cursor-pointer tabular-nums"
                   >
                     {processingGateway

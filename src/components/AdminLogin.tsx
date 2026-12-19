@@ -39,7 +39,7 @@ export default function AdminLogin({ onSuccess }: { onSuccess?: () => void }) {
             <label className="block text-xs font-bold text-gray-700 mb-1">Admin Password (പാസ്‌വേഡ്):</label>
             <input
               type="password"
-              placeholder="Enter password (vengakkal)"
+              placeholder="Enter admin password"
               value={password}
               onChange={e => {
                 setPassword(e.target.value);
@@ -53,7 +53,7 @@ export default function AdminLogin({ onSuccess }: { onSuccess?: () => void }) {
 
           {error && (
             <p className="text-xs text-red-600 font-bold text-center bg-red-50 p-2.5 rounded-lg border border-red-200">
-              ❌ തെറ്റായ പാസ്‌വേഡ്! ദയവായി &apos;vengakkal&apos; നൽകുക.
+              ❌ തെറ്റായ പാസ്‌വേഡ്! ദയവായി ശരിയായ അഡ്മിൻ പാസ്‌വേഡ് നൽകുക.
             </p>
           )}
 

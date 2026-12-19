@@ -49,7 +49,7 @@ export default function AdminQuickListTab({
     const patch = {
       price: rawPrice,
       status: 'confirmed',
-      paymentStatus: order.paymentMethod === 'COD' ? 'COD Pending' : 'Awaiting Payment Quote',
+      paymentStatus: order.paymentMethod === 'COD' ? 'COD Pending' : 'Awaiting Delivery Payment',
     };
 
     try {

@@ -231,21 +231,7 @@ export default function BundleBuilderView() {
         </p>
       </div>
 
-      {!isEnabled ? (
-        <div className="bg-white p-8 rounded-3xl border border-gray-200 text-center space-y-3">
-          <p className="text-3xl">🎁</p>
-          <h2 className="font-extrabold text-base text-gray-900">Combo Packages Currently Inactive</h2>
-          <p className="text-xs text-gray-500 max-w-md mx-auto">
-            Grocery combo packages are temporarily hidden by the administrator. Browse our full fresh grocery catalog below.
-          </p>
-          <Link
-            to="/grocery"
-            className="inline-block px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs"
-          >
-            Shop All Fresh Groceries
-          </Link>
-        </div>
-      ) : packages.length === 0 ? (
+      {packages.length === 0 ? (
         <div className="bg-white p-8 rounded-3xl border border-gray-200 text-center space-y-3">
           <p className="text-3xl">📦</p>
           <h2 className="font-extrabold text-base text-gray-900">No Combo Packages Found</h2>

@@ -193,7 +193,7 @@ export default function App() {
               <Route path="/admin" element={<AdminRouteGate />} />
               <Route path="/admin/*" element={<AdminRouteGate />} />
               <Route path="/libinamal" element={<AdminLogin />} />
-              <Route path="/libinamal/dashboard" element={<AdminDashboard />} />
+              <Route path="/libinamal/dashboard" element={<AdminRouteGate />} />
 
               {/* Standalone Promoter Portal */}
               <Route path="/promoter" element={<PromoterPortal />} />

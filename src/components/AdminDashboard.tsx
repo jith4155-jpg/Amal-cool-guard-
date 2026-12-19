@@ -43,6 +43,7 @@ import AdminBrandDetailsBox from './AdminBrandDetailsBox';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import { hasCustomSeoDetails } from '../utils/seoManager';
+import { parseGatewayMetaFromSettings } from '../utils/paymentGateway';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
 import {
   buildFeaturesFromSpecs,
@@ -277,7 +278,7 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     enablePaymentGateway: Boolean(settings.enablePaymentGateway),
     paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
     paymentGatewayMode: settings.paymentGatewayMode === 'live' ? 'live' : 'test',
-    paymentGatewayCode: String(settings.paymentGatewayCode || '').slice(0, 5000),
+    paymentGatewayCode: String(settings.paymentGatewayCode || '').slice(0, 10000),
     sectionTitleBanner: String(settings.sectionTitleBanner || '').trim().slice(0, 80),
     sectionTitleDeals: String(settings.sectionTitleDeals || '').trim().slice(0, 80),
     sectionTitleSpotlight: String(settings.sectionTitleSpotlight || '').trim().slice(0, 80),
@@ -6373,8 +6374,63 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                   value={paymentSettings.paymentGatewayCode || ''}
                   onChange={e => setPaymentSettings({ ...paymentSettings, paymentGatewayCode: e.target.value })}
                   className="w-full p-2 border border-amber-300 rounded-lg bg-white font-mono text-xs text-gray-900 outline-none"
-                  placeholder="Paste Razorpay key, script snippet, or merchant token..."
+                  placeholder="Paste Razorpay key (rzp_test_... / rzp_live_...), script snippet, or merchant token..."
                 />
+                {(() => {
+                  const gw = parseGatewayMetaFromSettings(paymentSettings);
+                  if (!gw.hasApiKey) {
+                    return (
+                      <p className="mt-1 text-[10.5px] font-bold text-amber-800 bg-amber-100/80 border border-amber-300 rounded-lg px-2 py-1">
+                        ⚠ No API key added yet — online UPI/Card/Gateway Pay buttons stay disabled until a valid key is saved.
+                      </p>
+                    );
+                  }
+                  if (gw.razorpayKey) {
+                    const isTestKey = gw.razorpayKey.startsWith('rzp_test_');
+                    const isLiveKey = gw.razorpayKey.startsWith('rzp_live_');
+                    const modeMismatch =
+                      (isTestKey && gw.mode === 'live') || (isLiveKey && gw.mode === 'test');
+                    if (!gw.isRazorpayKeyValid) {
+                      return (
+                        <p className="mt-1 text-[10.5px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                          ✕ Razorpay key format looks invalid. Paste full key (e.g. rzp_test_xxxxxxxxxx).
+                        </p>
+                      );
+                    }
+                    return (
+                      <p
+                        className={`mt-1 text-[10.5px] font-bold border rounded-lg px-2 py-1 ${
+                          modeMismatch
+                            ? 'text-amber-900 bg-amber-100 border-amber-300'
+                            : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                        }`}
+                      >
+                        {modeMismatch
+                          ? `⚠ Detected Razorpay ${isTestKey ? 'TEST' : 'LIVE'} key, but Gateway Mode dropdown is set to ${gw.mode.toUpperCase()}. Switch dropdown to match.`
+                          : `✓ Razorpay ${isTestKey ? 'TEST' : 'LIVE'} key detected. Note: For live production safety, add server-side signature verification.`}
+                      </p>
+                    );
+                  }
+                  if (gw.cashfreeSessionId) {
+                    return (
+                      <p className="mt-1 text-[10.5px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1">
+                        ⚠ Cashfree session ID detected. Static session IDs expire after one order — use Razorpay Key ID or a backend API endpoint for repeat orders.
+                      </p>
+                    );
+                  }
+                  if (gw.apiEndpoint) {
+                    return (
+                      <p className="mt-1 text-[10.5px] font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2 py-1">
+                        ✓ Custom HTTPS payment endpoint detected ({gw.mode.toUpperCase()} mode).
+                      </p>
+                    );
+                  }
+                  return (
+                    <p className="mt-1 text-[10.5px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                      ⚠ Unrecognized key format. Enter a valid Razorpay Key ID (rzp_test_... / rzp_live_...) or HTTPS endpoint.
+                    </p>
+                  );
+                })()}
               </div>
             </div>
 
