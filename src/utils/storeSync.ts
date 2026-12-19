@@ -1857,10 +1857,77 @@ export function getCategoryItems(): CategoryItem[] {
   return starter;
 }
 
+interface PendingCategoryOverride {
+  id: string;
+  nameLower: string;
+  visible: boolean;
+  updatedAt: string;
+  expiresAt: number;
+}
+
+const pendingCategoryOverrides = new Map<string, PendingCategoryOverride>();
+const CATEGORY_OVERRIDE_TTL_MS = 60_000;
+
+function pruneExpiredCategoryOverrides() {
+  const now = Date.now();
+  for (const [key, entry] of pendingCategoryOverrides.entries()) {
+    if (entry.expiresAt <= now) {
+      pendingCategoryOverrides.delete(key);
+    }
+  }
+}
+
+export function markCategoryVisibilityPending(
+  id: string,
+  name: string,
+  visible: boolean,
+  updatedAt = new Date().toISOString()
+) {
+  const entry: PendingCategoryOverride = {
+    id,
+    nameLower: name.trim().toLowerCase(),
+    visible,
+    updatedAt,
+    expiresAt: Date.now() + CATEGORY_OVERRIDE_TTL_MS,
+  };
+  if (id) pendingCategoryOverrides.set(`id:${id}`, entry);
+  if (entry.nameLower) pendingCategoryOverrides.set(`name:${entry.nameLower}`, entry);
+}
+
+export function clearCategoryVisibilityPending(id: string, name: string) {
+  if (id) pendingCategoryOverrides.delete(`id:${id}`);
+  const nameLower = name.trim().toLowerCase();
+  if (nameLower) pendingCategoryOverrides.delete(`name:${nameLower}`);
+}
+
+export function hasPendingCategoryOverrides(): boolean {
+  pruneExpiredCategoryOverrides();
+  return pendingCategoryOverrides.size > 0;
+}
+
+function getPendingOverrideForCategory(c: Partial<CategoryItem>): PendingCategoryOverride | null {
+  pruneExpiredCategoryOverrides();
+  if (c.id) {
+    const byId = pendingCategoryOverrides.get(`id:${c.id}`);
+    if (byId) return byId;
+  }
+  const nameLower = String(c.name || '').trim().toLowerCase();
+  if (nameLower) {
+    const byName = pendingCategoryOverrides.get(`name:${nameLower}`);
+    if (byName) return byName;
+  }
+  return null;
+}
+
+function parseCategoryUpdatedMs(value?: string): number {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 export function saveCategoryItems(items: CategoryItem[], notify = true): CategoryItem[] {
   const deletedSet = new Set(getDeletedCategoryIds());
-  const seenLower = new Set<string>();
-  const clean: CategoryItem[] = [];
+  const byNameLower = new Map<string, CategoryItem>();
 
   items.forEach((item, idx) => {
     const trimmed = String(item?.name || '').trim();
@@ -1868,19 +1935,37 @@ export function saveCategoryItems(items: CategoryItem[], notify = true): Categor
     const key = trimmed.toLowerCase();
     if (key === 'rainwear' || key === 'jackets') return;
     const id = String(item.id || slugifyCategoryId(trimmed));
-    if (deletedSet.has(id) || seenLower.has(key)) return;
-    seenLower.add(key);
-    clean.push({
+    if (deletedSet.has(id)) return;
+
+    const normalized: CategoryItem = {
       ...item,
       id,
       name: trimmed,
       imageUrl: String(item.imageUrl || '').trim() || getCategoryAutoImage(trimmed),
       visible: item.visible !== false,
-      sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : idx + 1,
-    });
+      sortOrder: typeof item.sortOrder === 'number' && Number.isFinite(item.sortOrder)
+        ? item.sortOrder
+        : idx + 1,
+    };
+
+    const existing = byNameLower.get(key);
+    if (!existing) {
+      byNameLower.set(key, normalized);
+      return;
+    }
+
+    // If duplicate category docs share the same name, keep the newer updatedAt;
+    // on tie or missing timestamps, prefer hidden (visible: false) so blocked categories never leak back.
+    const nextMs = parseCategoryUpdatedMs(normalized.updatedAt);
+    const prevMs = parseCategoryUpdatedMs(existing.updatedAt);
+    if (nextMs > prevMs) {
+      byNameLower.set(key, normalized);
+    } else if (nextMs === prevMs && normalized.visible === false && existing.visible !== false) {
+      byNameLower.set(key, { ...existing, visible: false });
+    }
   });
 
-  clean.sort((a, b) => a.sortOrder - b.sortOrder);
+  const clean = Array.from(byNameLower.values()).sort((a, b) => a.sortOrder - b.sortOrder);
   safeSetStorage(STORAGE_KEYS.CATEGORY_ITEMS, JSON.stringify(clean));
   safeSetStorage(
     STORAGE_KEYS.CATEGORIES,
@@ -1898,7 +1983,18 @@ export function mergeRemoteCategoryItems(
   options?: { authoritative?: boolean }
 ): CategoryItem[] {
   const deletedSet = new Set(getDeletedCategoryIds());
-  const cleanRemote = remoteItems.filter(c => c && c.name && !deletedSet.has(c.id));
+  const cleanRemote = remoteItems
+    .filter(c => c && c.name && !deletedSet.has(c.id))
+    .map(c => {
+      const override = getPendingOverrideForCategory(c);
+      if (!override) return c;
+      return {
+        ...c,
+        visible: override.visible,
+        updatedAt: override.updatedAt,
+      };
+    });
+
   if (cleanRemote.length > 0) {
     return saveCategoryItems(cleanRemote, false);
   }
@@ -1922,6 +2018,7 @@ export function addOrUpdateCategoryItem(
   const nextDeleted = getDeletedCategoryIds().filter(did => did !== id);
   safeSetStorage(STORAGE_KEYS.DELETED_CATEGORY_IDS, JSON.stringify(nextDeleted));
 
+  const updatedAt = new Date().toISOString();
   const saved: CategoryItem = {
     id,
     name: trimmedName,
@@ -1933,6 +2030,7 @@ export function addOrUpdateCategoryItem(
         : existing?.sortOrder ?? current.length + 1,
     isDemo: input.isDemo !== undefined ? input.isDemo : existing?.isDemo ?? false,
     subTags: input.subTags !== undefined ? input.subTags : existing?.subTags,
+    updatedAt,
   };
 
   const nextList = existing
@@ -1948,10 +2046,11 @@ export function toggleCategoryVisibility(idOrName: string): {
 } {
   const target = idOrName.trim().toLowerCase();
   const current = getCategoryItems();
+  const updatedAt = new Date().toISOString();
   let toggled: CategoryItem | null = null;
   const next = current.map(c => {
     if (c.id.toLowerCase() === target || c.name.trim().toLowerCase() === target) {
-      toggled = { ...c, visible: c.visible === false };
+      toggled = { ...c, visible: c.visible === false, updatedAt };
       return toggled;
     }
     return c;

@@ -418,7 +418,7 @@ export default function CategoriesView() {
             }`}
           >
             <div
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 category-icon-spin ${
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden flex items-center justify-center border shrink-0 transition duration-150 group-hover:scale-105 ${
                 selectedCategoryId === FOR_YOU_ID && !trimmedQuery
                   ? 'theme-cta-btn shadow-sm'
                   : 'theme-alt'
@@ -465,7 +465,7 @@ export default function CategoriesView() {
                 }`}
               >
                 <div
-                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden theme-alt border shrink-0 transition duration-150 group-hover:scale-105 ${
                     active ? 'shadow-sm' : ''
                   }`}
                   style={{

@@ -168,7 +168,7 @@ export default function Layout() {
           {isLiveActive && (
             <span
               aria-hidden="true"
-              className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white animate-pulse"
+              className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white"
             />
           )}
         </span>

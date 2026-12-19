@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   collection,
   deleteDoc,
@@ -19,6 +19,7 @@ import {
   auth,
   db,
   handleFirestoreError,
+  isValidFirestoreDocId,
   mapBookingFromDb,
   mapCategoryFromDb,
   mapCategoryToDb,
@@ -98,6 +99,8 @@ import {
   clearAllCategories,
   getDeletedCategoryIds,
   syncDeletedCategoryIds,
+  markCategoryVisibilityPending,
+  clearCategoryVisibilityPending,
   saveCatalogProducts,
   DEFAULT_PAYMENT_SETTINGS,
   getPaymentSettings,
@@ -352,6 +355,9 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState<any[]>(() => getLocalOrders());
   const [promotersMap, setPromotersMap] = useState<Record<string, any>>(() => getPromotersDict());
   const [categoryItems, setCategoryItems] = useState<CategoryItem[]>(() => getCategoryItems());
+  const remoteCategoryDocsRef = useRef<Array<{ id: string; nameLower: string }>>([]);
+  const [togglingCategoryId, setTogglingCategoryId] = useState<string | null>(null);
+  const [categorySyncPending, setCategorySyncPending] = useState(false);
   const [liveConfig, setLiveConfig] = useState<LiveSaleConfig>(() => getLiveConfig());
   const [liveItems, setLiveItems] = useState<LiveSaleItem[]>(() => getLiveItems());
   const categories = categoryItems.map(c => c.name);
@@ -564,6 +570,10 @@ export default function AdminDashboard() {
     const unsubCategories = onSnapshot(
       collection(db, 'categories'),
       snapshot => {
+        remoteCategoryDocsRef.current = snapshot.docs.map(d => ({
+          id: d.id,
+          nameLower: String(d.data()?.name || '').trim().toLowerCase(),
+        }));
         const isInitialized = localStorage.getItem('amal_categories_initialized') === 'true';
         if (!snapshot.empty || isInitialized) {
           const fetchedCats = snapshot.docs.map(d => mapCategoryFromDb(d.data(), d.id));
@@ -667,7 +677,6 @@ export default function AdminDashboard() {
     fetchOrders();
     fetchProducts();
     fetchPromoters();
-    fetchCategories();
 
     if (localStorage.getItem('amal_catalog_dirty') === 'true') {
       syncCatalogToCloud();
@@ -712,22 +721,98 @@ export default function AdminDashboard() {
     };
   }, [applyFetchedOrders]);
 
-  const syncCategoriesToCloud = async (itemsToSync: CategoryItem[]) => {
-    const batch = writeBatch(db);
-    itemsToSync.forEach(item => {
-      batch.set(doc(db, 'categories', item.id), mapCategoryToDb(item), { merge: true });
-    });
-    const deletedIds = getDeletedCategoryIds();
-    deletedIds.forEach(delId => {
-      if (delId) batch.delete(doc(db, 'categories', String(delId)));
-    });
-    batch.set(doc(db, 'settings', 'categories'), {
-      list: itemsToSync.filter(c => c.visible !== false).map(c => c.name),
-      deletedCategoryIds: deletedIds,
+  const writeCategoriesSettingsDoc = async (itemsToSync: CategoryItem[]) => {
+    const validDeletedIds = Array.from(
+      new Set(getDeletedCategoryIds().map(String).filter(isValidFirestoreDocId))
+    ).slice(0, 200);
+    const visibleNames = Array.from(
+      new Set(
+        itemsToSync
+          .filter(c => c.visible !== false)
+          .map(c => String(c.name || '').trim().slice(0, 100))
+          .filter(Boolean)
+      )
+    ).slice(0, 150);
+    await setDoc(doc(db, 'settings', 'categories'), {
+      list: visibleNames,
+      deletedCategoryIds: validDeletedIds,
       initialized: true,
       updatedAt: new Date().toISOString(),
     });
-    await batch.commit();
+  };
+
+  const syncSingleCategoryToCloud = async (
+    targetCat: CategoryItem,
+    itemsToSync: CategoryItem[],
+    previousName?: string
+  ) => {
+    const payloadBase = mapCategoryToDb(targetCat);
+    const targetNames = new Set(
+      [targetCat.name, previousName]
+        .map(n => String(n || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    if (remoteCategoryDocsRef.current.length === 0) {
+      try {
+        const snap = await getDocs(collection(db, 'categories'));
+        remoteCategoryDocsRef.current = snap.docs.map(d => ({
+          id: d.id,
+          nameLower: String(d.data()?.name || '').trim().toLowerCase(),
+        }));
+      } catch {
+        // Proceed with payloadBase.id directly
+      }
+    }
+
+    const matchingDocIds = new Set<string>([payloadBase.id]);
+    remoteCategoryDocsRef.current.forEach(entry => {
+      if (
+        isValidFirestoreDocId(entry.id) &&
+        (entry.id === targetCat.id || entry.id === payloadBase.id || targetNames.has(entry.nameLower))
+      ) {
+        matchingDocIds.add(entry.id);
+      }
+    });
+
+    const writeResults = await Promise.allSettled(
+      Array.from(matchingDocIds).map(docId =>
+        setDoc(doc(db, 'categories', docId), { ...payloadBase, id: docId })
+      )
+    );
+    const firstRejected = writeResults.find(r => r.status === 'rejected') as
+      | PromiseRejectedResult
+      | undefined;
+    if (firstRejected) {
+      throw firstRejected.reason;
+    }
+
+    await writeCategoriesSettingsDoc(itemsToSync);
+    setCategorySyncPending(false);
+  };
+
+  const syncCategoriesToCloud = async (itemsToSync: CategoryItem[]) => {
+    const writePromises = itemsToSync.map(item => {
+      const payload = mapCategoryToDb(item);
+      return setDoc(doc(db, 'categories', payload.id), payload);
+    });
+    const deletedIds = Array.from(
+      new Set(getDeletedCategoryIds().map(String).filter(isValidFirestoreDocId))
+    ).slice(0, 200);
+    const deletePromises = deletedIds.map(delId =>
+      deleteDoc(doc(db, 'categories', delId))
+    );
+
+    const results = await Promise.allSettled([...writePromises, ...deletePromises]);
+    const rejectedCount = results.filter(r => r.status === 'rejected').length;
+    await writeCategoriesSettingsDoc(itemsToSync);
+
+    if (rejectedCount > 0) {
+      const firstErr = (results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason;
+      setCategorySyncPending(true);
+      throw firstErr;
+    }
+    setCategorySyncPending(false);
   };
 
   const fetchCategories = async () => {
@@ -736,6 +821,10 @@ export default function AdminDashboard() {
         getDoc(doc(db, 'settings', 'categories')),
         getDocs(collection(db, 'categories')),
       ]);
+      remoteCategoryDocsRef.current = collSnap.docs.map(d => ({
+        id: d.id,
+        nameLower: String(d.data()?.name || '').trim().toLowerCase(),
+      }));
       const isInit = Boolean(settingsSnap.exists() && settingsSnap.data()?.initialized);
       if (settingsSnap.exists()) {
         const sData = settingsSnap.data();
@@ -855,23 +944,32 @@ export default function AdminDashboard() {
   };
 
   const handleToggleCategoryVisibility = async (cat: CategoryItem) => {
+    if (togglingCategoryId === cat.id) return;
     const { items, toggled } = toggleCategoryVisibility(cat.id);
+    if (!toggled) return;
+
+    markCategoryVisibilityPending(toggled.id, toggled.name, toggled.visible, toggled.updatedAt);
     setCategoryItems(items);
-    if (toggled) {
+    setTogglingCategoryId(cat.id);
+    setCategorySyncPending(true);
+
+    try {
+      await syncSingleCategoryToCloud(toggled, items, cat.name);
+      clearCategoryVisibilityPending(toggled.id, toggled.name);
       showToast(
         toggled.visible
-          ? `✓ "${toggled.name}" is now VISIBLE on Home & Categories!`
-          : `🚫 "${toggled.name}" is now HIDDEN from Home & Categories!`
+          ? `✓ "${toggled.name}" is now VISIBLE & synced across all websites!`
+          : `🚫 "${toggled.name}" is now HIDDEN & synced across all websites!`
       );
-      try {
-        await syncCategoriesToCloud(items);
-      } catch (err: any) {
-        console.warn('Firestore toggle category warning:', err);
-        showToast(
-          `Saved locally; cloud category sync failed (${err?.message || 'click Sync Data'})`,
-          'error'
-        );
-      }
+    } catch (err: any) {
+      console.error('Firestore toggle category error:', err);
+      setCategorySyncPending(true);
+      showToast(
+        `Could not sync "${toggled.name}" to cloud (${err?.message || 'click Sync Data to retry'})`,
+        'error'
+      );
+    } finally {
+      setTogglingCategoryId(prev => (prev === cat.id ? null : prev));
     }
   };
 
@@ -914,10 +1012,13 @@ export default function AdminDashboard() {
       }
     }
 
+    markCategoryVisibilityPending(saved.id, saved.name, saved.visible, saved.updatedAt);
     setEditingCategory(null);
-    showToast(`✓ Category "${saved.name}" updated!`);
+    setCategorySyncPending(true);
 
     try {
+      let finalSaved = saved;
+      let finalItems = items;
       if (resolvedImg.startsWith('data:image/') && !resolvedImg.startsWith('data:image/svg')) {
         const ext = getImageExtensionFromDataUrl(resolvedImg);
         const uploaded = await uploadDataUrlToStorage(
@@ -926,13 +1027,21 @@ export default function AdminDashboard() {
         );
         if (uploaded) {
           const resaved = addOrUpdateCategoryItem({ ...saved, imageUrl: uploaded });
-          setCategoryItems(resaved.items);
-          await syncCategoriesToCloud(resaved.items);
-          return;
+          finalSaved = resaved.saved;
+          finalItems = resaved.items;
+          setCategoryItems(finalItems);
         }
       }
-      await syncCategoriesToCloud(items);
-    } catch (err) {
+      await syncSingleCategoryToCloud(finalSaved, finalItems, oldItem?.name);
+      clearCategoryVisibilityPending(finalSaved.id, finalSaved.name);
+      showToast(`✓ Category "${finalSaved.name}" saved & synced across all websites!`);
+    } catch (err: any) {
+      console.error('Firestore edit category error:', err);
+      setCategorySyncPending(true);
+      showToast(
+        `Saved locally; cloud sync failed for "${saved.name}" (${err?.message || 'click Sync Data'})`,
+        'error'
+      );
       handleFirestoreError(err, OperationType.WRITE, 'categories');
     }
   };
@@ -2986,12 +3095,12 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
           >
             🔄 Sync Data
           </button>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg shadow whitespace-nowrap"
           >
             🏠 Visit Storefront
-          </a>
+          </Link>
           <button
             type="button"
             onClick={() => {
@@ -3025,6 +3134,31 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             className="bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer"
           >
             {syncingPaymentCloud ? 'Syncing...' : '🔄 Sync to Cloud'}
+          </button>
+        </div>
+      )}
+
+      {categorySyncPending && (
+        <div className="mb-2.5 bg-rose-50 border border-rose-300 text-rose-950 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm shrink-0">⚠️</span>
+            <span className="font-bold truncate">
+              Category hide/show sync pending — retrying cloud update so blocked categories stay hidden everywhere.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await syncCategoriesToCloud(categoryItems);
+                showToast('✓ All category visibility changes synced to cloud!');
+              } catch (err: any) {
+                showToast(`Category sync failed (${err?.message || 'retry'})`, 'error');
+              }
+            }}
+            className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer"
+          >
+            🔄 Sync Categories
           </button>
         </div>
       )}
@@ -4382,15 +4516,16 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        disabled={togglingCategoryId === cat.id}
                         onClick={() => handleToggleCategoryVisibility(cat)}
                         title={isVisible ? 'Hide from Storefront' : 'Show on Storefront'}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition whitespace-nowrap ${
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition whitespace-nowrap disabled:opacity-60 disabled:cursor-wait ${
                           isVisible
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                             : 'bg-gray-200 text-gray-700 border-gray-300 hover:bg-gray-300'
                         }`}
                       >
-                        {isVisible ? 'ON' : 'OFF'}
+                        {togglingCategoryId === cat.id ? '...' : isVisible ? 'ON' : 'OFF'}
                       </button>
                       <button
                         type="button"

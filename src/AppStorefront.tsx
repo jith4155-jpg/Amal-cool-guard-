@@ -595,11 +595,11 @@ export default function AppStorefront() {
 
   return (
     <div className="min-h-screen theme-page pb-20">
-      {/* Top Location Bar (Theme & Accent-Synchronized Auto-Contrast Utility Strip) */}
+      {/* Top Delivery Location Strip */}
       {remotePaymentReady && paymentSettings.enableLocationBar !== false && (
         <div
           ref={topbarRef}
-          className="theme-topbar px-3 sm:px-6 lg:px-8 py-2 text-[11px] sm:text-xs font-medium"
+          className="theme-topbar px-3 sm:px-6 lg:px-8 py-1.5 text-[11px] sm:text-xs font-medium"
           style={
             topbarContrast
               ? ({
@@ -615,28 +615,22 @@ export default function AppStorefront() {
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
             >
-              <span
-                className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors duration-200"
-                style={{
-                  backgroundColor: 'var(--bg-topbar-chip)',
-                  color: 'var(--text-topbar)',
-                }}
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                aria-hidden="true"
               >
-                <svg
-                  className="w-3.5 h-3.5 category-icon-spin"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  aria-hidden="true"
-                >
-                  <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
-                  <circle cx="12" cy="11" r="2.2" />
-                </svg>
+                <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
+                <circle cx="12" cy="11" r="2.2" />
+              </svg>
+              <span className="theme-topbar-muted shrink-0">
+                {lang === 'ml' ? 'ഡെലിവറി:' : 'Deliver to'}
               </span>
-              <span className="theme-topbar-muted shrink-0">Deliver to</span>
               <span className="font-bold tracking-tight group-hover:underline underline-offset-2 truncate">
                 {selectedLocation}
               </span>
@@ -645,45 +639,91 @@ export default function AppStorefront() {
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="theme-topbar-btn inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-bold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              className="theme-topbar-btn inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
             >
               <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
               </svg>
-              <span>GPS / Map</span>
+              <span>{lang === 'ml' ? 'മാറ്റുക' : 'Change'}</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Editorial Storefront Header & Integrated Search */}
+      {/* Marketplace Header (Desktop Single Row + Compact Mobile Stack) */}
       <header
-        className="theme-header border-b sticky top-0 z-40 shadow-2xs"
+        className="theme-header border-b sticky top-0 z-40 fk-header-shadow"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3">
-          <div className="flex items-center justify-between gap-2.5">
-            <Link to="/" className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5">
+          <div className="flex items-center justify-between gap-2.5 md:gap-5">
+            {/* Brand Logo & Wordmark */}
+            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0 md:max-w-[240px]">
               <img
                 src="/assets/aistudio/file_000000004d888211a2ae8deecb004de1_adbff682.png"
                 alt="Amal Coolguard"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 object-cover shadow-2xs shrink-0 category-icon-spin"
-                style={{ borderColor: 'var(--accent)' }}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border object-cover shrink-0 shadow-2xs"
+                style={{ borderColor: 'var(--border-strong)' }}
                 onError={e => {
                   (e.target as HTMLElement).style.display = 'none';
                 }}
               />
               <div className="flex flex-col min-w-0">
-                <span className="font-display text-sm sm:text-lg font-extrabold tracking-tight whitespace-nowrap truncate leading-tight">
+                <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-tight whitespace-nowrap truncate leading-tight">
                   {t('brandName')}
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-semibold opacity-65 truncate leading-tight tracking-wide uppercase">
+                <span className="text-[9.5px] sm:text-[10.5px] font-semibold opacity-65 truncate leading-tight tracking-wide uppercase">
                   {t('tagline') || 'Sun Protection Gear'}
                 </span>
               </div>
             </Link>
 
+            {/* Desktop Integrated Marketplace Search Bar */}
+            <div className="hidden md:flex flex-1 max-w-2xl mx-auto">
+              <div
+                className="relative flex items-center w-full h-10 rounded-lg border overflow-hidden theme-alt transition focus-within:ring-2 focus-within:ring-blue-500/40"
+                style={{ borderColor: 'var(--border-strong)' }}
+              >
+                <svg
+                  className="w-4 h-4 opacity-50 ml-3.5 shrink-0 pointer-events-none"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="text"
+                  placeholder={t('searchPlaceholder')}
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="flex-1 h-full bg-transparent px-3 text-sm font-medium focus:outline-none border-0"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="w-8 h-8 flex items-center justify-center opacity-60 hover:opacity-100 text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    ✕
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Search products"
+                  className="h-full px-4 theme-cta-btn flex items-center justify-center text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {lang === 'ml' ? 'തിരയുക' : 'Search'}
+                </button>
+              </div>
+            </div>
+
+            {/* Header Actions */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <ThemeSwitcher compact />
               <LanguageSelector compact />
@@ -693,30 +733,35 @@ export default function AppStorefront() {
                   to="/account"
                   title={profile?.email || user.email || 'My Profile'}
                   aria-label="My Profile"
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border theme-card flex items-center justify-center shadow-2xs hover:opacity-90 transition shrink-0"
-                  style={{ borderColor: 'var(--accent-border)' }}
+                  className="h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-lg border theme-card inline-flex items-center gap-1.5 shadow-2xs hover:opacity-90 transition shrink-0"
+                  style={{ borderColor: 'var(--border-strong)' }}
                 >
-                  {user.photoURL && !profileAvatarFailed ? (
-                    <img
-                      src={user.photoURL}
-                      alt="Profile"
-                      referrerPolicy="no-referrer"
-                      onError={() => setProfileAvatarFailed(true)}
-                      className="w-full h-full object-cover object-center"
-                    />
-                  ) : (
-                    <svg
-                      className="w-4 h-4 theme-accent-text"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="8.5" r="4" />
-                      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
-                    </svg>
-                  )}
+                  <span className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center shrink-0 theme-alt">
+                    {user.photoURL && !profileAvatarFailed ? (
+                      <img
+                        src={user.photoURL}
+                        alt="Profile"
+                        referrerPolicy="no-referrer"
+                        onError={() => setProfileAvatarFailed(true)}
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <svg
+                        className="w-3.5 h-3.5 theme-accent-text"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="8.5" r="4" />
+                        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="hidden lg:inline text-xs font-bold whitespace-nowrap max-w-[90px] truncate">
+                    {profile?.name || t('account') || 'Account'}
+                  </span>
                 </Link>
               ) : (
                 remotePaymentReady &&
@@ -724,7 +769,7 @@ export default function AppStorefront() {
                   <Link
                     to="/login"
                     title="Optional account login"
-                    className="h-8 sm:h-9 inline-flex items-center justify-center theme-card border text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 rounded-lg shadow-2xs hover:opacity-90 transition whitespace-nowrap shrink-0"
+                    className="h-8 sm:h-9 inline-flex items-center justify-center theme-cta-btn text-[11px] sm:text-xs font-bold px-3 sm:px-4 rounded-lg shadow-2xs hover:opacity-95 transition whitespace-nowrap shrink-0"
                   >
                     {t('login')}
                   </Link>
@@ -748,11 +793,14 @@ export default function AppStorefront() {
             </div>
           </div>
 
-          {/* Search Bar */}
-          <div className="pt-2.5">
-            <div className="relative flex items-center">
+          {/* Mobile Search Bar */}
+          <div className="pt-2 md:hidden">
+            <div
+              className="relative flex items-center h-9 rounded-lg border overflow-hidden theme-alt focus-within:ring-2 focus-within:ring-blue-500/40"
+              style={{ borderColor: 'var(--border-strong)' }}
+            >
               <svg
-                className="w-4 h-4 opacity-50 absolute left-3.5 pointer-events-none"
+                className="w-4 h-4 opacity-55 ml-3 shrink-0 pointer-events-none"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -767,14 +815,14 @@ export default function AppStorefront() {
                 placeholder={t('searchPlaceholder')}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full h-9 sm:h-10 theme-alt border rounded-xl pl-10 pr-8 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                className="flex-1 h-full bg-transparent px-2.5 text-xs font-medium focus:outline-none border-0"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 w-6 h-6 flex items-center justify-center rounded-md opacity-60 hover:opacity-100 text-xs font-bold cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center opacity-65 hover:opacity-100 text-xs font-bold cursor-pointer shrink-0"
                 >
                   ✕
                 </button>
@@ -784,23 +832,24 @@ export default function AppStorefront() {
         </div>
       </header>
 
-      {/* Continuously Rotating Circular Category Strip */}
-      <div className="theme-rail border-b px-3 sm:px-6 lg:px-8 py-3 overflow-x-auto no-scrollbar fk-card-shadow">
-        <div className="max-w-7xl mx-auto flex items-start gap-3 sm:gap-5 min-w-max">
-          {/* For You / All Round Icon */}
+      {/* Clean Flipkart-Style Category Tile Strip */}
+      <nav
+        aria-label="Product categories"
+        className="theme-rail border-b px-2 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar fk-card-shadow"
+      >
+        <div className="max-w-7xl mx-auto flex items-stretch gap-1 sm:gap-2 lg:gap-4 min-w-max lg:min-w-0 lg:justify-center">
+          {/* For You / All */}
           <button
             type="button"
             onClick={() => setSelectedCategory('All')}
-            className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
+            className="relative w-[70px] sm:w-[86px] shrink-0 flex flex-col items-center justify-start gap-1.5 py-2.5 px-1 bg-transparent border-0 transition cursor-pointer group"
           >
             <div
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden flex items-center justify-center border-2 shrink-0 category-icon-spin ${
-                selectedCategory === 'All' ? 'theme-cta-btn shadow-sm' : 'theme-alt'
+              className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex items-center justify-center border shrink-0 transition duration-150 group-hover:scale-105 ${
+                selectedCategory === 'All' ? 'theme-cta-btn shadow-xs' : 'theme-alt'
               }`}
               style={{
                 borderColor: selectedCategory === 'All' ? 'var(--accent)' : 'var(--border-subtle)',
-                boxShadow:
-                  selectedCategory === 'All' ? '0 4px 12px var(--accent-soft)' : undefined,
               }}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -812,12 +861,19 @@ export default function AppStorefront() {
             <span
               className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
                 selectedCategory === 'All'
-                  ? 'font-extrabold theme-accent-text'
-                  : 'font-semibold opacity-85 group-hover:opacity-100'
+                  ? 'font-bold theme-accent-text'
+                  : 'font-semibold opacity-80 group-hover:opacity-100'
               }`}
             >
-              For You
+              {lang === 'ml' ? 'എല്ലാം' : 'For You'}
             </span>
+            {selectedCategory === 'All' && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 left-3 right-3 h-[2.5px] rounded-t-full"
+                style={{ backgroundColor: 'var(--accent-on-surface)' }}
+              />
+            )}
           </button>
 
           {remoteReady ? (
@@ -833,15 +889,14 @@ export default function AppStorefront() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.name)}
-                  className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center justify-start gap-1.5 bg-transparent border-0 p-0 transition cursor-pointer group"
+                  className="relative w-[70px] sm:w-[86px] shrink-0 flex flex-col items-center justify-start gap-1.5 py-2.5 px-1 bg-transparent border-0 transition cursor-pointer group"
                 >
                   <div
-                    className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin ${
-                      active ? 'shadow-sm' : ''
+                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden theme-alt border shrink-0 transition duration-150 group-hover:scale-105 ${
+                      active ? 'shadow-xs' : ''
                     }`}
                     style={{
                       borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                      boxShadow: active ? '0 4px 12px var(--accent-soft)' : undefined,
                     }}
                   >
                     <img
@@ -855,28 +910,35 @@ export default function AppStorefront() {
                   <span
                     className={`text-[11px] sm:text-xs text-center leading-tight line-clamp-2 w-full transition ${
                       active
-                        ? 'font-extrabold theme-accent-text'
-                        : 'font-semibold opacity-85 group-hover:opacity-100'
+                        ? 'font-bold theme-accent-text'
+                        : 'font-semibold opacity-80 group-hover:opacity-100'
                     }`}
                   >
                     {cat.name}
                   </span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-3 right-3 h-[2.5px] rounded-t-full"
+                      style={{ backgroundColor: 'var(--accent-on-surface)' }}
+                    />
+                  )}
                 </button>
               );
             })
           ) : (
-            [0, 1, 2, 3].map(idx => (
+            [0, 1, 2, 3, 4].map(idx => (
               <div
                 key={`cat_skel_${idx}`}
-                className="w-[68px] sm:w-[80px] shrink-0 flex flex-col items-center gap-1.5 animate-pulse"
+                className="w-[70px] sm:w-[86px] shrink-0 flex flex-col items-center gap-1.5 py-2.5 animate-pulse"
               >
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full theme-alt border" />
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl theme-alt border" />
                 <div className="w-11 h-2.5 rounded theme-alt" />
               </div>
             ))
           )}
         </div>
-      </div>
+      </nav>
 
       {/* Main Store Container */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-7">
@@ -927,8 +989,8 @@ export default function AppStorefront() {
               <div className="theme-card border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 fk-card-shadow">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden theme-alt border-2 shrink-0 category-icon-spin"
-                    style={{ borderColor: 'var(--accent-border)' }}
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden theme-alt border shrink-0"
+                    style={{ borderColor: 'var(--border-strong)' }}
                   >
                     <img
                       src={
@@ -1003,11 +1065,14 @@ export default function AppStorefront() {
             )}
           </main>
         ) : (
-          /* High-Craft Editorial D2C Storefront Layout */
+          /* High-Craft Flipkart / Amazon Style Marketplace Layout */
           <>
-            {/* 1. Full-Bleed Hero Showcase Slider + Synced Pagination Dots */}
+            {/* 1. Promotional Hero Banner Slider */}
             {paymentSettings.enableHeroBanner !== false && activeBanner && activeBannerSlide && (
-              <div className="space-y-2 p-3 sm:p-4 rounded-2xl transition" style={{ backgroundColor: paymentSettings.drop1Color || undefined }}>
+              <div
+                className={`space-y-2 transition ${paymentSettings.drop1Color ? 'p-3 sm:p-4 rounded-xl' : ''}`}
+                style={{ backgroundColor: paymentSettings.drop1Color || undefined }}
+              >
                 {bannerSectionHeading && (
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
@@ -1033,37 +1098,54 @@ export default function AppStorefront() {
                       }
                     }
                   }}
-                  className="relative w-full rounded-2xl overflow-hidden shadow-xs border group"
+                  className="relative w-full rounded-xl overflow-hidden fk-card-shadow border group theme-card"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <Link
                     to={`/product/${activeBanner.id}`}
-                    className="relative block w-full aspect-[16/8] sm:aspect-[21/8] lg:aspect-[24/8] min-h-[160px] max-h-[380px] overflow-hidden bg-transparent"
+                    className="relative block w-full aspect-[16/8] sm:aspect-[21/7] lg:aspect-[24/7] min-h-[168px] max-h-[380px] overflow-hidden bg-slate-100/60 dark:bg-slate-900/40"
                   >
                     <img
                       src={activeBannerSlide.image}
                       alt={activeBanner.name}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-center group-hover:scale-[1.01] transition duration-300"
+                      className="w-full h-full object-cover object-center group-hover:scale-[1.015] transition duration-300"
                     />
 
-                    {(bannerDiscount > 0 || activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()) && (
-                      <>
-                        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
-                        <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 pointer-events-none flex items-center gap-2 flex-wrap">
+                    <div className="absolute inset-x-0 bottom-0 h-24 sm:h-28 bg-gradient-to-t from-black/65 via-black/25 to-transparent pointer-events-none" />
+
+                    <div className="absolute bottom-3 left-3 right-3 sm:bottom-5 sm:left-6 sm:right-6 z-10 pointer-events-none flex items-end justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {bannerDiscount > 0 && (
-                            <span className="inline-flex items-center bg-red-600 text-white text-[10.5px] sm:text-xs font-extrabold px-3 py-1 rounded-lg shadow-md uppercase tracking-wider tabular-nums">
-                              🔥 {bannerDiscount}% OFF
+                            <span className="inline-flex items-center bg-rose-600 text-white text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-md shadow-sm uppercase tracking-wider tabular-nums">
+                              {bannerDiscount}% OFF
                             </span>
                           )}
                           {(activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()) && (
-                            <span className="inline-flex items-center theme-cta-btn text-[10.5px] sm:text-xs font-extrabold px-3 py-1 rounded-lg shadow-md uppercase tracking-wider">
+                            <span className="inline-flex items-center bg-white/95 text-slate-900 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-md shadow-sm uppercase tracking-wider">
                               {activeBanner.sectionLabel?.trim() || activeBanner.tag?.trim()}
                             </span>
                           )}
                         </div>
-                      </>
-                    )}
+                        <p className="hidden sm:block font-display text-white text-lg lg:text-xl font-extrabold tracking-tight drop-shadow-sm truncate max-w-xl">
+                          {activeBanner.name}
+                        </p>
+                      </div>
+
+                      {bannerTotals && (
+                        <div className="hidden sm:flex items-baseline gap-2 bg-black/45 backdrop-blur-xs text-white px-3 py-1.5 rounded-lg shrink-0 tabular-nums">
+                          <span className="font-display text-base font-extrabold">
+                            ₹{bannerTotals.finalTotal}
+                          </span>
+                          {bannerTotals.originalTotal > bannerTotals.finalTotal && (
+                            <span className="text-xs text-white/70 line-through">
+                              ₹{bannerTotals.originalTotal}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </Link>
 
                   {bannerSlides.length > 1 && (
@@ -1072,17 +1154,21 @@ export default function AppStorefront() {
                         type="button"
                         aria-label="Previous featured slide"
                         onClick={() => handleSelectBannerSlide(safeBannerIndex - 1)}
-                        className="hidden sm:flex opacity-0 group-hover:opacity-100 absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white text-sm font-bold items-center justify-center transition cursor-pointer z-20"
+                        className="hidden sm:flex opacity-0 group-hover:opacity-100 absolute left-3 top-1/2 -translate-y-1/2 w-9 h-11 rounded-lg bg-white/90 hover:bg-white text-slate-900 shadow-md items-center justify-center transition cursor-pointer z-20"
                       >
-                        ‹
+                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
                       </button>
                       <button
                         type="button"
                         aria-label="Next featured slide"
                         onClick={() => handleSelectBannerSlide(safeBannerIndex + 1)}
-                        className="hidden sm:flex opacity-0 group-hover:opacity-100 absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white text-sm font-bold items-center justify-center transition cursor-pointer z-20"
+                        className="hidden sm:flex opacity-0 group-hover:opacity-100 absolute right-3 top-1/2 -translate-y-1/2 w-9 h-11 rounded-lg bg-white/90 hover:bg-white text-slate-900 shadow-md items-center justify-center transition cursor-pointer z-20"
                       >
-                        ›
+                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <path d="m9 18 6-6-6-6" />
+                        </svg>
                       </button>
                     </>
                   )}
@@ -1092,36 +1178,115 @@ export default function AppStorefront() {
                   total={bannerSlides.length}
                   activeIndex={safeBannerIndex}
                   onSelect={handleSelectBannerSlide}
+                  className="py-1"
                 />
               </div>
             )}
 
+            {/* Marketplace Trust & Assurance Strip */}
+            <div className="mk-surface rounded-xl px-3 py-2.5 sm:px-5 sm:py-3">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg theme-accent-soft border flex items-center justify-center shrink-0">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                      <path d="m9 12 2 2 4-4" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight truncate">
+                      {lang === 'ml' ? '100% ഒറിജിനൽ' : '100% Genuine'}
+                    </p>
+                    <p className="text-[10px] opacity-65 truncate">
+                      {lang === 'ml' ? 'ഗുണനിലവാര ഉറപ്പ്' : 'Quality checked'}
+                    </p>
+                  </div>
+                </div>
 
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg theme-accent-soft border flex items-center justify-center shrink-0">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
+                      <circle cx="12" cy="11" r="2" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight truncate">
+                      {lang === 'ml' ? 'വയനാട് ഡയറക്ട്' : 'Direct from Wayanad'}
+                    </p>
+                    <p className="text-[10px] opacity-65 truncate">
+                      {lang === 'ml' ? 'കേണിച്ചിറ സ്റ്റോർ' : 'Kenichira original'}
+                    </p>
+                  </div>
+                </div>
 
-            {/* 2. Section 2 Showcase Strip (Theme-Synchronized Equal-Height Card Grid with Adaptive Sizing) */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg theme-accent-soft border flex items-center justify-center shrink-0">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="2" y="5" width="20" height="14" rx="2" />
+                      <path d="M2 10h20" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight truncate">
+                      {lang === 'ml' ? 'സുരക്ഷിത പേയ്മെന്റ്' : 'Secure Payments'}
+                    </p>
+                    <p className="text-[10px] opacity-65 truncate">
+                      {lang === 'ml' ? 'UPI · കാർഡ് · COD' : 'UPI · Card · COD'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg theme-accent-soft border flex items-center justify-center shrink-0">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 3h15v13H1z" />
+                      <path d="M16 8h4l3 3v5h-7V8Z" />
+                      <circle cx="5.5" cy="18.5" r="2.5" />
+                      <circle cx="18.5" cy="18.5" r="2.5" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight truncate">
+                      {lang === 'ml' ? 'വേഗത്തിലുള്ള ഡെലിവറി' : 'Fast Dispatch'}
+                    </p>
+                    <p className="text-[10px] opacity-65 truncate">
+                      {lang === 'ml' ? 'ഓർഡർ ട്രാക്കിംഗ്' : 'Tracked delivery'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Section 2 Deals Shelf */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
-              <section className="theme-deals-banner rounded-2xl p-4 sm:p-6 shadow-xs space-y-4 transition" style={{ backgroundColor: paymentSettings.drop2Color || undefined }}>
+              <section
+                className="theme-deals-banner rounded-xl p-3.5 sm:p-5 fk-card-shadow space-y-3.5 transition"
+                style={{ backgroundColor: paymentSettings.drop2Color || undefined }}
+              >
                 {(dealsHeading || showCardActionButtons) && (
                   <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
                     {dealsHeading && (
-                      <div className="min-w-0">
-                        <h2 className="font-display text-base sm:text-xl font-extrabold tracking-tight truncate">
-                          {dealsHeading}
-                        </h2>
-                      </div>
+                      <h2 className="font-display text-base sm:text-lg font-extrabold tracking-tight truncate">
+                        {dealsHeading}
+                      </h2>
                     )}
                     {showCardActionButtons && (
                       <Link
                         to="/categories"
-                        className="h-8 sm:h-9 px-3.5 rounded-lg theme-deals-badge text-xs font-extrabold inline-flex items-center whitespace-nowrap shrink-0 hover:opacity-90 transition"
+                        className="h-8 px-3.5 rounded-lg theme-deals-badge text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:opacity-90 transition"
                       >
-                        Explore →
+                        {lang === 'ml' ? 'എല്ലാം കാണുക' : 'View All'}
+                        <span aria-hidden="true">→</span>
                       </Link>
                     )}
                   </div>
                 )}
 
-                <div className="no-scrollbar flex flex-nowrap overflow-x-auto gap-3 sm:gap-4 pb-2 pt-1 w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                <div
+                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full"
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
                   {dealProducts.map(deal => {
                     const dTotals = calculateProductTotals(deal);
                     const dPercent =
@@ -1136,14 +1301,16 @@ export default function AppStorefront() {
                       <div
                         key={deal.id}
                         className={
-                          dealProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.66rem)] shrink-0 h-full'
+                          dealProducts.length === 1
+                            ? 'w-full max-w-xs sm:max-w-sm'
+                            : 'w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.58rem)] lg:w-[calc(25%-0.66rem)] xl:w-[calc(20%-0.7rem)] shrink-0'
                         }
                       >
                         <Link
                           to={`/product/${deal.id}`}
-                          className="theme-card rounded-xl border overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-0.5 transition group flex flex-col h-full"
+                          className="theme-card rounded-lg border overflow-hidden fk-product-card group flex flex-col h-full"
                         >
-                          <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
+                          <div className="relative aspect-[4/3] w-full theme-alt overflow-hidden shrink-0">
                             <img
                               src={deal.imageUrl}
                               alt={deal.name}
@@ -1151,13 +1318,13 @@ export default function AppStorefront() {
                               className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
                             />
                             {dealRibbon && (
-                              <span className="absolute top-2 left-2 theme-deals-badge text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs uppercase tracking-wide truncate max-w-[85%] pointer-events-none">
+                              <span className="absolute top-2 left-2 theme-deals-badge text-[10px] font-extrabold px-2 py-0.5 rounded shadow-xs uppercase tracking-wide truncate max-w-[85%] pointer-events-none">
                                 {dealRibbon}
                               </span>
                             )}
                           </div>
                           <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
-                            <p className="text-xs sm:text-[13px] font-bold leading-snug line-clamp-2 min-h-[2.2rem]">
+                            <p className="text-xs sm:text-[13px] font-semibold leading-snug line-clamp-2 min-h-[2.1rem]">
                               {deal.name}
                             </p>
                             <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
@@ -1165,12 +1332,12 @@ export default function AppStorefront() {
                                 ₹{dTotals.finalTotal}
                               </span>
                               {dTotals.originalTotal > dTotals.finalTotal && (
-                                <span className="text-[11px] opacity-50 line-through">
+                                <span className="text-[11px] opacity-55 line-through">
                                   ₹{dTotals.originalTotal}
                                 </span>
                               )}
                               {dPercent > 0 && (
-                                <span className="text-[10.5px] font-bold text-emerald-500">
+                                <span className="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
                                   {dPercent}% off
                                 </span>
                               )}
@@ -1184,28 +1351,34 @@ export default function AppStorefront() {
               </section>
             )}
 
-            {/* 3. Section 3 Showcase Row (Balanced Equal-Height Showcase Grid with Adaptive Sizing) */}
+            {/* 3. Section 3 Spotlight Shelf */}
             {paymentSettings.enableSpotlight !== false && spotlightProducts.length > 0 && (
-              <section className="space-y-3.5 p-4 sm:p-5 rounded-2xl transition" style={{ backgroundColor: paymentSettings.drop3Color || undefined }}>
+              <section
+                className="mk-surface rounded-xl p-3.5 sm:p-5 space-y-3.5 transition"
+                style={{ backgroundColor: paymentSettings.drop3Color || undefined }}
+              >
                 {(spotlightHeading || showCardActionButtons) && (
                   <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
                     {spotlightHeading && (
-                      <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
+                      <h2 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
                         {spotlightHeading}
                       </h2>
                     )}
                     {showCardActionButtons && (
                       <Link
                         to="/categories"
-                        className="text-xs font-bold theme-accent-text hover:underline whitespace-nowrap"
+                        className="text-xs font-bold theme-accent-text hover:underline whitespace-nowrap shrink-0"
                       >
-                        See All →
+                        {lang === 'ml' ? 'എല്ലാം കാണുക →' : 'See All →'}
                       </Link>
                     )}
                   </div>
                 )}
 
-                <div className="no-scrollbar flex flex-nowrap overflow-x-auto gap-3 sm:gap-4 pb-2 pt-1 w-full" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+                <div
+                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full"
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                >
                   {spotlightProducts.slice(0, 8).map(item => {
                     const sTotals = calculateProductTotals(item);
                     const sPercent =
@@ -1215,19 +1388,21 @@ export default function AppStorefront() {
                           )
                         : 0;
                     const caption =
-                      item.tag?.trim() || (sPercent > 0 ? `Up to ${sPercent}% Off` : '');
+                      item.tag?.trim() || (sPercent > 0 ? `${sPercent}% OFF` : '');
                     return (
                       <div
                         key={item.id}
                         className={
-                          spotlightProducts.length === 1 ? 'w-full max-w-xs sm:max-w-sm' : 'w-[calc(50%-0.375rem)] sm:w-[calc(33.333%-0.66rem)] shrink-0 h-full'
+                          spotlightProducts.length === 1
+                            ? 'w-full max-w-xs sm:max-w-sm'
+                            : 'w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.58rem)] lg:w-[calc(25%-0.66rem)] xl:w-[calc(20%-0.7rem)] shrink-0'
                         }
                       >
                         <Link
                           to={`/product/${item.id}`}
-                          className="theme-card rounded-2xl border overflow-hidden shadow-2xs hover:shadow-md transition group flex flex-col h-full"
+                          className="theme-card rounded-lg border overflow-hidden fk-product-card group flex flex-col h-full"
                         >
-                          <div className="relative aspect-[4/5] w-full bg-transparent overflow-hidden shrink-0">
+                          <div className="relative aspect-[4/3] w-full theme-alt overflow-hidden shrink-0">
                             <img
                               src={item.imageUrl}
                               alt={item.name}
@@ -1235,13 +1410,13 @@ export default function AppStorefront() {
                               className="w-full h-full object-cover object-center group-hover:scale-105 transition duration-300"
                             />
                             {caption && (
-                              <span className="absolute top-2.5 left-2.5 theme-cta-btn text-[10px] font-extrabold px-2.5 py-0.5 rounded-md shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none">
+                              <span className="absolute top-2 left-2 theme-cta-btn text-[10px] font-extrabold px-2 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[85%] pointer-events-none">
                                 {caption}
                               </span>
                             )}
                           </div>
-                          <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-1.5">
-                            <p className="text-xs sm:text-sm font-bold leading-snug line-clamp-2 min-h-[2.3rem]">
+                          <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1.5">
+                            <p className="text-xs sm:text-[13px] font-semibold leading-snug line-clamp-2 min-h-[2.1rem]">
                               {item.name}
                             </p>
                             <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
@@ -1249,12 +1424,12 @@ export default function AppStorefront() {
                                 ₹{sTotals.finalTotal}
                               </span>
                               {sTotals.originalTotal > sTotals.finalTotal && (
-                                <span className="text-[11px] opacity-50 line-through">
+                                <span className="text-[11px] opacity-55 line-through">
                                   ₹{sTotals.originalTotal}
                                 </span>
                               )}
                               {sPercent > 0 && (
-                                <span className="text-[10.5px] font-bold text-emerald-500">
+                                <span className="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
                                   {sPercent}% off
                                 </span>
                               )}
@@ -1268,15 +1443,13 @@ export default function AppStorefront() {
               </section>
             )}
 
-            {/* 4. Section 4 Complete Catalog Grid */}
+            {/* 4. Complete Catalog Grid */}
             {paymentSettings.enableSuggestedGrid !== false && (
-              <main className="space-y-3.5">
-                <div className={`flex items-center gap-2 ${gridHeading ? 'justify-between' : 'justify-end'}`}>
-                  {gridHeading && (
-                    <h2 className="font-display font-extrabold text-base sm:text-xl tracking-tight">
-                      {gridHeading}
-                    </h2>
-                  )}
+              <main className="space-y-3">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h2 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
+                    {gridHeading || (lang === 'ml' ? 'എല്ലാ ഉൽപ്പന്നങ്ങളും' : 'All Products')}
+                  </h2>
                   <span className="text-xs opacity-65 font-semibold tabular-nums whitespace-nowrap shrink-0">
                     {visibleProducts.length} {t('productsCount')}
                   </span>
@@ -1299,79 +1472,96 @@ export default function AppStorefront() {
         )}
       </div>
 
-      {/* Storefront Brand Details Section */}
-      <section
+      {/* Structured Marketplace Brand Details & Footer */}
+      <footer
         id="our-story"
         aria-label="Amal Coolguard Brand Details"
-        className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-8"
+        className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-8 pb-6"
       >
-        <div className="theme-card border rounded-2xl p-4 sm:p-6 shadow-2xs">
-          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 text-xs sm:text-[13px]">
-            <div className="space-y-0.5">
-              <dt className="text-[11px] font-semibold opacity-65">
-                {lang === 'ml' ? 'ബ്രാൻഡ്' : 'Brand'}
-              </dt>
-              <dd className="font-display font-bold text-sm">
-                {paymentSettings.brandInfoTitle?.trim() ||
-                  (lang === 'ml' ? DEFAULT_BRAND_DETAILS.ml.title : DEFAULT_BRAND_DETAILS.en.title)}
-              </dd>
-            </div>
+        <div className="mk-surface rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-6">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-xs sm:text-[13px]">
+              <div className="space-y-0.5">
+                <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
+                  {lang === 'ml' ? 'ബ്രാൻഡ്' : 'Brand'}
+                </dt>
+                <dd className="font-display font-bold text-sm">
+                  {paymentSettings.brandInfoTitle?.trim() ||
+                    (lang === 'ml' ? DEFAULT_BRAND_DETAILS.ml.title : DEFAULT_BRAND_DETAILS.en.title)}
+                </dd>
+              </div>
 
-            <div className="space-y-0.5">
-              <dt className="text-[11px] font-semibold opacity-65">
-                {lang === 'ml' ? 'ഉപജ്ഞാതാവും സ്ഥലവും' : 'Inventor & Location'}
-              </dt>
-              <dd className="font-display font-bold text-sm">
-                {paymentSettings.brandInfoFounder?.trim() ||
-                  (lang === 'ml'
-                    ? DEFAULT_BRAND_DETAILS.ml.founder
-                    : DEFAULT_BRAND_DETAILS.en.founder)}
-              </dd>
-            </div>
+              <div className="space-y-0.5">
+                <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
+                  {lang === 'ml' ? 'ഉപജ്ഞാതാവും സ്ഥലവും' : 'Inventor & Location'}
+                </dt>
+                <dd className="font-display font-bold text-sm">
+                  {paymentSettings.brandInfoFounder?.trim() ||
+                    (lang === 'ml'
+                      ? DEFAULT_BRAND_DETAILS.ml.founder
+                      : DEFAULT_BRAND_DETAILS.en.founder)}
+                </dd>
+              </div>
 
-            <div className="space-y-0.5">
-              <dt className="text-[11px] font-semibold opacity-65">
-                {lang === 'ml' ? 'പ്രധാന ഉൽപ്പന്നം' : 'Main Product'}
-              </dt>
-              <dd className="font-semibold opacity-90 leading-snug">
-                {paymentSettings.brandInfoMainProduct?.trim() ||
-                  (lang === 'ml'
-                    ? DEFAULT_BRAND_DETAILS.ml.mainProduct
-                    : DEFAULT_BRAND_DETAILS.en.mainProduct)}
-              </dd>
-            </div>
+              <div className="space-y-0.5">
+                <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
+                  {lang === 'ml' ? 'പ്രധാന ഉൽപ്പന്നം' : 'Main Product'}
+                </dt>
+                <dd className="font-medium opacity-90 leading-relaxed">
+                  {paymentSettings.brandInfoMainProduct?.trim() ||
+                    (lang === 'ml'
+                      ? DEFAULT_BRAND_DETAILS.ml.mainProduct
+                      : DEFAULT_BRAND_DETAILS.en.mainProduct)}
+                </dd>
+              </div>
 
-            <div className="space-y-0.5 sm:col-span-2 lg:col-span-2">
-              <dt className="text-[11px] font-semibold opacity-65">
-                {lang === 'ml' ? 'മറ്റ് ഉൽപ്പന്നങ്ങൾ' : 'Other Items'}
-              </dt>
-              <dd className="font-semibold opacity-90 leading-snug">
-                {paymentSettings.brandInfoOtherItems?.trim() ||
-                  (lang === 'ml'
-                    ? DEFAULT_BRAND_DETAILS.ml.otherItems
-                    : DEFAULT_BRAND_DETAILS.en.otherItems)}
-              </dd>
-            </div>
+              <div className="space-y-0.5 sm:col-span-2 lg:col-span-2">
+                <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
+                  {lang === 'ml' ? 'മറ്റ് ഉൽപ്പന്നങ്ങൾ' : 'Other Items'}
+                </dt>
+                <dd className="font-medium opacity-90 leading-relaxed">
+                  {paymentSettings.brandInfoOtherItems?.trim() ||
+                    (lang === 'ml'
+                      ? DEFAULT_BRAND_DETAILS.ml.otherItems
+                      : DEFAULT_BRAND_DETAILS.en.otherItems)}
+                </dd>
+              </div>
 
-            <div className="space-y-0.5">
-              <dt className="text-[11px] font-semibold opacity-65">
-                {lang === 'ml' ? 'പിന്നീട് വരുന്നത്' : 'Coming Later'}
-              </dt>
-              <dd className="font-semibold opacity-90 leading-snug">
-                {paymentSettings.brandInfoComingLater?.trim() ||
-                  (lang === 'ml'
-                    ? DEFAULT_BRAND_DETAILS.ml.comingLater
-                    : DEFAULT_BRAND_DETAILS.en.comingLater)}
-              </dd>
+              <div className="space-y-0.5">
+                <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
+                  {lang === 'ml' ? 'പിന്നീട് വരുന്നത്' : 'Coming Later'}
+                </dt>
+                <dd className="font-medium opacity-90 leading-relaxed">
+                  {paymentSettings.brandInfoComingLater?.trim() ||
+                    (lang === 'ml'
+                      ? DEFAULT_BRAND_DETAILS.ml.comingLater
+                      : DEFAULT_BRAND_DETAILS.en.comingLater)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div
+            className="border-t px-4 sm:px-6 py-3 theme-alt flex flex-wrap items-center justify-between gap-3 text-[11px]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <span className="opacity-75 font-medium">
+              © {new Date().getFullYear()} Amal Coolguard · Kenichira, Wayanad, Kerala
+            </span>
+            <div className="flex items-center gap-4 flex-wrap">
+              <Link to="/categories" className="font-semibold opacity-75 hover:opacity-100 hover:underline">
+                {t('categories') || 'Categories'}
+              </Link>
+              <Link to="/orders" className="font-semibold opacity-75 hover:opacity-100 hover:underline">
+                {t('orders')}
+              </Link>
+              <Link to="/account" className="font-semibold opacity-75 hover:opacity-100 hover:underline">
+                {t('account')}
+              </Link>
+              <span className="opacity-65 hidden sm:inline">www.amalcoolguard.in</span>
             </div>
-          </dl>
+          </div>
         </div>
-      </section>
-
-      {/* Discreet Store Footer */}
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-6 border-t border-[var(--border-subtle)] mt-6 flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-70">
-        <span>© {new Date().getFullYear()} Amal Coolguard · Kenichira, Wayanad, Kerala</span>
-        <span>www.amalcoolguard.in · Official Launch in February</span>
       </footer>
 
       {/* Interactive Live GPS & Google Maps Location Modal */}
@@ -1446,7 +1636,7 @@ function StoreProductCard({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="theme-card rounded-xl sm:rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition duration-150 h-full flex-1 flex flex-col justify-between overflow-hidden group">
+      <div className="theme-card rounded-xl border fk-product-card h-full flex-1 flex flex-col justify-between overflow-hidden group">
         <div className="flex-1 flex flex-col">
           <div className="relative shrink-0">
             <MultiSlideCardMedia
@@ -1454,15 +1644,15 @@ function StoreProductCard({
               alt={product.name}
               linkTo={destLink}
               fallbackImage={fallbackImg}
-              aspectClass="h-28 sm:h-32 md:h-40 w-full"
-              className="bg-slate-50/80 dark:bg-slate-900/40"
+              aspectClass="aspect-[4/3] w-full"
+              className="theme-alt"
               autoScrollMs={4700}
               staggerDelayMs={(index % 5) * 650}
               activeIndex={slideIndex}
               onIndexChange={setSlideIndex}
             >
               {offerLabel && (
-                <span className="absolute top-1.5 left-1.5 theme-cta-btn text-[8.5px] sm:text-[9.5px] font-extrabold px-1.5 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[70%] pointer-events-none z-10">
+                <span className="absolute top-2 left-2 theme-cta-btn text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded shadow-xs uppercase tracking-wider truncate max-w-[72%] pointer-events-none z-10">
                   {offerLabel}
                 </span>
               )}
@@ -1473,104 +1663,122 @@ function StoreProductCard({
                   onClick={e => onToggleWishlist(e, product.id)}
                   title={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
                   aria-label={isSavedInWishlist ? 'Remove from Wishlist' : 'Save to Wishlist'}
-                  className={`absolute top-1.5 right-1.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs sm:text-sm shadow-xs z-10 transition active:scale-110 border cursor-pointer ${
+                  className={`absolute top-2 right-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shadow-xs z-10 transition active:scale-110 border cursor-pointer ${
                     isSavedInWishlist
                       ? 'bg-rose-50 text-rose-600 border-rose-200'
-                      : 'theme-card hover:text-rose-500'
+                      : 'bg-white/95 text-slate-600 border-slate-200 hover:text-rose-500'
                   }`}
                 >
-                  {isSavedInWishlist ? '♥' : '♡'}
+                  <svg
+                    className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                    viewBox="0 0 24 24"
+                    fill={isSavedInWishlist ? 'currentColor' : 'none'}
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    aria-hidden="true"
+                  >
+                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                  </svg>
                 </button>
               )}
 
               {slides.length > 1 && (
-                <span className="absolute bottom-1.5 left-1.5 bg-slate-950/75 text-white text-[8.5px] sm:text-[9.5px] font-bold px-1.5 py-0.2 rounded backdrop-blur-xs tabular-nums pointer-events-none z-10">
-                  {slideIndex + 1}/{slides.length}
-                </span>
+                <>
+                  <span className="absolute bottom-2 left-2 bg-slate-950/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded backdrop-blur-xs tabular-nums pointer-events-none z-10">
+                    {slideIndex + 1}/{slides.length}
+                  </span>
+                  <div className="absolute bottom-1.5 right-2 z-10 bg-slate-950/35 backdrop-blur-xs rounded-full px-1.5 py-0.5">
+                    <div className="flex items-center gap-1">
+                      {slides.slice(0, 5).map((_, dIdx) => (
+                        <button
+                          key={dIdx}
+                          type="button"
+                          aria-label={`Slide ${dIdx + 1}`}
+                          onClick={e => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSlideIndex(dIdx);
+                          }}
+                          className={`h-1 rounded-full transition-all cursor-pointer ${
+                            dIdx === slideIndex ? 'w-3 bg-white' : 'w-1 bg-white/55'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </>
               )}
             </MultiSlideCardMedia>
           </div>
 
-          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2 sm:p-2.5 gap-1">
+          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2.5 sm:p-3.5 gap-1.5">
             <div className="space-y-1">
-              <div className="h-4 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider theme-accent-text overflow-hidden">
-                <span className="truncate">{product.category}</span>
+              <div className="h-4 flex items-center justify-between gap-1 text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider overflow-hidden">
+                <span className="truncate opacity-60">{product.category}</span>
                 {totals.deliveryFee === 0 && (
-                  <span className="text-[8.5px] sm:text-[9.5px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+                  <span className="text-[9px] sm:text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
                     {t('freeDelivery')}
                   </span>
                 )}
               </div>
 
               <h3
-                className="font-extrabold text-xs sm:text-sm leading-tight line-clamp-2 h-[1.95rem] sm:h-[2.25rem] overflow-hidden"
+                className="font-semibold text-xs sm:text-[13.5px] leading-snug line-clamp-2 min-h-[2.05rem] sm:min-h-[2.35rem] overflow-hidden"
                 title={product.name}
               >
                 {product.name}
               </h3>
 
-              {/* Combined compact secondary details line (rating · reviews · delivery) */}
-              <div className="h-4 flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] tabular-nums opacity-85 whitespace-nowrap overflow-hidden">
-                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-extrabold px-1 py-0.2 rounded text-[8.5px] sm:text-[9.5px] shrink-0">
+              <div className="h-5 flex items-center gap-1.5 text-[10.5px] sm:text-[11px] tabular-nums whitespace-nowrap overflow-hidden">
+                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[9.5px] sm:text-[10px] leading-none shrink-0">
                   {product.rating || 4.8} ★
                 </span>
                 {product.reviewsCount && (
-                  <span className="opacity-60 text-[9px] sm:text-[10px] shrink-0">({product.reviewsCount})</span>
+                  <span className="opacity-60 text-[10px] shrink-0">({product.reviewsCount})</span>
                 )}
                 {deliveryText && (
                   <>
-                    <span aria-hidden="true" className="opacity-40 shrink-0">·</span>
-                    <span className="opacity-75 truncate text-[9px] sm:text-[10px]">
+                    <span aria-hidden="true" className="opacity-35 shrink-0">·</span>
+                    <span className="opacity-70 truncate text-[9.5px] sm:text-[10.5px]">
                       {deliveryText}
-                    </span>
-                  </>
-                )}
-                {totals.deliveryFee > 0 && (
-                  <>
-                    <span aria-hidden="true" className="opacity-40 shrink-0">·</span>
-                    <span className="opacity-75 text-[9px] sm:text-[10px] shrink-0">
-                      +₹{totals.deliveryFee}
                     </span>
                   </>
                 )}
               </div>
             </div>
 
-            <div className="h-6 flex items-baseline gap-1 sm:gap-1.5 pt-0.5 whitespace-nowrap overflow-hidden tabular-nums shrink-0">
-              <span className="font-display text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
-                ₹{totalWithExtras}
-              </span>
-              {totals.originalTotal > totalWithExtras && (
-                <span className="text-[10px] sm:text-xs opacity-50 line-through">
-                  ₹{totals.originalTotal}
+            <div className="pt-0.5 space-y-0.5 shrink-0">
+              <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
+                <span className="font-display text-[15px] sm:text-[17px] font-extrabold text-[var(--text-primary)] leading-none">
+                  ₹{totalWithExtras}
                 </span>
-              )}
-              {discountPercent > 0 && (
-                <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                  {discountPercent}% off
-                </span>
+                {totals.originalTotal > totalWithExtras && (
+                  <span className="text-[11px] sm:text-xs opacity-50 line-through">
+                    ₹{totals.originalTotal}
+                  </span>
+                )}
+                {discountPercent > 0 && (
+                  <span className="text-[10.5px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                    {discountPercent}% off
+                  </span>
+                )}
+              </div>
+              {totals.deliveryFee > 0 && (
+                <p className="text-[10px] opacity-60 tabular-nums leading-none">
+                  +₹{totals.deliveryFee} delivery
+                </p>
               )}
             </div>
           </Link>
         </div>
 
         {showOrderNow && (
-          <Link to={destLink} className="block px-2 pb-2 sm:px-2.5 sm:pb-2.5 pt-0 shrink-0">
-            <span className="h-7 sm:h-8 w-full theme-cta-btn font-extrabold text-[11px] sm:text-xs rounded-lg sm:rounded-xl shadow-2xs flex items-center justify-center whitespace-nowrap cursor-pointer">
+          <Link to={destLink} className="block px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5 pt-0 shrink-0">
+            <span className="h-8 sm:h-9 w-full theme-cta-btn font-bold text-[11.5px] sm:text-xs rounded-lg shadow-2xs flex items-center justify-center whitespace-nowrap cursor-pointer">
               {t('orderNow')}
             </span>
           </Link>
         )}
-      </div>
-
-      {/* Fixed-height dot slot so single-slide and multi-slide cards keep uniform row height */}
-      <div className="h-4 flex items-center justify-center shrink-0">
-        <CardPaginationDots
-          total={slides.length}
-          activeIndex={slideIndex}
-          onSelect={setSlideIndex}
-          className="py-0"
-        />
       </div>
     </div>
   );
@@ -1589,10 +1797,10 @@ function StoreProductGrid({
     products.length === 1
       ? 'flex justify-center'
       : products.length === 2
-      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2 sm:gap-4 lg:gap-5 w-full'
+      ? 'grid grid-cols-2 max-w-2xl mx-auto gap-2.5 sm:gap-4 w-full'
       : products.length === 3
-      ? 'grid grid-cols-2 md:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 lg:gap-5 w-full'
-      : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4 lg:gap-5 w-full';
+      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2.5 sm:gap-4 w-full'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5 lg:gap-4 w-full';
 
   return (
     <div className={containerClass}>

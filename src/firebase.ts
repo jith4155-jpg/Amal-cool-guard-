@@ -318,14 +318,21 @@ export function mapProductToDb(prod: Product) {
   };
 }
 
+export function isValidFirestoreDocId(id: string): boolean {
+  return typeof id === 'string' && id.length >= 1 && id.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id);
+}
+
 export function mapCategoryFromDb(row: Record<string, any>, docId?: string): CategoryItem {
   const name = String(row.name || 'Category').trim();
+  const rawId = String(docId || row.id || '').trim();
+  const id = isValidFirestoreDocId(rawId) ? rawId : slugifyCategoryId(name);
+  const parsedSort = Number(row.sortOrder);
   return {
-    id: String(docId || row.id || slugifyCategoryId(name)),
+    id,
     name,
     imageUrl: String(row.imageUrl || '').trim() || getCategoryAutoImage(name),
     visible: row.visible !== false,
-    sortOrder: Number(row.sortOrder ?? 99),
+    sortOrder: Number.isFinite(parsedSort) ? parsedSort : 99,
     isDemo: Boolean(row.isDemo),
     subTags: Array.isArray(row.subTags)
       ? row.subTags.map((s: any) => String(s).trim()).filter(Boolean).slice(0, 15)
@@ -335,17 +342,26 @@ export function mapCategoryFromDb(row: Record<string, any>, docId?: string): Cat
 }
 
 export function mapCategoryToDb(cat: CategoryItem) {
-  const cleanName = String(cat.name || 'Category').trim().slice(0, 100);
-  const cleanId = String(cat.id || slugifyCategoryId(cleanName)).slice(0, 128);
+  const cleanName = String(cat.name || 'Category').trim().slice(0, 100) || 'Category';
+  const rawId = String(cat.id || '').trim();
+  const cleanId = isValidFirestoreDocId(rawId) ? rawId : slugifyCategoryId(cleanName).slice(0, 128);
+  const parsedSort = Number(cat.sortOrder);
+  const rawImg = String(cat.imageUrl || '').trim() || getCategoryAutoImage(cleanName);
+  const cleanSubTags = Array.isArray(cat.subTags)
+    ? cat.subTags.map(s => String(s || '').trim().slice(0, 60)).filter(Boolean).slice(0, 15)
+    : [];
+  const rawUpdatedAt = typeof cat.updatedAt === 'string' && cat.updatedAt.trim()
+    ? cat.updatedAt.trim().slice(0, 100)
+    : new Date().toISOString();
   return {
     id: cleanId,
     name: cleanName,
-    imageUrl: String(cat.imageUrl || getCategoryAutoImage(cleanName)).slice(0, 950000),
+    imageUrl: rawImg.slice(0, 950000),
     visible: cat.visible !== false,
-    sortOrder: Number(cat.sortOrder ?? 99),
+    sortOrder: Number.isFinite(parsedSort) ? parsedSort : 99,
     isDemo: Boolean(cat.isDemo),
-    subTags: (cat.subTags || []).map(s => String(s || '').trim().slice(0, 60)).filter(Boolean).slice(0, 15),
-    updatedAt: new Date().toISOString(),
+    subTags: cleanSubTags,
+    updatedAt: rawUpdatedAt,
   };
 }
 
