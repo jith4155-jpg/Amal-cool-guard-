@@ -50,11 +50,10 @@ export default function CustomerLogin() {
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
+      if (isMounted && localStorage.getItem('amal_payment_settings')) {
         setRemoteReady(true);
       }
-    }, 1500);
+    }, 4500);
 
     const paymentDocRef = doc(db, 'settings', 'payment');
     getDocFromServer(paymentDocRef)
@@ -63,14 +62,17 @@ export default function CustomerLogin() {
         if (!isMounted) return;
         if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           setPaymentSettings(mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>));
+          markRemotePaymentSettingsConfirmed();
+          setRemoteReady(true);
+        } else if (localStorage.getItem('amal_payment_settings')) {
+          setRemoteReady(true);
         }
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
       })
       .catch(() => {
         if (!isMounted) return;
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
+        if (localStorage.getItem('amal_payment_settings')) {
+          setRemoteReady(true);
+        }
       });
 
     const unsubPayment = onSnapshot(

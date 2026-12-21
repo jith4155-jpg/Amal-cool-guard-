@@ -69,8 +69,8 @@ export default function CategoriesView() {
     window.addEventListener('storage', handleStoreSync);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) setRemoteReady(true);
-    }, 1800);
+      if (isMounted && localStorage.getItem('amal_payment_settings')) setRemoteReady(true);
+    }, 4500);
 
     const loadData = async () => {
       try {
@@ -98,7 +98,6 @@ export default function CategoriesView() {
 
         if (paySnap && paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
-        } else if (!hasConfirmedRemotePaymentSettings()) {
           markRemotePaymentSettingsConfirmed();
         }
 

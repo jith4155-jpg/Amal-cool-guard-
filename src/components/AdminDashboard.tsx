@@ -106,6 +106,10 @@ import {
   DEFAULT_PAYMENT_SETTINGS,
   getPaymentSettings,
   hasPendingSessionPaymentChanges,
+  hasPendingPaymentSync,
+  getPendingPaymentPatch,
+  mergePendingPaymentPatch,
+  clearPendingPaymentPatch,
   shouldSkipRemotePaymentSnapshot,
   markPaymentSettingsDirty,
   clearPaymentSettingsDirty,
@@ -400,8 +404,13 @@ export default function AdminDashboard() {
   latestPaymentSettingsRef.current = paymentSettings;
   const [savingPaymentKey, setSavingPaymentKey] = useState<string | null>(null);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
-  const [paymentSyncPending, setPaymentSyncPending] = useState<boolean>(() => hasPendingSessionPaymentChanges());
+  const [paymentSyncPending, setPaymentSyncPending] = useState<boolean>(() =>
+    hasPendingPaymentSync()
+  );
+  const [paymentSyncError, setPaymentSyncError] = useState<string>('');
   const [syncingPaymentCloud, setSyncingPaymentCloud] = useState(false);
+  const paymentWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const paymentWriteSeqRef = useRef<number>(0);
   const [savingSectionTitles, setSavingSectionTitles] = useState(false);
   const [sectionTitlesDirty, setSectionTitlesDirty] = useState(false);
   const adminSectionFilterState = useState<string>('all');
@@ -636,12 +645,28 @@ export default function AdminDashboard() {
       doc(db, 'settings', 'payment'),
       snap => {
         if (!snap.exists()) return;
-        if (shouldSkipRemotePaymentSnapshot() || hasPendingSessionPaymentChanges()) return;
+        if (shouldSkipRemotePaymentSnapshot() || hasPendingPaymentSync()) {
+          // Keep Admin's unsynced local toggles overlaid until cloud confirms
+          const pendingPatch = getPendingPaymentPatch();
+          if (Object.keys(pendingPatch).length > 0) {
+            const baseRemote = mergeRemotePaymentSettings(
+              snap.data() as Partial<StorePaymentSettings>
+            );
+            const overlaid = savePaymentSettingsSync({
+              ...baseRemote,
+              ...pendingPatch,
+            });
+            latestPaymentSettingsRef.current = overlaid;
+            setPaymentSettings(overlaid);
+          }
+          return;
+        }
         const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         latestPaymentSettingsRef.current = merged;
         setPaymentSettings(merged);
         clearPaymentSettingsDirty();
         setPaymentSyncPending(false);
+        setPaymentSyncError('');
       },
       err => {
         console.warn('Firestore payment settings listener warning:', err);
@@ -654,7 +679,7 @@ export default function AdminDashboard() {
     window.addEventListener('amal_store_updated', handleLocalSync);
 
     const handleRetryDirtySettings = () => {
-      if (hasPendingSessionPaymentChanges()) {
+      if (hasPendingPaymentSync()) {
         void fetchPaymentSettings();
       }
     };
@@ -1102,33 +1127,125 @@ export default function AdminDashboard() {
     try {
       const paymentDocRef = doc(db, 'settings', 'payment');
       const snap = await getDocFromServer(paymentDocRef).catch(() => getDoc(paymentDocRef));
-      if (!forceDiscardLocalDirty && hasPendingSessionPaymentChanges()) {
+      const pendingPatch = getPendingPaymentPatch();
+      const hasPending = !forceDiscardLocalDirty && hasPendingPaymentSync();
+
+      if (hasPending) {
         const local = latestPaymentSettingsRef.current || getPaymentSettings();
-        latestPaymentSettingsRef.current = local;
-        setPaymentSettings(local);
-        await setDoc(paymentDocRef, buildPaymentSettingsPayload(local));
-        clearPaymentSettingsDirty();
-        setPaymentSyncPending(false);
+        const mergedLocal =
+          Object.keys(pendingPatch).length > 0
+            ? savePaymentSettingsSync({ ...local, ...pendingPatch })
+            : local;
+        latestPaymentSettingsRef.current = mergedLocal;
+        setPaymentSettings(mergedLocal);
+
+        const seq = ++paymentWriteSeqRef.current;
+        const fullPayload = buildPaymentSettingsPayload(mergedLocal);
+        const patchToFlush =
+          Object.keys(pendingPatch).length > 0 && snap.exists()
+            ? {
+                ...pickAllowedPaymentPatch(fullPayload, Object.keys(pendingPatch)),
+                updatedAt: new Date().toISOString(),
+              }
+            : fullPayload;
+
+        if (snap.exists() && Object.keys(pendingPatch).length > 0) {
+          await setDoc(paymentDocRef, patchToFlush, { merge: true });
+        } else {
+          await setDoc(paymentDocRef, patchToFlush);
+        }
+        if (seq === paymentWriteSeqRef.current) {
+          clearPaymentSettingsDirty(true);
+          setPaymentSyncPending(false);
+          setPaymentSyncError('');
+        }
         return;
       }
+
       if (snap.exists()) {
         const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         latestPaymentSettingsRef.current = merged;
         setPaymentSettings(merged);
-        clearPaymentSettingsDirty();
+        clearPaymentSettingsDirty(true);
         setPaymentSyncPending(false);
+        setPaymentSyncError('');
       } else {
         const local = latestPaymentSettingsRef.current || getPaymentSettings();
         await setDoc(paymentDocRef, buildPaymentSettingsPayload(local));
-        clearPaymentSettingsDirty();
+        clearPaymentSettingsDirty(true);
         setPaymentSyncPending(false);
+        setPaymentSyncError('');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Fetch payment settings warning (using persisted local state):', err);
-      setPaymentSyncPending(hasPendingSessionPaymentChanges());
+      setPaymentSyncPending(hasPendingPaymentSync());
+      setPaymentSyncError(err?.message || 'Unable to sync settings with Firestore.');
     } finally {
       setSyncingPaymentCloud(false);
     }
+  };
+
+  function pickAllowedPaymentPatch(
+    fullPayload: Record<string, any>,
+    keys: string[]
+  ): Record<string, any> {
+    const out: Record<string, any> = {};
+    for (const k of keys) {
+      if (k in fullPayload) {
+        out[k] = fullPayload[k];
+      }
+    }
+    return out;
+  }
+
+  const enqueuePaymentWrite = (
+    payloadToWrite: Record<string, any>,
+    options: {
+      isMerge: boolean;
+      patchKeys: string[];
+      successToast?: string;
+      seq: number;
+      onDone?: () => void;
+    }
+  ) => {
+    const run = async () => {
+      try {
+        const paymentDocRef = doc(db, 'settings', 'payment');
+        if (options.isMerge) {
+          await setDoc(paymentDocRef, payloadToWrite, { merge: true });
+        } else {
+          await setDoc(paymentDocRef, payloadToWrite);
+        }
+        // Only clear keys if no newer queued write superseded them
+        if (options.seq === paymentWriteSeqRef.current) {
+          clearPaymentSettingsDirty(true);
+          setPaymentSyncPending(false);
+          setPaymentSyncError('');
+          setSettingsSavedMsg(true);
+          if (options.successToast) {
+            showToast(options.successToast);
+          }
+          setTimeout(() => setSettingsSavedMsg(false), 3000);
+        } else {
+          clearPendingPaymentPatch(options.patchKeys);
+        }
+      } catch (err: any) {
+        console.error('Failed to save payment settings to Firestore:', err);
+        setPaymentSyncPending(true);
+        const msg = err?.message || 'Database write failed';
+        setPaymentSyncError(msg);
+        showToast(
+          `⚠️ Database sync failed — blocked sections NOT updated for everyone yet (${msg})`,
+          'error'
+        );
+      } finally {
+        options.onDone?.();
+      }
+    };
+
+    const next = paymentWriteQueueRef.current.then(run, run);
+    paymentWriteQueueRef.current = next;
+    return next;
   };
 
   const togglePaymentGateway = async (
@@ -1137,50 +1254,80 @@ export default function AdminDashboard() {
   ) => {
     const base = latestPaymentSettingsRef.current || getPaymentSettings();
     const nextVal = !base[key];
+    const patch = { [key]: nextVal } as Partial<StorePaymentSettings>;
+    const seq = ++paymentWriteSeqRef.current;
+
     markPaymentSettingsDirty();
+    mergePendingPaymentPatch(patch);
     setPaymentSyncPending(true);
+    setPaymentSyncError('');
+
     const updated = savePaymentSettingsSync({
       ...base,
-      [key]: nextVal,
+      ...patch,
     });
     latestPaymentSettingsRef.current = updated;
     setPaymentSettings(updated);
     setSavingPaymentKey(key);
 
-    try {
-      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(updated));
-      clearPaymentSettingsDirty();
-      setPaymentSyncPending(false);
-      setSettingsSavedMsg(true);
-      showToast(
-        nextVal
-          ? `✓ ${label} is now ACTIVE & saved to database!`
-          : `🚫 ${label} is now BLOCKED & saved to database!`
-      );
-      setTimeout(() => setSettingsSavedMsg(false), 3000);
-    } catch (err: any) {
-      console.error('Failed to save payment toggle to Firestore:', err);
-      showToast(
-        `Saved locally; database sync failed (${err?.message || 'retry'})`,
-        'error'
-      );
-    } finally {
-      setSavingPaymentKey(prev => (prev === key ? null : prev));
-    }
+    const fullPayload = buildPaymentSettingsPayload(updated);
+    const mergePayload = {
+      ...pickAllowedPaymentPatch(fullPayload, [key]),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await enqueuePaymentWrite(mergePayload, {
+      isMerge: true,
+      patchKeys: [key],
+      seq,
+      successToast: nextVal
+        ? `✓ ${label} is now ACTIVE & saved to database!`
+        : `🚫 ${label} is now BLOCKED & saved to database!`,
+      onDone: () => setSavingPaymentKey(prev => (prev === key ? null : prev)),
+    });
   };
 
   const savePaymentSettingsDirect = async (
     nextOrUpdater:
       | StorePaymentSettings
       | ((prev: StorePaymentSettings) => StorePaymentSettings),
-    successToast = '✓ Store, theme & payment settings saved to Firebase!'
+    successToast = '✓ Store, theme & payment settings saved to Firebase!',
+    forceFullWrite = false
   ) => {
-    markPaymentSettingsDirty();
-    setPaymentSyncPending(true);
+    const seq = ++paymentWriteSeqRef.current;
     const base = latestPaymentSettingsRef.current || getPaymentSettings();
     const resolved =
       typeof nextOrUpdater === 'function' ? nextOrUpdater(base) : nextOrUpdater;
     const cleanSettings = savePaymentSettingsSync(resolved);
+
+    const baseFull = buildPaymentSettingsPayload(base);
+    const nextFull = buildPaymentSettingsPayload(cleanSettings);
+    const changedKeys: string[] = [];
+    for (const k of Object.keys(nextFull)) {
+      if (k === 'updatedAt') continue;
+      if (JSON.stringify((baseFull as any)[k]) !== JSON.stringify((nextFull as any)[k])) {
+        changedKeys.push(k);
+      }
+    }
+
+    const patchKeys = changedKeys.length > 0 ? changedKeys : Object.keys(nextFull);
+    const patchPayload =
+      !forceFullWrite && changedKeys.length > 0
+        ? {
+            ...pickAllowedPaymentPatch(nextFull, changedKeys),
+            updatedAt: nextFull.updatedAt,
+          }
+        : nextFull;
+
+    markPaymentSettingsDirty();
+    if (!forceFullWrite && changedKeys.length > 0) {
+      mergePendingPaymentPatch(pickAllowedPaymentPatch(cleanSettings as any, changedKeys));
+    } else {
+      mergePendingPaymentPatch(cleanSettings);
+    }
+    setPaymentSyncPending(true);
+    setPaymentSyncError('');
+
     latestPaymentSettingsRef.current = cleanSettings;
     setPaymentSettings(cleanSettings);
     setSectionTitlesDirty(false);
@@ -1188,26 +1335,20 @@ export default function AdminDashboard() {
       setTheme(cleanSettings.defaultTheme);
     }
 
-    try {
-      await setDoc(doc(db, 'settings', 'payment'), buildPaymentSettingsPayload(cleanSettings));
-      clearPaymentSettingsDirty();
-      setPaymentSyncPending(false);
-      setSettingsSavedMsg(true);
-      if (successToast) {
-        showToast(successToast);
-      }
-      setTimeout(() => setSettingsSavedMsg(false), 3000);
-    } catch (err: any) {
-      console.error('Failed to save payment settings to Firestore:', err);
-      showToast(
-        `Saved locally; database sync failed (${err?.message || 'retry'})`,
-        'error'
-      );
-    }
+    await enqueuePaymentWrite(patchPayload, {
+      isMerge: !forceFullWrite && changedKeys.length > 0,
+      patchKeys,
+      seq,
+      successToast,
+    });
   };
 
   const savePaymentSettings = async () => {
-    await savePaymentSettingsDirect(latestPaymentSettingsRef.current || paymentSettings);
+    await savePaymentSettingsDirect(
+      latestPaymentSettingsRef.current || paymentSettings,
+      '✓ All store, theme & payment settings saved to Firebase!',
+      true
+    );
   };
 
   const handleSaveCourierSettings = async () => {
@@ -3116,11 +3257,19 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
       </header>
 
       {paymentSyncPending && (
-        <div className="mb-2.5 bg-amber-50 border border-amber-300 text-amber-950 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs shadow-2xs">
+        <div
+          className={`mb-2.5 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs shadow-2xs border ${
+            paymentSyncError
+              ? 'bg-red-50 border-red-300 text-red-950'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm shrink-0">⚠️</span>
             <span className="font-bold truncate">
-              Cloud settings sync pending — some visibility/store changes are saved locally only.
+              {paymentSyncError
+                ? `Sync failed (${paymentSyncError}) — blocked sections are NOT live for all visitors yet!`
+                : 'Cloud settings sync pending — saving blocked/visible changes to database...'}
             </span>
           </div>
           <button
@@ -3128,13 +3277,17 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
             disabled={syncingPaymentCloud}
             onClick={async () => {
               await fetchPaymentSettings(false);
-              if (!hasPendingSessionPaymentChanges()) {
+              if (!hasPendingPaymentSync()) {
                 showToast('✓ All visibility & store settings synced across every website!');
               }
             }}
-            className="bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer"
+            className={`${
+              paymentSyncError
+                ? 'bg-red-600 hover:bg-red-700'
+                : 'bg-amber-600 hover:bg-amber-700'
+            } disabled:opacity-60 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-lg shrink-0 cursor-pointer`}
           >
-            {syncingPaymentCloud ? 'Syncing...' : '🔄 Sync to Cloud'}
+            {syncingPaymentCloud ? 'Syncing...' : '🔄 Retry Sync'}
           </button>
         </div>
       )}

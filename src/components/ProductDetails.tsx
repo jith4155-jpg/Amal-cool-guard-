@@ -373,11 +373,12 @@ export default function ProductDetails() {
 
     const safetyTimer = window.setTimeout(() => {
       if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
-        setRemotePaymentReady(true);
         setRemoteCatalogReady(true);
+        if (localStorage.getItem('amal_payment_settings')) {
+          setRemotePaymentReady(true);
+        }
       }
-    }, 1800);
+    }, 5000);
 
     const applySettings = (nextSettings: StorePaymentSettings, targetProd?: Product | null) => {
       latestSettingsRef.current = nextSettings;
@@ -567,9 +568,10 @@ export default function ProductDetails() {
         // Fallback silently to local settings
       } finally {
         if (isMounted) {
-          markRemotePaymentSettingsConfirmed();
-          setRemotePaymentReady(true);
           setRemoteCatalogReady(true);
+          if (hasConfirmedRemotePaymentSettings() || localStorage.getItem('amal_payment_settings')) {
+            setRemotePaymentReady(true);
+          }
         }
       }
     };
@@ -579,11 +581,10 @@ export default function ProductDetails() {
     const unsubSettings = onSnapshot(
       doc(db, 'settings', 'payment'),
       snap => {
-        if (!isMounted) return;
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
+        const synced = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         markRemotePaymentSettingsConfirmed();
         setRemotePaymentReady(true);
-        if (!snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
-        const synced = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
         applySettings(synced, latestProductRef.current);
       },
       error => {
@@ -1859,7 +1860,7 @@ export default function ProductDetails() {
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               </Link>
             ) : (
-              paymentSettings.enableLoginButton !== false && (
+              remoteReady && paymentSettings.enableLoginButton !== false && (
                 <Link
                   to={`/login?redirect=${encodeURIComponent(`/product/${product.id}`)}`}
                   className="h-9 inline-flex items-center justify-center theme-card border text-xs font-bold px-3 rounded-lg hover:bg-[var(--bg-alt)] transition whitespace-nowrap shrink-0"
@@ -2308,7 +2309,7 @@ export default function ProductDetails() {
                 </div>
 
                 <div className="divide-y divide-gray-100 text-xs sm:text-sm">
-                  {paymentSettings.enableLocationBar !== false && (
+                  {remoteReady && paymentSettings.enableLocationBar !== false && (
                     <div className="px-4 py-3 flex items-center justify-between gap-3 bg-blue-50/50">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <svg className="w-4 h-4 text-gray-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2885,7 +2886,7 @@ export default function ProductDetails() {
                       </div>
                     </div>
 
-                    {paymentSettings.enableWhatsAppWidget !== false && (
+                    {remoteReady && paymentSettings.enableWhatsAppWidget !== false && (
                       <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
                         <span className="text-gray-500">Need help with this order?</span>
                         <a

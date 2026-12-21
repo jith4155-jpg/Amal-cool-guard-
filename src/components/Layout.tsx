@@ -6,6 +6,7 @@ import {
   getLiveConfig,
   saveLiveConfig,
   getPaymentSettings,
+  hasCachedPaymentSettings,
   hasConfirmedRemotePaymentSettings,
   isGrocerySectionEnabled,
   isServicesSectionEnabled,
@@ -42,11 +43,10 @@ export default function Layout() {
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
+      if (isMounted && hasCachedPaymentSettings()) {
         setRemoteReady(true);
       }
-    }, 1500);
+    }, 4500);
 
     const unsubLive = onSnapshot(
       doc(db, 'settings', 'live'),
@@ -69,14 +69,17 @@ export default function Layout() {
         if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           const merged = mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>);
           setPaymentSettings(merged);
+          markRemotePaymentSettingsConfirmed();
+          setRemoteReady(true);
+        } else if (hasCachedPaymentSettings()) {
+          setRemoteReady(true);
         }
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
       })
       .catch(() => {
         if (!isMounted) return;
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
+        if (hasCachedPaymentSettings()) {
+          setRemoteReady(true);
+        }
       });
 
     const unsubPayment = onSnapshot(

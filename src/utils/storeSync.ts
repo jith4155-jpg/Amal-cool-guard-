@@ -2176,8 +2176,17 @@ export function normalizeAppTheme(
 }
 
 const PAYMENT_SETTINGS_IN_FLIGHT_KEY = 'amal_payment_settings_in_flight_until';
+const PAYMENT_SETTINGS_PENDING_PATCH_KEY = 'amal_payment_settings_pending_patch';
 let hasSyncedRemotePaymentInSession = false;
 let sessionPaymentSettingsDirty = false;
+
+export function hasCachedPaymentSettings(): boolean {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_KEYS.PAYMENT_SETTINGS));
+  } catch {
+    return false;
+  }
+}
 
 export function hasConfirmedRemotePaymentSettings(): boolean {
   return hasSyncedRemotePaymentInSession;
@@ -2187,8 +2196,60 @@ export function markRemotePaymentSettingsConfirmed(): void {
   hasSyncedRemotePaymentInSession = true;
 }
 
+export function getPendingPaymentPatch(): Partial<StorePaymentSettings> {
+  try {
+    const parsed = safeJsonParse<Record<string, unknown> | null>(
+      localStorage.getItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY),
+      null
+    );
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Partial<StorePaymentSettings>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function mergePendingPaymentPatch(patch: Partial<StorePaymentSettings>): void {
+  try {
+    const current = getPendingPaymentPatch();
+    const next = { ...current, ...patch };
+    localStorage.setItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearPendingPaymentPatch(acknowledgedKeys?: string[]): void {
+  try {
+    if (!acknowledgedKeys) {
+      localStorage.removeItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY);
+      return;
+    }
+    const current = getPendingPaymentPatch() as Record<string, unknown>;
+    for (const k of acknowledgedKeys) {
+      delete current[k];
+    }
+    if (Object.keys(current).length === 0) {
+      localStorage.removeItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY);
+    } else {
+      localStorage.setItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function hasPendingSessionPaymentChanges(): boolean {
   return sessionPaymentSettingsDirty;
+}
+
+export function hasPendingPaymentSync(): boolean {
+  return (
+    sessionPaymentSettingsDirty ||
+    isPaymentSettingsDirty() ||
+    Object.keys(getPendingPaymentPatch()).length > 0
+  );
 }
 
 function safeFiniteNumber(val: unknown, fallback: number, min = 0): number {
@@ -2218,7 +2279,7 @@ export function shouldSkipRemotePaymentSnapshot(): boolean {
   return isPaymentSettingsWriteInFlight();
 }
 
-export function markPaymentSettingsDirty(inFlightMs = 8000): void {
+export function markPaymentSettingsDirty(inFlightMs = 12000): void {
   sessionPaymentSettingsDirty = true;
   try {
     localStorage.setItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY, 'true');
@@ -2228,11 +2289,23 @@ export function markPaymentSettingsDirty(inFlightMs = 8000): void {
   }
 }
 
-export function clearPaymentSettingsDirty(): void {
-  sessionPaymentSettingsDirty = false;
+export function clearPaymentSettingsDirty(force = false): void {
   try {
-    localStorage.removeItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY);
-    localStorage.removeItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY);
+    if (force) {
+      sessionPaymentSettingsDirty = false;
+      localStorage.removeItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY);
+      localStorage.removeItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY);
+      localStorage.removeItem(PAYMENT_SETTINGS_PENDING_PATCH_KEY);
+      return;
+    }
+    const remainingKeys = Object.keys(getPendingPaymentPatch());
+    if (remainingKeys.length === 0) {
+      sessionPaymentSettingsDirty = false;
+      localStorage.removeItem(STORAGE_KEYS.PAYMENT_SETTINGS_DIRTY);
+      localStorage.removeItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY);
+    } else {
+      localStorage.removeItem(PAYMENT_SETTINGS_IN_FLIGHT_KEY);
+    }
   } catch {
     // ignore storage errors
   }
@@ -2377,10 +2450,10 @@ export function savePaymentSettingsSync(
 export function mergeRemotePaymentSettings(
   remote?: Partial<StorePaymentSettings> | null
 ): StorePaymentSettings {
-  hasSyncedRemotePaymentInSession = true;
   if (!remote || typeof remote !== 'object') {
     return getPaymentSettings();
   }
+  hasSyncedRemotePaymentInSession = true;
   // Authoritative merge from Firestore using DEFAULT_PAYMENT_SETTINGS as base (never stale local flags)
   const clean = normalizePaymentSettingsObject({
     ...DEFAULT_PAYMENT_SETTINGS,

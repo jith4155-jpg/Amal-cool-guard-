@@ -195,11 +195,12 @@ export default function AppStorefront() {
 
     const safetyTimer = window.setTimeout(() => {
       if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
-        setRemotePaymentReady(true);
         setRemoteCatalogReady(true);
+        if (localStorage.getItem('amal_payment_settings')) {
+          setRemotePaymentReady(true);
+        }
       }
-    }, 1800);
+    }, 5000);
 
     let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
     let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
@@ -377,14 +378,17 @@ export default function AppStorefront() {
           setPaymentSettings(
             mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>)
           );
+          markRemotePaymentSettingsConfirmed();
+          setRemotePaymentReady(true);
+        } else if (localStorage.getItem('amal_payment_settings')) {
+          setRemotePaymentReady(true);
         }
-        markRemotePaymentSettingsConfirmed();
-        setRemotePaymentReady(true);
       })
       .catch(() => {
         if (!isMounted) return;
-        markRemotePaymentSettingsConfirmed();
-        setRemotePaymentReady(true);
+        if (localStorage.getItem('amal_payment_settings')) {
+          setRemotePaymentReady(true);
+        }
       });
 
     const unsubPaymentSettings = onSnapshot(

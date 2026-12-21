@@ -52,9 +52,9 @@ function SeoHeadSync() {
     getDocFromServer(paymentDocRef)
       .catch(() => getDoc(paymentDocRef))
       .then(snap => {
-        if (!isMounted || shouldSkipRemotePaymentSnapshot()) return;
+        if (!isMounted || !snap.exists() || shouldSkipRemotePaymentSnapshot()) return;
         const merged = mergeRemotePaymentSettings(
-          snap.exists() ? (snap.data() as Partial<StorePaymentSettings>) : null
+          snap.data() as Partial<StorePaymentSettings>
         );
         applySeoMetadataToHead(merged);
         window.dispatchEvent(new Event('amal_store_updated'));

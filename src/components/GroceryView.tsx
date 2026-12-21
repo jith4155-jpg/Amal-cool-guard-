@@ -169,11 +169,10 @@ export default function GroceryView() {
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
+      if (isMounted && localStorage.getItem('amal_payment_settings')) {
         setRemoteReady(true);
       }
-    }, 1500);
+    }, 4500);
 
     const unsubItems = onSnapshot(
       collection(db, 'grocery_items'),
@@ -233,14 +232,17 @@ export default function GroceryView() {
         if (!isMounted) return;
         if (snap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           applyRemotePaymentData(snap.data() as Partial<StorePaymentSettings>);
+          markRemotePaymentSettingsConfirmed();
+          setRemoteReady(true);
+        } else if (localStorage.getItem('amal_payment_settings')) {
+          setRemoteReady(true);
         }
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
       })
       .catch(() => {
         if (!isMounted) return;
-        markRemotePaymentSettingsConfirmed();
-        setRemoteReady(true);
+        if (localStorage.getItem('amal_payment_settings')) {
+          setRemoteReady(true);
+        }
       });
 
     const unsubPayment = onSnapshot(

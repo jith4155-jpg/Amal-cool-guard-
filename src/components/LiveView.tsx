@@ -265,11 +265,10 @@ export default function LiveView() {
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
+      if (isMounted && localStorage.getItem('amal_payment_settings')) {
         setRemoteReady(true);
       }
-    }, 1800);
+    }, 4500);
 
     let categoriesInitConfirmed = localStorage.getItem('amal_categories_initialized') === 'true';
     let catalogInitConfirmed = localStorage.getItem('amal_catalog_initialized') === 'true';
@@ -342,12 +341,12 @@ export default function LiveView() {
         );
         if (paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
+          markRemotePaymentSettingsConfirmed();
         }
       } catch (err) {
         console.warn('Live view load warning:', err);
       } finally {
-        if (isMounted) {
-          markRemotePaymentSettingsConfirmed();
+        if (isMounted && (hasConfirmedRemotePaymentSettings() || localStorage.getItem('amal_payment_settings'))) {
           setRemoteReady(true);
         }
       }

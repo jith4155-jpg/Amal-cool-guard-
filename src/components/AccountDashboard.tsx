@@ -142,11 +142,10 @@ export default function AccountDashboard() {
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
-      if (isMounted) {
-        markRemotePaymentSettingsConfirmed();
+      if (isMounted && localStorage.getItem('amal_payment_settings')) {
         setRemoteReady(true);
       }
-    }, 1800);
+    }, 4500);
 
     const paymentDocRef = doc(db, 'settings', 'payment');
 
@@ -214,13 +213,14 @@ export default function AccountDashboard() {
         );
         if (paySnap.exists() && !shouldSkipRemotePaymentSnapshot()) {
           setPaymentSettings(mergeRemotePaymentSettings(paySnap.data() as Partial<StorePaymentSettings>));
-        } else if (!hasConfirmedRemotePaymentSettings()) {
           markRemotePaymentSettingsConfirmed();
         }
       } catch {
         // ignore
       } finally {
-        if (isMounted) setRemoteReady(true);
+        if (isMounted && (hasConfirmedRemotePaymentSettings() || localStorage.getItem('amal_payment_settings'))) {
+          setRemoteReady(true);
+        }
       }
     };
     loadInitialLive();
