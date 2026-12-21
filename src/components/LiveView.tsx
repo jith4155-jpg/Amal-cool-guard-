@@ -534,7 +534,7 @@ export default function LiveView() {
   }
 
   return (
-    <div className="theme-page min-h-screen pb-24">
+    <div className="theme-page min-h-screen w-full max-w-full overflow-x-clip pb-24">
       {/* Top Bar */}
       <header className="theme-header sticky top-0 z-40 border-b shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
@@ -741,12 +741,12 @@ export default function LiveView() {
                 <div
                   className={
                     displayedItems.length === 1
-                      ? 'flex justify-center'
+                      ? 'flex justify-center w-full min-w-0'
                       : displayedItems.length === 2
-                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-3 sm:gap-4 w-full'
+                      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2.5 sm:gap-4 w-full min-w-0'
                       : displayedItems.length === 3
-                      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-3 sm:gap-4 w-full'
-                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 w-full'
+                      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2.5 sm:gap-4 w-full min-w-0'
+                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4 w-full min-w-0'
                   }
                 >
                   {displayedItems.map((item, idx) => {
@@ -763,8 +763,8 @@ export default function LiveView() {
                         key={item.id}
                         className={
                           displayedItems.length === 1
-                            ? 'w-full max-w-xs sm:max-w-sm'
-                            : 'w-full h-full flex flex-col'
+                            ? 'w-full max-w-xs sm:max-w-sm min-w-0'
+                            : 'w-full h-full min-w-0 flex flex-col'
                         }
                       >
                         <LiveGridCard

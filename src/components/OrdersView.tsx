@@ -396,7 +396,7 @@ export default function OrdersView() {
   // Welcoming Guest Order Tracker & Storefront CTA when no orders exist locally yet (NO login gate)
   if (!user && displayOrders.length === 0) {
     return (
-      <div className="theme-page min-h-screen pb-24">
+      <div className="theme-page min-h-screen w-full max-w-full overflow-x-clip pb-24">
         <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
             <h1 className="font-display text-lg font-extrabold text-[var(--text-primary)]">{t('myOrders')}</h1>
@@ -522,7 +522,7 @@ export default function OrdersView() {
   ).length;
 
   return (
-    <div className="theme-page min-h-screen pb-24">
+    <div className="theme-page min-h-screen w-full max-w-full overflow-x-clip pb-24">
       {/* Header */}
       <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">

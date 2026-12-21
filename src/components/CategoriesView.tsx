@@ -616,9 +616,9 @@ function CategoryResultCard({ product, index }: { product: Product; index: numbe
   const destLink = `/product/${product.id}`;
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="theme-card rounded-xl sm:rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition h-full flex-1 flex flex-col justify-between overflow-hidden group">
-        <div className="flex-1 flex flex-col">
+    <div className="flex flex-col h-full w-full min-w-0">
+      <div className="theme-card rounded-xl sm:rounded-2xl border fk-card-shadow hover:shadow-md hover:-translate-y-0.5 transition h-full w-full min-w-0 flex-1 flex flex-col justify-between overflow-hidden group">
+        <div className="flex-1 flex flex-col min-w-0">
           <MultiSlideCardMedia
             images={slides}
             alt={product.name}
@@ -723,12 +723,12 @@ function ProductResultGrid({
 
   const gridClass =
     products.length === 1
-      ? 'flex justify-center'
+      ? 'flex justify-center w-full min-w-0'
       : products.length === 2
-      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2 sm:gap-4 w-full'
+      ? 'grid grid-cols-2 max-w-xl sm:max-w-2xl mx-auto gap-2 sm:gap-4 w-full min-w-0'
       : products.length === 3
-      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 w-full'
-      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4 w-full';
+      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 w-full min-w-0'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4 w-full min-w-0';
 
   return (
     <div className={gridClass}>
@@ -737,8 +737,8 @@ function ProductResultGrid({
           key={product.id}
           className={
             products.length === 1
-              ? 'w-full max-w-xs sm:max-w-sm'
-              : 'w-full h-full flex flex-col'
+              ? 'w-full max-w-xs sm:max-w-sm min-w-0'
+              : 'w-full h-full min-w-0 flex flex-col'
           }
         >
           <CategoryResultCard product={product} index={idx} />

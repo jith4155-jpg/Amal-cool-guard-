@@ -412,7 +412,7 @@ export default function LiveShowcaseSection({
 
   return (
     <section
-      className={`rounded-2xl overflow-hidden border shadow-sm ${
+      className={`w-full max-w-full min-w-0 rounded-2xl overflow-hidden border shadow-sm ${
         isProfile
           ? 'bg-white border-rose-200'
           : 'bg-gradient-to-br from-rose-950 via-red-900 to-slate-900 border-rose-700/40 text-white'

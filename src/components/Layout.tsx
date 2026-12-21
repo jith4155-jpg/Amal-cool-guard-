@@ -265,18 +265,18 @@ export default function Layout() {
           : 'grid-cols-7';
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <div className="flex-grow pb-16">
+    <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-clip">
+      <div className="flex-grow w-full min-w-0 max-w-full safe-bottom-space">
         <Outlet />
       </div>
 
       <footer
-        className="fixed bottom-0 left-0 right-0 h-14 theme-header border-t z-[100] shadow-xs"
+        className="fixed bottom-0 inset-x-0 w-full max-w-full min-h-14 safe-bottom-nav theme-header border-t z-[100] shadow-xs"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <nav
           aria-label="Bottom Navigation"
-          className={`max-w-3xl mx-auto h-full grid ${navGridColsClass}`}
+          className={`w-full max-w-3xl md:max-w-5xl xl:max-w-7xl mx-auto h-14 grid ${navGridColsClass}`}
         >
           {visibleTabs.map(tab => {
             const active = location.pathname === tab.path;

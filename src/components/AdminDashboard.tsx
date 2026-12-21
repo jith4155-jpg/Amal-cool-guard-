@@ -3192,7 +3192,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
   const cleanShareDomain = getCleanStoreBaseUrl();
 
   return (
-    <div className="min-h-screen bg-gray-100 p-2.5 md:p-6 pb-16">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-gray-100 p-2.5 md:p-6 pb-16">
       {/* Floating Toast Notification */}
       {toast && (
         <div

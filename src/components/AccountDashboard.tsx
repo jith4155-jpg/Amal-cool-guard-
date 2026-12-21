@@ -609,13 +609,13 @@ export default function AccountDashboard() {
   const activeShortcuts = allShortcuts.filter(item => !item.blocked);
 
   return (
-    <div className="min-h-screen bg-gray-100 pb-24 pt-5">
-      <div className="max-w-3xl mx-auto">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-gray-100 pb-24 pt-5">
+      <div className="w-full max-w-3xl lg:max-w-4xl mx-auto">
       {/* Header */}
-      <div className="px-4 mb-4 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-extrabold text-gray-900 mb-0.5">{t('myAccount')}</h1>
-          <p className="text-xs text-gray-500 truncate max-w-[200px] sm:max-w-xs">
+      <div className="px-4 mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-extrabold text-gray-900 mb-0.5 truncate">{t('myAccount')}</h1>
+          <p className="text-xs text-gray-500 truncate">
             {user.email}
           </p>
         </div>

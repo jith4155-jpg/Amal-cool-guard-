@@ -449,7 +449,7 @@ export default function LocalServicesView() {
   }
 
   return (
-    <div className="theme-page min-h-screen pb-36">
+    <div className="theme-page min-h-screen w-full max-w-full overflow-x-clip pb-36">
       {/* Header (Clean 3-zone storefront/service header) */}
       <header className="theme-header border-b sticky top-0 z-40 shadow-2xs">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2.5">

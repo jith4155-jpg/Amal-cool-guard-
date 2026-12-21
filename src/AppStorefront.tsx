@@ -598,7 +598,7 @@ export default function AppStorefront() {
   const gridHeading = paymentSettings.sectionTitleGrid?.trim() || '';
 
   return (
-    <div className="min-h-screen theme-page pb-20">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip theme-page pb-20">
       {/* Top Delivery Location Strip */}
       {remotePaymentReady && paymentSettings.enableLocationBar !== false && (
         <div
@@ -663,21 +663,21 @@ export default function AppStorefront() {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5">
           <div className="flex items-center justify-between gap-2.5 md:gap-5">
             {/* Brand Logo & Wordmark */}
-            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0 md:max-w-[240px]">
+            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 md:flex-initial md:max-w-[260px]">
               <img
                 src="/assets/aistudio/file_000000004d888211a2ae8deecb004de1_adbff682.png"
                 alt="Amal Coolguard"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border object-cover shrink-0 shadow-2xs"
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border object-cover shrink-0 shadow-2xs"
                 style={{ borderColor: 'var(--border-strong)' }}
                 onError={e => {
                   (e.target as HTMLElement).style.display = 'none';
                 }}
               />
-              <div className="flex flex-col min-w-0">
-                <span className="font-display text-[15px] sm:text-[17px] font-extrabold tracking-tight whitespace-nowrap truncate leading-tight">
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="font-display text-[14px] sm:text-[17px] font-extrabold tracking-tight truncate leading-tight">
                   {t('brandName')}
                 </span>
-                <span className="text-[9.5px] sm:text-[10.5px] font-semibold opacity-65 truncate leading-tight tracking-wide uppercase">
+                <span className="text-[9px] sm:text-[10.5px] font-semibold opacity-65 truncate leading-tight tracking-wide uppercase">
                   {t('tagline') || 'Sun Protection Gear'}
                 </span>
               </div>
@@ -728,7 +728,7 @@ export default function AppStorefront() {
             </div>
 
             {/* Header Actions */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <ThemeSwitcher compact />
               <LanguageSelector compact />
 
@@ -839,9 +839,9 @@ export default function AppStorefront() {
       {/* Clean Flipkart-Style Category Tile Strip */}
       <nav
         aria-label="Product categories"
-        className="theme-rail border-b px-2 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar fk-card-shadow"
+        className="w-full max-w-full theme-rail border-b px-2 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar fk-card-shadow"
       >
-        <div className="max-w-7xl mx-auto flex items-stretch gap-1 sm:gap-2 lg:gap-4 min-w-max lg:min-w-0 lg:justify-center">
+        <div className="max-w-7xl mx-auto flex items-stretch gap-1 sm:gap-2 lg:gap-4 w-max lg:w-full lg:justify-center">
           {/* For You / All */}
           <button
             type="button"
@@ -945,7 +945,7 @@ export default function AppStorefront() {
       </nav>
 
       {/* Main Store Container */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-6 sm:space-y-7">
+      <div className="w-full min-w-0 max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-5 space-y-5 sm:space-y-7">
         {!remoteReady ? (
           <div className="space-y-4 animate-pulse py-2">
             <div className="w-full h-44 sm:h-64 rounded-2xl theme-card border" />
@@ -1265,20 +1265,20 @@ export default function AppStorefront() {
             {/* 2. Section 2 Deals Shelf */}
             {paymentSettings.enableValueDeals !== false && dealProducts.length > 0 && (
               <section
-                className="theme-deals-banner rounded-xl p-3.5 sm:p-5 fk-card-shadow space-y-3.5 transition"
+                className="w-full max-w-full min-w-0 overflow-hidden theme-deals-banner rounded-xl p-3 sm:p-5 fk-card-shadow space-y-3 transition"
                 style={{ backgroundColor: paymentSettings.drop2Color || undefined }}
               >
                 {(dealsHeading || showCardActionButtons) && (
-                  <div className={`flex items-center gap-3 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
+                  <div className={`flex items-center gap-3 min-w-0 ${dealsHeading ? 'justify-between' : 'justify-end'}`}>
                     {dealsHeading && (
-                      <h2 className="font-display text-base sm:text-lg font-extrabold tracking-tight truncate">
+                      <h2 className="font-display text-base sm:text-lg font-extrabold tracking-tight truncate min-w-0">
                         {dealsHeading}
                       </h2>
                     )}
                     {showCardActionButtons && (
                       <Link
                         to="/categories"
-                        className="h-8 px-3.5 rounded-lg theme-deals-badge text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:opacity-90 transition"
+                        className="h-8 px-3 sm:px-3.5 rounded-lg theme-deals-badge text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:opacity-90 transition"
                       >
                         {lang === 'ml' ? 'എല്ലാം കാണുക' : 'View All'}
                         <span aria-hidden="true">→</span>
@@ -1288,7 +1288,7 @@ export default function AppStorefront() {
                 )}
 
                 <div
-                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full"
+                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full max-w-full min-w-0"
                   style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >
                   {dealProducts.map(deal => {
@@ -1358,13 +1358,13 @@ export default function AppStorefront() {
             {/* 3. Section 3 Spotlight Shelf */}
             {paymentSettings.enableSpotlight !== false && spotlightProducts.length > 0 && (
               <section
-                className="mk-surface rounded-xl p-3.5 sm:p-5 space-y-3.5 transition"
+                className="w-full max-w-full min-w-0 overflow-hidden mk-surface rounded-xl p-3 sm:p-5 space-y-3 transition"
                 style={{ backgroundColor: paymentSettings.drop3Color || undefined }}
               >
                 {(spotlightHeading || showCardActionButtons) && (
-                  <div className={`flex items-center gap-2 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
+                  <div className={`flex items-center gap-2 min-w-0 ${spotlightHeading ? 'justify-between' : 'justify-end'}`}>
                     {spotlightHeading && (
-                      <h2 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
+                      <h2 className="font-display font-extrabold text-base sm:text-lg tracking-tight truncate min-w-0">
                         {spotlightHeading}
                       </h2>
                     )}
@@ -1380,7 +1380,7 @@ export default function AppStorefront() {
                 )}
 
                 <div
-                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full"
+                  className="no-scrollbar flex flex-nowrap overflow-x-auto gap-2.5 sm:gap-3.5 pb-1 w-full max-w-full min-w-0"
                   style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >
                   {spotlightProducts.slice(0, 8).map(item => {
@@ -1480,11 +1480,11 @@ export default function AppStorefront() {
       <footer
         id="our-story"
         aria-label="Amal Coolguard Brand Details"
-        className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-8 pb-6"
+        className="w-full min-w-0 max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-8 pb-6"
       >
-        <div className="mk-surface rounded-xl overflow-hidden">
+        <div className="mk-surface rounded-xl overflow-hidden w-full min-w-0">
           <div className="p-4 sm:p-6">
-            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-xs sm:text-[13px]">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-xs sm:text-[13px] break-words">
               <div className="space-y-0.5">
                 <dt className="text-[10.5px] font-bold uppercase tracking-wider opacity-60">
                   {lang === 'ml' ? 'ബ്രാൻഡ്' : 'Brand'}
@@ -1639,10 +1639,10 @@ function StoreProductCard({
   const deliveryText = formatDeliveryTimeLabel(product.estimatedDeliveryDays || defaultDeliveryDays);
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="theme-card rounded-xl border fk-product-card h-full flex-1 flex flex-col justify-between overflow-hidden group">
-        <div className="flex-1 flex flex-col">
-          <div className="relative shrink-0">
+    <div className="flex flex-col h-full w-full min-w-0">
+      <div className="theme-card rounded-xl border fk-product-card h-full w-full min-w-0 flex-1 flex flex-col justify-between overflow-hidden group">
+        <div className="flex-1 flex flex-col min-w-0">
+          <div className="relative shrink-0 w-full">
             <MultiSlideCardMedia
               images={slides}
               alt={product.name}
@@ -1715,35 +1715,35 @@ function StoreProductCard({
             </MultiSlideCardMedia>
           </div>
 
-          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2.5 sm:p-3.5 gap-1.5">
-            <div className="space-y-1">
-              <div className="h-4 flex items-center justify-between gap-1 text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider overflow-hidden">
-                <span className="truncate opacity-60">{product.category}</span>
+          <Link to={destLink} className="flex-1 flex flex-col justify-between p-2 sm:p-3.5 gap-1.5 min-w-0">
+            <div className="space-y-1 min-w-0">
+              <div className="h-4 flex items-center justify-between gap-1 text-[9px] sm:text-[10.5px] font-bold uppercase tracking-wider overflow-hidden min-w-0">
+                <span className="truncate min-w-0 opacity-60">{product.category}</span>
                 {totals.deliveryFee === 0 && (
-                  <span className="text-[9px] sm:text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
+                  <span className="text-[8.5px] sm:text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
                     {t('freeDelivery')}
                   </span>
                 )}
               </div>
 
               <h3
-                className="font-semibold text-xs sm:text-[13.5px] leading-snug line-clamp-2 min-h-[2.05rem] sm:min-h-[2.35rem] overflow-hidden"
+                className="font-semibold text-[11.5px] sm:text-[13.5px] leading-snug line-clamp-2 min-h-[2rem] sm:min-h-[2.35rem] overflow-hidden break-words"
                 title={product.name}
               >
                 {product.name}
               </h3>
 
-              <div className="h-5 flex items-center gap-1.5 text-[10.5px] sm:text-[11px] tabular-nums whitespace-nowrap overflow-hidden">
-                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[9.5px] sm:text-[10px] leading-none shrink-0">
+              <div className="h-5 flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] tabular-nums whitespace-nowrap overflow-hidden min-w-0">
+                <span className="inline-flex items-center gap-0.5 bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none shrink-0">
                   {product.rating || 4.8} ★
                 </span>
                 {product.reviewsCount && (
-                  <span className="opacity-60 text-[10px] shrink-0">({product.reviewsCount})</span>
+                  <span className="opacity-60 text-[9.5px] sm:text-[10px] shrink-0">({product.reviewsCount})</span>
                 )}
                 {deliveryText && (
                   <>
                     <span aria-hidden="true" className="opacity-35 shrink-0">·</span>
-                    <span className="opacity-70 truncate text-[9.5px] sm:text-[10.5px]">
+                    <span className="opacity-70 truncate min-w-0 text-[9px] sm:text-[10.5px]">
                       {deliveryText}
                     </span>
                   </>
@@ -1751,24 +1751,24 @@ function StoreProductCard({
               </div>
             </div>
 
-            <div className="pt-0.5 space-y-0.5 shrink-0">
-              <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                <span className="font-display text-[15px] sm:text-[17px] font-extrabold text-[var(--text-primary)] leading-none">
+            <div className="pt-0.5 space-y-0.5 shrink-0 min-w-0">
+              <div className="flex items-baseline gap-1 sm:gap-1.5 flex-wrap tabular-nums min-w-0">
+                <span className="font-display text-[14px] sm:text-[17px] font-extrabold text-[var(--text-primary)] leading-none">
                   ₹{totalWithExtras}
                 </span>
                 {totals.originalTotal > totalWithExtras && (
-                  <span className="text-[11px] sm:text-xs opacity-50 line-through">
+                  <span className="text-[10.5px] sm:text-xs opacity-50 line-through">
                     ₹{totals.originalTotal}
                   </span>
                 )}
                 {discountPercent > 0 && (
-                  <span className="text-[10.5px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400">
                     {discountPercent}% off
                   </span>
                 )}
               </div>
               {totals.deliveryFee > 0 && (
-                <p className="text-[10px] opacity-60 tabular-nums leading-none">
+                <p className="text-[9.5px] sm:text-[10px] opacity-60 tabular-nums leading-none truncate">
                   +₹{totals.deliveryFee} delivery
                 </p>
               )}
@@ -1777,8 +1777,8 @@ function StoreProductCard({
         </div>
 
         {showOrderNow && (
-          <Link to={destLink} className="block px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5 pt-0 shrink-0">
-            <span className="h-8 sm:h-9 w-full theme-cta-btn font-bold text-[11.5px] sm:text-xs rounded-lg shadow-2xs flex items-center justify-center whitespace-nowrap cursor-pointer">
+          <Link to={destLink} className="block px-2 pb-2 sm:px-3.5 sm:pb-3.5 pt-0 shrink-0">
+            <span className="h-8 sm:h-9 w-full theme-cta-btn font-bold text-[11px] sm:text-xs rounded-lg shadow-2xs flex items-center justify-center whitespace-nowrap cursor-pointer">
               {t('orderNow')}
             </span>
           </Link>
@@ -1799,12 +1799,12 @@ function StoreProductGrid({
 }: StoreProductGridProps) {
   const containerClass =
     products.length === 1
-      ? 'flex justify-center'
+      ? 'flex justify-center w-full min-w-0'
       : products.length === 2
-      ? 'grid grid-cols-2 max-w-2xl mx-auto gap-2.5 sm:gap-4 w-full'
+      ? 'grid grid-cols-2 max-w-2xl mx-auto gap-2 sm:gap-4 w-full min-w-0'
       : products.length === 3
-      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2.5 sm:gap-4 w-full'
-      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5 lg:gap-4 w-full';
+      ? 'grid grid-cols-2 sm:grid-cols-3 max-w-4xl mx-auto gap-2 sm:gap-4 w-full min-w-0'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3.5 lg:gap-4 w-full min-w-0';
 
   return (
     <div className={containerClass}>
@@ -1813,8 +1813,8 @@ function StoreProductGrid({
           key={product.id}
           className={
             products.length === 1
-              ? 'w-full max-w-xs sm:max-w-sm'
-              : 'w-full h-full flex flex-col'
+              ? 'w-full max-w-xs sm:max-w-sm min-w-0'
+              : 'w-full h-full min-w-0 flex flex-col'
           }
         >
           <StoreProductCard
