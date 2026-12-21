@@ -38,6 +38,7 @@ import {
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import PorterRouteCard from './PorterRouteCard';
+import GroceryBillReceipt, { parseGrocerySummaryToBillItems } from './GroceryBillReceipt';
 
 export default function OrdersView() {
   const navigate = useNavigate();
@@ -721,33 +722,71 @@ export default function OrdersView() {
                 </div>
 
                 {order.isLocalGroceryOrder && (
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 mt-3 text-xs text-emerald-950 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="font-extrabold text-emerald-800">
-                        🛒 {lang === 'ml' ? 'അമൽ ഡെയ്‌ലി മാർട്ട് · 30–45 മിനിറ്റ്' : 'Amal Daily Mart · 30–45 Mins'}
-                      </span>
-                      {order.deliveryBoyStatus && order.deliveryBoyStatus !== 'unassigned' && (
-                        <span className="text-[10px] font-black uppercase bg-emerald-600 text-white px-2 py-0.5 rounded">
-                          {String(order.deliveryBoyStatus).replace(/_/g, ' ')}
-                        </span>
+                  <div className="mt-3 space-y-2">
+                    <GroceryBillReceipt
+                      storeName={lang === 'ml' ? 'അമൽ ഡെയ്‌ലി മാർട്ട്' : 'AMAL DAILY MART'}
+                      billNumber={targetId}
+                      dateText={
+                        order.createdAt?.seconds
+                          ? new Date(order.createdAt.seconds * 1000).toLocaleString(lang === 'ml' ? 'ml-IN' : 'en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : order.createdAt
+                            ? new Date(order.createdAt).toLocaleString(lang === 'ml' ? 'ml-IN' : 'en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : undefined
+                      }
+                      paymentLabel={
+                        order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid'
+                          ? lang === 'ml'
+                            ? 'പണമടച്ചു (PAID)'
+                            : order.paymentStatus
+                          : order.paymentMethod === 'COD'
+                            ? lang === 'ml'
+                              ? 'ക്യാഷ് ഓൺ ഡെലിവറി (COD)'
+                              : 'Cash on Delivery (COD)'
+                            : order.paymentMethod || 'Pending'
+                      }
+                      paymentRef={order.payment_id || undefined}
+                      items={parseGrocerySummaryToBillItems(
+                        order.groceryItemsSummary,
+                        order.productName,
+                        Number(order.productPrice || order.price || 0),
+                        Number(order.quantity || 1)
                       )}
-                    </div>
-                    {order.groceryItemsSummary && (
-                      <p className="text-[11px] font-semibold text-emerald-900">
-                        {order.groceryItemsSummary}
-                      </p>
-                    )}
+                      subtotal={
+                        typeof order.productPrice === 'number' && order.productPrice > 0
+                          ? order.productPrice
+                          : undefined
+                      }
+                      deliveryCharge={
+                        typeof order.deliveryCharge === 'number' ? order.deliveryCharge : 0
+                      }
+                      grandTotal={Number(order.price || order.productPrice || 0)}
+                      isMl={lang === 'ml'}
+                      showPrintButton
+                    />
+
                     {order.deliveryPartnerName && (
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-emerald-200 flex-wrap">
-                        <span className="text-[11px] font-extrabold text-emerald-900">
-                          🛵 Delivery Partner: {order.deliveryPartnerName} ({order.deliveryPartnerPhone})
+                      <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-xs text-emerald-950 flex-wrap">
+                        <span className="font-bold">
+                          🛵 {lang === 'ml' ? 'ഡെലിവറി പാർട്ണർ' : 'Delivery Partner'}: {order.deliveryPartnerName}
                         </span>
                         {order.deliveryPartnerPhone && (
                           <a
                             href={`tel:${order.deliveryPartnerPhone}`}
-                            className="text-[11px] font-extrabold text-emerald-700 underline"
+                            className="font-extrabold text-emerald-700 underline"
                           >
-                            📞 Call Rider
+                            📞 {lang === 'ml' ? 'വിളിക്കുക' : 'Call'}
                           </a>
                         )}
                       </div>
@@ -755,8 +794,8 @@ export default function OrdersView() {
                   </div>
                 )}
 
-                {/* Live Courier & Delivery Progress Section */}
-                {!isCancelled && order.status?.toLowerCase() !== 'rejected' && (() => {
+                {/* Live Courier & Delivery Progress Section (Non-grocery orders only — grocery shows clean bill only) */}
+                {!order.isLocalGroceryOrder && !isCancelled && order.status?.toLowerCase() !== 'rejected' && (() => {
                   const isConfirmed =
                     order.status?.toLowerCase() === 'confirmed' ||
                     order.status?.toLowerCase() === 'approved';
@@ -860,7 +899,7 @@ export default function OrdersView() {
                         </div>
                       )}
 
-                      {(isDispatched || order.pickedUpAt || order.isLocalGroceryOrder) && (
+                      {(isDispatched || order.pickedUpAt) && (
                         <PorterRouteCard
                           mode="delivery"
                           stage={
@@ -972,47 +1011,49 @@ export default function OrdersView() {
                   </div>
                 )}
 
-                {/* Address & Payment Info */}
-                <div className="bg-gray-50 p-3 rounded-xl text-xs text-gray-600 space-y-1 mt-3">
-                  <p><span className="font-bold">Phone:</span> {order.phoneNumber}</p>
-                  {order.address && <p><span className="font-bold">Address:</span> {order.address}, {order.pincode}</p>}
-                  <p>
-                    <span className="font-bold">Payment Mode:</span>{' '}
-                    {order.paymentMethod === 'COD'
-                      ? 'Cash on Delivery (COD)'
-                      : order.paymentMethod || 'Cash on Delivery (COD)'}
-                  </p>
-                  {(order.paymentStatus || order.paymentMethod === 'COD') && (
+                {/* Address & Payment Info (Non-grocery orders — grocery displays clean bill receipt above) */}
+                {!order.isLocalGroceryOrder && (
+                  <div className="bg-gray-50 p-3 rounded-xl text-xs text-gray-600 space-y-1 mt-3">
+                    <p><span className="font-bold">Phone:</span> {order.phoneNumber}</p>
+                    {order.address && <p><span className="font-bold">Address:</span> {order.address}, {order.pincode}</p>}
                     <p>
-                      <span className="font-bold">Payment Status:</span>{' '}
-                      <span
-                        className={
-                          order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid'
-                            ? 'font-extrabold text-emerald-700'
-                            : 'font-bold text-amber-700'
-                        }
-                      >
-                        {order.paymentStatus || (order.paymentMethod === 'COD' ? 'COD Pending' : 'Pending')}
-                      </span>
+                      <span className="font-bold">Payment Mode:</span>{' '}
+                      {order.paymentMethod === 'COD'
+                        ? 'Cash on Delivery (COD)'
+                        : order.paymentMethod || 'Cash on Delivery (COD)'}
                     </p>
-                  )}
-                  {order.payment_id && (
+                    {(order.paymentStatus || order.paymentMethod === 'COD') && (
+                      <p>
+                        <span className="font-bold">Payment Status:</span>{' '}
+                        <span
+                          className={
+                            order.paymentStatus === 'Paid' || order.paymentStatus === 'COD Collected / Paid'
+                              ? 'font-extrabold text-emerald-700'
+                              : 'font-bold text-amber-700'
+                          }
+                        >
+                          {order.paymentStatus || (order.paymentMethod === 'COD' ? 'COD Pending' : 'Pending')}
+                        </span>
+                      </p>
+                    )}
+                    {order.payment_id && (
+                      <p>
+                        <span className="font-bold">Payment ID:</span>{' '}
+                        <span className="font-mono font-semibold text-gray-800">{order.payment_id}</span>
+                      </p>
+                    )}
+                    {Number(order.gstPercent || 0) > 0 && (
+                      <p>
+                        <span className="font-bold">GST ({order.gstPercent}%):</span> ₹{order.gstAmount || 0}
+                        {order.gstNumber ? ` • GSTIN: ${order.gstNumber}` : ''}
+                      </p>
+                    )}
                     <p>
-                      <span className="font-bold">Payment ID:</span>{' '}
-                      <span className="font-mono font-semibold text-gray-800">{order.payment_id}</span>
+                      <span className="font-bold">Delivery Charge:</span>{' '}
+                      {Number(order.deliveryCharge || 0) > 0 ? `₹${order.deliveryCharge}` : 'Free Delivery'}
                     </p>
-                  )}
-                  {Number(order.gstPercent || 0) > 0 && (
-                    <p>
-                      <span className="font-bold">GST ({order.gstPercent}%):</span> ₹{order.gstAmount || 0}
-                      {order.gstNumber ? ` • GSTIN: ${order.gstNumber}` : ''}
-                    </p>
-                  )}
-                  <p>
-                    <span className="font-bold">Delivery Charge:</span>{' '}
-                    {Number(order.deliveryCharge || 0) > 0 ? `₹${order.deliveryCharge}` : 'Free Delivery'}
-                  </p>
-                </div>
+                  </div>
+                )}
 
                 {/* Payment Screenshot Preview if present */}
                 {(order.screenshot || order.paymentScreenshot) && (

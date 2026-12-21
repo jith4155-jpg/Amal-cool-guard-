@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { ThemeSwitcher } from '../context/ThemeContext';
 import { LanguageSelector, useLanguage } from '../context/LanguageContext';
 import LocationPickerModal from './LocationPickerModal';
+import GroceryBillReceipt, { type GroceryBillLineItem } from './GroceryBillReceipt';
 import {
   GROCERY_CATEGORIES,
   GROCERY_EXPRESS_HERO_IMAGE,
@@ -126,11 +127,15 @@ export default function GroceryView() {
   const [confirmedOrder, setConfirmedOrder] = useState<{
     orderId: string;
     total: number;
+    subtotal: number;
+    savings: number;
     deliveryCharge: number;
     paymentMethod: 'COD' | 'ONLINE';
     paymentId?: string;
     itemsCount: number;
     summary: string;
+    billItems: GroceryBillLineItem[];
+    createdAt: string;
     eta: string;
   } | null>(null);
 
@@ -824,14 +829,35 @@ export default function GroceryView() {
       const existingOrders = getLocalOrders();
       saveAllOrders([localOrderEntry, ...existingOrders]);
 
+      const confirmedBillItems: GroceryBillLineItem[] = cart.map(c => ({
+        key: c.key,
+        name: getItemPrimaryName(c),
+        unitLabel: c.isPackage ? 'Combo Pack' : c.unitLabel,
+        quantity: c.quantity,
+        rate: c.price,
+        amount: c.price * c.quantity,
+        isPackage: c.isPackage,
+        itemsList: c.isPackage ? c.itemsList : undefined,
+      }));
+
       setConfirmedOrder({
         orderId,
         total: finalPayableTotal,
+        subtotal: cartSummary.totalAmount,
+        savings: cartSummary.totalSavings,
         deliveryCharge: latestDeliveryCalc.deliveryFee,
         paymentMethod: method,
         paymentId: isPaidOnline ? verifiedPaymentId : undefined,
         itemsCount: cartSummary.totalItems,
         summary: itemsSummaryText,
+        billItems: confirmedBillItems,
+        createdAt: new Date().toLocaleString(isMl ? 'ml-IN' : 'en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
         eta: isMl ? '30–45 മിനിറ്റിൽ ലോക്കൽ ഡെലിവറി' : '30–45 Mins Local Delivery',
       });
       setCart(saveGroceryCart([]));
@@ -1038,55 +1064,64 @@ export default function GroceryView() {
           </span>
         </button>
 
-        {/* Order Confirmed Screen (if just placed) */}
+        {/* Order Confirmed Screen — Clean Original Grocery Bill Receipt ONLY */}
         {confirmedOrder && (
-          <section className="theme-card border border-emerald-300 bg-emerald-50/90 text-emerald-950 rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-emerald-700">
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2 bg-emerald-600 text-white rounded-xl px-4 py-2.5 shadow-sm">
+              <div className="min-w-0">
+                <p className="text-xs font-black tracking-wide">
                   {confirmedOrder.paymentMethod === 'COD'
                     ? isMl
-                      ? `✓ ${storeBrandName} COD ഓർഡർ നൽകി`
-                      : `✓ ${storeBrandName} COD Order Placed`
+                      ? `✓ ബിൽ #${confirmedOrder.orderId} · ഓർഡർ സ്വീകരിച്ചു (COD)`
+                      : `✓ Bill #${confirmedOrder.orderId} · Order Confirmed (COD)`
                     : isMl
-                      ? `✓ പേയ്‌മെന്റ് വിജയിച്ചു & ${storeBrandName} ഓർഡർ ഉറപ്പാക്കി`
-                      : `✓ Payment Successful & ${storeBrandName} Order Confirmed`}
-                </p>
-                <h2 className="font-display text-lg font-extrabold mt-0.5">
-                  {isMl ? 'ഓർഡർ' : 'Order'} #{confirmedOrder.orderId} · ₹{confirmedOrder.total}
-                </h2>
-                <p className="text-xs font-semibold text-emerald-900 mt-1">
-                  {confirmedOrder.paymentMethod === 'COD'
-                    ? isMl
-                      ? `ക്യാഷ് ഓൺ ഡെലിവറി: സാധനങ്ങൾ എത്തുമ്പോൾ ₹${confirmedOrder.total} നൽകുക (${confirmedOrder.eta}).`
-                      : `Cash on Delivery: Pay ₹${confirmedOrder.total} when our local delivery boy delivers your items (${confirmedOrder.eta}).`
-                    : isMl
-                      ? `ഓൺലൈൻ വഴി അടച്ചു (${confirmedOrder.paymentId}). ${confirmedOrder.eta}-നായി പായ്ക്ക് ചെയ്യുന്നു.`
-                      : `Paid Online (${confirmedOrder.paymentId}). Being packed now for ${confirmedOrder.eta}.`}
+                      ? `✓ ബിൽ #${confirmedOrder.orderId} · പേയ്‌മെന്റ് വിജയിച്ചു`
+                      : `✓ Bill #${confirmedOrder.orderId} · Paid & Confirmed`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmedOrder(null)}
-                className="text-xs font-bold text-emerald-800 hover:underline shrink-0 cursor-pointer"
+                className="text-xs font-bold text-white/90 hover:text-white underline shrink-0 cursor-pointer"
               >
                 {isMl ? 'അടയ്ക്കുക' : 'Dismiss'}
               </button>
             </div>
-            <p className="text-[11px] bg-white/80 rounded-xl p-2.5 border border-emerald-200 text-emerald-900">
-              {confirmedOrder.summary}
-            </p>
+
+            <GroceryBillReceipt
+              storeName={storeBrandName}
+              billNumber={confirmedOrder.orderId}
+              dateText={confirmedOrder.createdAt}
+              paymentLabel={
+                confirmedOrder.paymentMethod === 'COD'
+                  ? isMl
+                    ? 'ക്യാഷ് ഓൺ ഡെലിവറി (COD)'
+                    : 'Cash on Delivery (COD)'
+                  : isMl
+                    ? 'ഓൺലൈൻ പണമടച്ചു (PAID)'
+                    : 'Paid Online (PAID)'
+              }
+              paymentRef={confirmedOrder.paymentId}
+              items={confirmedOrder.billItems}
+              subtotal={confirmedOrder.subtotal}
+              savings={confirmedOrder.savings}
+              deliveryCharge={confirmedOrder.deliveryCharge}
+              grandTotal={confirmedOrder.total}
+              isMl={isMl}
+              showPrintButton
+            />
+
             <div className="flex items-center gap-2 flex-wrap">
               <Link
                 to="/orders"
                 className="inline-flex items-center justify-center h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
               >
-                {isMl ? 'എന്റെ ഓർഡറുകൾ കാണുക →' : 'Track in My Orders →'}
+                {isMl ? 'എന്റെ ബില്ലുകൾ / ഓർഡറുകൾ →' : 'View My Orders →'}
               </Link>
               <button
                 type="button"
                 onClick={() => setConfirmedOrder(null)}
-                className="h-9 px-4 rounded-xl bg-white border border-emerald-300 text-emerald-900 text-xs font-bold cursor-pointer"
+                className="h-9 px-4 rounded-xl theme-card border border-emerald-400 text-emerald-700 dark:text-emerald-400 text-xs font-bold cursor-pointer"
               >
                 {isMl ? 'കൂടുതൽ സാധനങ്ങൾ വാങ്ങുക' : 'Order More'}
               </button>
@@ -1533,115 +1568,123 @@ export default function GroceryView() {
           </section>
         )}
 
-        {/* Live Itemized Running Total Section (Inline when items are in basket) */}
+        {/* Live Cash-Memo Grocery Bill (Clean Itemized Bill Table) */}
         {cart.length > 0 && (
           <section
             id="daily-mart-live-bill"
-            className="theme-card rounded-2xl border-2 border-emerald-500/60 p-4 space-y-3 shadow-sm"
+            className="bg-white text-slate-900 rounded-xl border border-slate-300 overflow-hidden shadow-sm"
+            style={{ colorScheme: 'light' }}
           >
-            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-              <div>
-                <h2 className="font-display text-sm sm:text-base font-black text-[var(--text-primary)]">
-                  🧾 {isMl ? `${storeBrandName} — തത്സമയ ബിൽ` : `${storeBrandName} — Live Itemized Bill`}
+            <div className="h-1.5 bg-slate-900" aria-hidden="true" />
+            <div className="p-4 space-y-3">
+              <div className="text-center border-b border-dashed border-slate-400 pb-2.5 space-y-0.5">
+                <h2 className="font-display text-sm sm:text-base font-black tracking-wide uppercase text-slate-900">
+                  {storeBrandName}
                 </h2>
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  {cartSummary.totalItems} {isMl ? 'സാധനങ്ങൾ തിരഞ്ഞെടുത്തു' : 'items added'} ·{' '}
-                  {deliveryPolicyLabel}
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                  {isMl ? 'ക്യാഷ് മെമ്മോ / ഗ്രോസറി ബിൽ' : 'CASH MEMO / GROCERY BILL'}
                 </p>
               </div>
+
+              <div className="w-full overflow-x-auto">
+                <table className="w-full text-left border-collapse tabular-nums text-xs">
+                  <thead>
+                    <tr className="border-b border-dashed border-slate-400 text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                      <th className="py-1.5 pr-2">{isMl ? 'സാധനം' : 'Item'}</th>
+                      <th className="py-1.5 px-1 text-center whitespace-nowrap">{isMl ? 'എണ്ണം' : 'Qty'}</th>
+                      <th className="py-1.5 px-1 text-right whitespace-nowrap hidden sm:table-cell">
+                        {isMl ? 'വില' : 'Rate'}
+                      </th>
+                      <th className="py-1.5 pl-1.5 text-right whitespace-nowrap">{isMl ? 'തുക' : 'Amt'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-dotted divide-slate-200">
+                    {cart.map(entry => (
+                      <tr key={entry.key} className="align-middle">
+                        <td className="py-2 pr-2 min-w-0">
+                          <p className="font-bold text-slate-900 leading-snug break-words">
+                            {getItemPrimaryName(entry)}
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-medium">
+                            {entry.unitLabel} · ₹{entry.price}
+                          </p>
+                        </td>
+                        <td className="py-2 px-1 text-center whitespace-nowrap">
+                          <div className="inline-flex items-center rounded-md border border-slate-300 bg-slate-50 text-xs font-extrabold text-slate-900">
+                            <button
+                              type="button"
+                              onClick={() => adjustEntryQuantity(entry, -1)}
+                              className="w-6 h-6 hover:bg-slate-200 cursor-pointer"
+                            >
+                              −
+                            </button>
+                            <span className="w-6 text-center font-mono">{entry.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => adjustEntryQuantity(entry, 1)}
+                              className="w-6 h-6 hover:bg-slate-200 cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2 px-1 text-right font-mono text-slate-600 whitespace-nowrap hidden sm:table-cell">
+                          ₹{entry.price}
+                        </td>
+                        <td className="py-2 pl-1.5 text-right font-mono font-black text-slate-900 whitespace-nowrap">
+                          ₹{entry.price * entry.quantity}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="border-t border-dashed border-slate-400 pt-2.5 space-y-1 text-xs font-mono tabular-nums">
+                <div className="flex justify-between text-slate-600">
+                  <span>
+                    {isMl ? `സാധനങ്ങൾ (${cartSummary.totalItems} എണ്ണം)` : `Items Subtotal (${cartSummary.totalItems})`}
+                  </span>
+                  <span className="font-bold text-slate-900">₹{cartSummary.totalAmount}</span>
+                </div>
+                {cartSummary.totalSavings > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>{isMl ? 'ലാഭം / ഡിസ്കൗണ്ട്' : 'Savings / Discount'}</span>
+                    <span>−₹{cartSummary.totalSavings}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-slate-600">
+                  <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
+                  <span className={deliveryInfo.deliveryFee === 0 ? 'font-extrabold text-emerald-700' : 'font-bold text-slate-900'}>
+                    {deliveryInfo.deliveryFee === 0 ? 'FREE' : `₹${deliveryInfo.deliveryFee}`}
+                  </span>
+                </div>
+                {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0 && (
+                  <p className="text-[10.5px] font-sans font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+                    {isMl
+                      ? `സൗജന്യ ഡെലിവറിക്ക് ₹${deliveryInfo.amountToFree} കൂടി ചേർക്കുക!`
+                      : `Add ₹${deliveryInfo.amountToFree} more for FREE delivery!`}
+                  </p>
+                )}
+                <div className="flex justify-between items-center border-t-2 border-dashed border-slate-900 pt-2 mt-1 text-slate-900">
+                  <span className="font-display font-black uppercase tracking-wider text-xs sm:text-sm">
+                    {isMl ? 'ആകെ തുക' : 'GRAND TOTAL'}
+                  </span>
+                  <span className="font-mono font-black text-base sm:text-lg">₹{grandTotal}</span>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowCartDrawer(true)}
-                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer shadow-xs"
+                className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm cursor-pointer tabular-nums"
               >
-                {isMl ? 'തുടരുക →' : 'Continue →'}
+                {isMl
+                  ? `തുടരുക · ₹${grandTotal} →`
+                  : `Continue to Order Confirmation · ₹${grandTotal} →`}
               </button>
             </div>
-
-            <div className="divide-y divide-[var(--border-subtle)] text-xs tabular-nums">
-              {cart.map(entry => (
-                <div
-                  key={entry.key}
-                  className="py-2 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-extrabold text-[var(--text-primary)] truncate">
-                      {getItemPrimaryName(entry)} - {entry.unitLabel}
-                    </p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      ₹{entry.price} × {entry.quantity}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <div className="inline-flex items-center rounded-lg border border-emerald-500/50 text-xs font-extrabold">
-                      <button
-                        type="button"
-                        onClick={() => adjustEntryQuantity(entry, -1)}
-                        className="w-6 h-6 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <span className="w-6 text-center">{entry.quantity}</span>
-                      <button
-                        type="button"
-                        onClick={() => adjustEntryQuantity(entry, 1)}
-                        className="w-6 h-6 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <span className="font-black text-[var(--text-primary)] w-16 text-right">
-                      ₹{entry.price * entry.quantity}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl p-3 space-y-1.5 text-xs tabular-nums border border-emerald-200 dark:border-emerald-800/50">
-              <div className="flex justify-between text-[var(--text-muted)]">
-                <span>{isMl ? 'സാധനങ്ങളുടെ ആകെ തുക (Subtotal)' : 'Items Subtotal'}</span>
-                <span className="font-bold text-[var(--text-primary)]">
-                  ₹{cartSummary.totalAmount}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-[var(--text-muted)]">
-                <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
-                {deliveryInfo.deliveryFee === 0 ? (
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10.5px] font-black">
-                    {isMl ? 'സൗജന്യം (FREE)' : 'FREE'}
-                  </span>
-                ) : (
-                  <span className="font-extrabold text-[var(--text-primary)]">
-                    ₹{deliveryInfo.deliveryFee}
-                  </span>
-                )}
-              </div>
-              {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0 && (
-                <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-1 rounded-lg">
-                  {isMl
-                    ? `സൗജന്യ ഡെലിവറി ലഭിക്കാൻ ₹${deliveryInfo.amountToFree} കൂടി ചേർക്കുക!`
-                    : `Add ₹${deliveryInfo.amountToFree} more for FREE delivery!`}
-                </p>
-              )}
-              <div className="flex justify-between items-center font-black text-sm pt-1.5 border-t border-emerald-200 dark:border-emerald-800/60">
-                <span>{isMl ? 'ആകെ നൽകേണ്ട തുക (Grand Total)' : 'Grand Total'}</span>
-                <span className="text-emerald-700 dark:text-emerald-400 text-base">
-                  ₹{grandTotal}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowCartDrawer(true)}
-              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm cursor-pointer tabular-nums"
-            >
-              {isMl
-                ? `തുടരുക · ₹${grandTotal} →`
-                : `Continue to Order Confirmation · ₹${grandTotal} →`}
-            </button>
+            <div className="h-1 bg-slate-900" aria-hidden="true" />
           </section>
         )}
 
@@ -1825,60 +1868,35 @@ export default function GroceryView() {
         <div className="fixed bottom-16 left-0 right-0 px-3 z-40 pointer-events-none">
           <div className="max-w-3xl mx-auto pointer-events-auto space-y-1.5">
             {showLiveBill && (
-              <div className="theme-card border border-emerald-300 dark:border-emerald-700 rounded-2xl p-3.5 shadow-2xl space-y-2 text-xs">
-                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-                  <span className="font-black text-[var(--text-primary)]">
-                    🧾 {isMl ? `${storeBrandName} തത്സമയ ബിൽ` : `${storeBrandName} Live Bill`} ({cartSummary.totalItems})
-                  </span>
+              <div className="shadow-2xl rounded-xl overflow-hidden max-h-[55vh] overflow-y-auto">
+                <div className="bg-slate-900 text-white px-3 py-1.5 flex items-center justify-between text-[10.5px] font-bold">
+                  <span>{isMl ? 'തത്സമയ ബിൽ' : 'Live Grocery Bill'}</span>
                   <button
                     type="button"
                     onClick={() => setShowLiveBill(false)}
-                    className="text-[11px] font-bold text-[var(--text-muted)] hover:underline cursor-pointer"
+                    className="text-white/85 hover:text-white cursor-pointer"
                   >
                     {isMl ? 'മറയ്ക്കുക ▼' : 'Hide ▼'}
                   </button>
                 </div>
-                <div className="space-y-1 max-h-40 overflow-y-auto pr-1 tabular-nums">
-                  {cart.map(c => (
-                    <div key={c.key} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[var(--text-primary)] font-semibold">
-                        {getItemPrimaryName(c)}{' '}
-                        <span className="text-[var(--text-muted)]">
-                          ({c.unitLabel} × {c.quantity})
-                        </span>
-                      </span>
-                      <span className="font-extrabold text-[var(--text-primary)] shrink-0">
-                        ₹{c.price * c.quantity}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="border-t border-[var(--border-subtle)] pt-2 space-y-1 tabular-nums">
-                  <div className="flex justify-between text-[var(--text-muted)]">
-                    <span>{isMl ? 'സാധനങ്ങളുടെ തുക' : 'Items Subtotal'}</span>
-                    <span className="font-bold text-[var(--text-primary)]">
-                      ₹{cartSummary.totalAmount}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[var(--text-muted)]">
-                    <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
-                    <span
-                      className={`font-black ${
-                        deliveryInfo.deliveryFee === 0 ? 'text-emerald-600' : 'text-amber-600'
-                      }`}
-                    >
-                      {deliveryInfo.deliveryFee === 0
-                        ? isMl
-                          ? 'സൗജന്യം (FREE)'
-                          : 'FREE'
-                        : `₹${deliveryInfo.deliveryFee}`}
-                    </span>
-                  </div>
-                  <div className="flex justify-between font-black text-sm text-[var(--text-primary)] pt-1 border-t border-[var(--border-subtle)]">
-                    <span>{isMl ? 'ആകെ തുക' : 'Grand Total'}</span>
-                    <span className="text-emerald-600">₹{grandTotal}</span>
-                  </div>
-                </div>
+                <GroceryBillReceipt
+                  storeName={storeBrandName}
+                  items={cart.map(c => ({
+                    key: c.key,
+                    name: getItemPrimaryName(c),
+                    unitLabel: c.isPackage ? 'Combo Pack' : c.unitLabel,
+                    quantity: c.quantity,
+                    rate: c.price,
+                    amount: c.price * c.quantity,
+                  }))}
+                  subtotal={cartSummary.totalAmount}
+                  savings={cartSummary.totalSavings}
+                  deliveryCharge={deliveryInfo.deliveryFee}
+                  grandTotal={grandTotal}
+                  isMl={isMl}
+                  compact
+                  className="rounded-t-none border-t-0"
+                />
               </div>
             )}
 
@@ -2150,50 +2168,35 @@ export default function GroceryView() {
                   </p>
                 )}
 
-                {/* Complete Itemized Bill & Delivery Breakdown */}
-                <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-2xl p-3.5 space-y-2 text-xs tabular-nums">
-                  <div className="flex justify-between text-[var(--text-muted)]">
-                    <span>
-                      {isMl
-                        ? `സാധനങ്ങളുടെ തുക (${cartSummary.totalItems} എണ്ണം)`
-                        : `Items Subtotal (${cartSummary.totalItems} items)`}
-                    </span>
-                    <span className="font-bold text-[var(--text-primary)]">
-                      ₹{cartSummary.totalAmount}
-                    </span>
-                  </div>
-                  {cartSummary.totalSavings > 0 && (
-                    <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
-                      <span>{isMl ? 'ആകെ ലാഭം' : 'Savings'}</span>
-                      <span>−₹{cartSummary.totalSavings}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center text-[var(--text-muted)]">
-                    <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
-                    {deliveryInfo.deliveryFee === 0 ? (
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10.5px] font-black">
-                        {isMl ? 'സൗജന്യം (FREE)' : 'FREE'}
-                      </span>
-                    ) : (
-                      <span className="font-extrabold text-[var(--text-primary)]">
-                        ₹{deliveryInfo.deliveryFee}
-                      </span>
-                    )}
-                  </div>
-                  {deliveryInfo.mode === 'min_order' && deliveryInfo.amountToFree > 0 && (
-                    <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-1.5 rounded-xl">
-                      {isMl
-                        ? `₹${deliveryInfo.freeThreshold}-ന് മുകളിൽ സൗജന്യ ഡെലിവറി! (₹${deliveryInfo.amountToFree} കൂടി ചേർക്കൂ)`
-                        : `Add ₹${deliveryInfo.amountToFree} more to unlock FREE delivery (above ₹${deliveryInfo.freeThreshold})!`}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between text-sm font-black pt-2 border-t border-emerald-200 dark:border-emerald-800/60">
-                    <span>{isMl ? 'ആകെ നൽകേണ്ട തുക (Grand Total)' : 'Grand Total'}</span>
-                    <span className="text-emerald-700 dark:text-emerald-400 text-base">
-                      ₹{grandTotal}
-                    </span>
-                  </div>
-                </div>
+                {/* Authentic Grocery Cash-Memo Bill (Items, Qty, Rate, Amount, Totals Only) */}
+                <GroceryBillReceipt
+                  storeName={storeBrandName}
+                  paymentLabel={
+                    checkoutForm.paymentMethod === 'ONLINE'
+                      ? isMl
+                        ? 'ഓൺലൈൻ (UPI / കാർഡ്)'
+                        : 'Online (UPI / Card)'
+                      : isMl
+                        ? 'ക്യാഷ് ഓൺ ഡെലിവറി (COD)'
+                        : 'Cash on Delivery (COD)'
+                  }
+                  items={cart.map(entry => ({
+                    key: entry.key,
+                    name: getItemPrimaryName(entry),
+                    unitLabel: entry.isPackage ? 'Combo Pack' : entry.unitLabel,
+                    quantity: entry.quantity,
+                    rate: entry.price,
+                    amount: entry.price * entry.quantity,
+                    isPackage: entry.isPackage,
+                    itemsList: entry.isPackage ? entry.itemsList : undefined,
+                  }))}
+                  subtotal={cartSummary.totalAmount}
+                  savings={cartSummary.totalSavings}
+                  deliveryCharge={deliveryInfo.deliveryFee}
+                  grandTotal={grandTotal}
+                  isMl={isMl}
+                  compact
+                />
 
                 <div className="pt-1 space-y-2">
                   <button
