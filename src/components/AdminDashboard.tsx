@@ -3793,7 +3793,7 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                                 onClick={() => setActiveTab('grocery')}
                                 className="text-[10px] font-black text-emerald-700 underline cursor-pointer"
                               >
-                                Assign Local Delivery Boy →
+                                Bill, Details &amp; Rider →
                               </button>
                             )}
                           </div>
@@ -3802,6 +3802,13 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
                               {order.groceryItemsSummary}
                             </p>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('grocery')}
+                            className="inline-flex items-center gap-1 mt-1 text-[10px] font-black bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded-md cursor-pointer"
+                          >
+                            🧾 Open Bill &amp; Customer Details
+                          </button>
                         </div>
                       )}
                       {order.referralCode && (

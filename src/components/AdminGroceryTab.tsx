@@ -46,6 +46,12 @@ import {
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import ComboPackagesManager from './ComboPackagesManager';
+import GroceryBillReceipt, { parseGrocerySummaryToBillItems } from './GroceryBillReceipt';
+import {
+  buildGroceryCustomerDetailsText,
+  downloadGroceryBillPng,
+  downloadGroceryCustomerSlipPng,
+} from '../utils/downloadGroceryBill';
 
 interface AdminGroceryTabProps {
   orders: any[];
@@ -84,6 +90,7 @@ export default function AdminGroceryTab({
   const [groceryPackages, setGroceryPackages] = useState<GroceryPackage[]>(() =>
     getLocalGroceryPackages()
   );
+  const [selectedBillOrder, setSelectedBillOrder] = useState<any | null>(null);
 
   // Delivery Charge Settings state
   const [deliveryMode, setDeliveryMode] = useState<GroceryDeliveryMode>(
@@ -730,11 +737,97 @@ export default function AdminGroceryTab({
                 const isCodCollected =
                   order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
 
+                const billDateText = order.createdAt?.seconds
+                  ? new Date(order.createdAt.seconds * 1000).toLocaleString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : order.createdAt
+                    ? new Date(order.createdAt).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : undefined;
+                const billItems = parseGrocerySummaryToBillItems(
+                  order.groceryItemsSummary,
+                  order.productName,
+                  Number(order.productPrice || order.price || 0),
+                  Number(order.quantity || 1)
+                );
+                const billPaymentLabel = isCod
+                  ? order.paymentStatus || 'COD Pending'
+                  : order.paymentStatus || 'Paid';
+                const billSubtotal =
+                  typeof order.productPrice === 'number' && order.productPrice > 0
+                    ? order.productPrice
+                    : undefined;
+                const billDelivery =
+                  typeof order.deliveryCharge === 'number' ? order.deliveryCharge : 0;
+                const billTotal = Number(order.price || order.productPrice || 0);
+
+                const handleDownloadBillOnly = () => {
+                  downloadGroceryBillPng({
+                    storeName: 'AMAL DAILY MART',
+                    billNumber: orderKey,
+                    dateText: billDateText,
+                    paymentLabel: billPaymentLabel,
+                    paymentRef: order.payment_id || undefined,
+                    items: billItems,
+                    subtotal: billSubtotal,
+                    deliveryCharge: billDelivery,
+                    grandTotal: billTotal,
+                  });
+                  showToast(`Bill #${orderKey} downloaded!`);
+                };
+
+                const handleDownloadAddressSlip = () => {
+                  downloadGroceryCustomerSlipPng({
+                    storeName: 'AMAL DAILY MART',
+                    billNumber: orderKey,
+                    dateText: billDateText,
+                    customerName: order.customerName || 'Customer',
+                    phoneNumber: order.phoneNumber || '',
+                    address: order.address || '',
+                    pincode: order.pincode || '',
+                    paymentLabel: billPaymentLabel,
+                    grandTotal: billTotal,
+                    riderName: order.deliveryPartnerName || '',
+                    riderPhone: order.deliveryPartnerPhone || '',
+                    itemsCount: billItems.length,
+                  });
+                  showToast(`Customer details slip #${orderKey} downloaded!`);
+                };
+
+                const handleCopyDetails = () => {
+                  const text = buildGroceryCustomerDetailsText({
+                    billNumber: orderKey,
+                    customerName: order.customerName || 'Customer',
+                    phoneNumber: order.phoneNumber || '',
+                    address: order.address || '',
+                    pincode: order.pincode || '',
+                    paymentLabel: billPaymentLabel,
+                    grandTotal: billTotal,
+                    riderName: order.deliveryPartnerName || '',
+                    riderPhone: order.deliveryPartnerPhone || '',
+                  });
+                  navigator.clipboard?.writeText(text).then(
+                    () => showToast(`Copied details for #${orderKey}!`),
+                    () => showToast('Could not copy to clipboard', 'error')
+                  );
+                };
+
                 return (
                   <div
                     key={orderKey}
-                    className="bg-white p-3 rounded-xl border border-emerald-200 shadow-2xs space-y-2"
+                    className="bg-white p-3 rounded-xl border border-emerald-200 shadow-2xs space-y-2.5 min-w-0"
                   >
+                    {/* Card Header */}
                     <div className="flex items-start justify-between gap-2 flex-wrap border-b border-gray-100 pb-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -753,24 +846,93 @@ export default function AdminGroceryTab({
                                   : 'bg-blue-100 text-blue-800'
                             }`}
                           >
-                            {isCod ? order.paymentStatus || 'COD Pending' : order.paymentStatus || 'Paid'}
+                            {billPaymentLabel}
                           </span>
                         </div>
-                        <p className="text-[11px] text-gray-600 mt-0.5 line-clamp-2">
-                          <b>{order.customerName}</b> · {order.phoneNumber} · {order.address}{' '}
-                          {order.pincode ? `(${order.pincode})` : ''}
-                        </p>
+                        {billDateText && (
+                          <p className="text-[10px] font-semibold text-gray-400 mt-0.5">
+                            {billDateText}
+                          </p>
+                        )}
                       </div>
                       <p className="text-sm font-black text-emerald-700 tabular-nums shrink-0">
-                        ₹{order.price}
+                        ₹{billTotal}
                       </p>
                     </div>
 
-                    {order.groceryItemsSummary && (
-                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-2 text-[11px] text-emerald-950 line-clamp-3">
-                        <b>Items:</b> {order.groceryItemsSummary}
+                    {/* SECTION 1: Official Grocery Bill / Cash Memo (Items, Qty, Rate, Amount, Total) */}
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        Section 1 · Grocery Bill (Items &amp; Total)
+                      </p>
+                      <GroceryBillReceipt
+                        storeName="AMAL DAILY MART"
+                        billNumber={orderKey}
+                        dateText={billDateText}
+                        paymentLabel={billPaymentLabel}
+                        paymentRef={order.payment_id || undefined}
+                        items={billItems}
+                        subtotal={billSubtotal}
+                        deliveryCharge={billDelivery}
+                        grandTotal={billTotal}
+                        compact
+                      />
+                    </div>
+
+                    {/* SECTION 2: Separate Customer Details & Delivery Address */}
+                    <div className="bg-sky-50/80 border border-sky-200 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-800">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-800">
+                          Section 2 · Customer Details &amp; Address
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleCopyDetails}
+                          className="text-[10px] font-extrabold text-sky-700 hover:underline cursor-pointer shrink-0"
+                        >
+                          📋 Copy
+                        </button>
                       </div>
-                    )}
+                      <p className="font-extrabold text-slate-900">
+                        {order.customerName || 'Customer'}
+                      </p>
+                      {order.phoneNumber && (
+                        <p className="font-mono font-bold text-slate-700">
+                          <a href={`tel:${order.phoneNumber}`} className="text-sky-700 hover:underline">
+                            📞 {order.phoneNumber}
+                          </a>
+                        </p>
+                      )}
+                      <p className="text-slate-700 leading-snug break-words">
+                        📍 {order.address || 'Address not provided'}
+                        {order.pincode ? ` — ${order.pincode}` : ''}
+                      </p>
+                    </div>
+
+                    {/* Bill & Slip Action Buttons */}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBillOrder(order)}
+                        className="h-8 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[10.5px] cursor-pointer whitespace-nowrap"
+                      >
+                        👁 View Bill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadBillOnly}
+                        className="h-8 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10.5px] cursor-pointer whitespace-nowrap"
+                      >
+                        ⬇ Bill PNG
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadAddressSlip}
+                        className="h-8 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[10.5px] cursor-pointer whitespace-nowrap"
+                      >
+                        ⬇ Address
+                      </button>
+                    </div>
 
                     {/* Delivery Boy Assignment Row */}
                     <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2 text-[11px]">
@@ -1657,6 +1819,200 @@ export default function AdminGroceryTab({
           </div>
         </div>
       )}
+
+      {/* Full-Size Grocery Bill & Customer Details Modal (2 Clear Separate Sections) */}
+      {selectedBillOrder && (() => {
+        const orderKey = String(selectedBillOrder.orderId || selectedBillOrder.id);
+        const isCod = selectedBillOrder.paymentMethod === 'COD';
+        const paymentLabel = isCod
+          ? selectedBillOrder.paymentStatus || 'COD Pending'
+          : selectedBillOrder.paymentStatus || 'Paid';
+        const dateText = selectedBillOrder.createdAt?.seconds
+          ? new Date(selectedBillOrder.createdAt.seconds * 1000).toLocaleString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : selectedBillOrder.createdAt
+            ? new Date(selectedBillOrder.createdAt).toLocaleString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : undefined;
+        const billItems = parseGrocerySummaryToBillItems(
+          selectedBillOrder.groceryItemsSummary,
+          selectedBillOrder.productName,
+          Number(selectedBillOrder.productPrice || selectedBillOrder.price || 0),
+          Number(selectedBillOrder.quantity || 1)
+        );
+        const billSubtotal =
+          typeof selectedBillOrder.productPrice === 'number' && selectedBillOrder.productPrice > 0
+            ? selectedBillOrder.productPrice
+            : undefined;
+        const billDelivery =
+          typeof selectedBillOrder.deliveryCharge === 'number'
+            ? selectedBillOrder.deliveryCharge
+            : 0;
+        const billTotal = Number(selectedBillOrder.price || selectedBillOrder.productPrice || 0);
+
+        return (
+          <div className="print-label-modal fixed inset-0 bg-black/65 backdrop-blur-xs z-[220] flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <div className="print-label-card bg-white text-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="print:hidden flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div>
+                  <h3 className="font-display font-black text-sm sm:text-base text-slate-900">
+                    Grocery Bill &amp; Customer Details
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Order #{orderKey}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBillOrder(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Section 1: Pure Grocery Cash-Memo Bill */}
+              <div className="space-y-1.5">
+                <p className="print:hidden text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Section 1 · Official Grocery Bill (Items &amp; Total)
+                </p>
+                <GroceryBillReceipt
+                  storeName="AMAL DAILY MART"
+                  billNumber={orderKey}
+                  dateText={dateText}
+                  paymentLabel={paymentLabel}
+                  paymentRef={selectedBillOrder.payment_id || undefined}
+                  items={billItems}
+                  subtotal={billSubtotal}
+                  deliveryCharge={billDelivery}
+                  grandTotal={billTotal}
+                />
+              </div>
+
+              {/* Section 2: Separate Customer Details & Delivery Address */}
+              <div className="print:hidden bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-sky-800">
+                    Section 2 · Customer Details &amp; Delivery Address
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = buildGroceryCustomerDetailsText({
+                        billNumber: orderKey,
+                        customerName: selectedBillOrder.customerName || 'Customer',
+                        phoneNumber: selectedBillOrder.phoneNumber || '',
+                        address: selectedBillOrder.address || '',
+                        pincode: selectedBillOrder.pincode || '',
+                        paymentLabel,
+                        grandTotal: billTotal,
+                        riderName: selectedBillOrder.deliveryPartnerName || '',
+                        riderPhone: selectedBillOrder.deliveryPartnerPhone || '',
+                      });
+                      navigator.clipboard?.writeText(text).then(
+                        () => showToast(`Copied details for #${orderKey}!`),
+                        () => showToast('Could not copy to clipboard', 'error')
+                      );
+                    }}
+                    className="text-[11px] font-extrabold text-sky-700 hover:underline cursor-pointer"
+                  >
+                    📋 Copy Details
+                  </button>
+                </div>
+                <p className="font-extrabold text-slate-900 text-sm">
+                  {selectedBillOrder.customerName || 'Customer'}
+                </p>
+                {selectedBillOrder.phoneNumber && (
+                  <p className="font-mono font-bold text-slate-800">
+                    <a
+                      href={`tel:${selectedBillOrder.phoneNumber}`}
+                      className="text-sky-700 hover:underline"
+                    >
+                      📞 {selectedBillOrder.phoneNumber}
+                    </a>
+                  </p>
+                )}
+                <p className="text-slate-700 leading-relaxed break-words">
+                  📍 {selectedBillOrder.address || 'Address not provided'}
+                  {selectedBillOrder.pincode ? ` — ${selectedBillOrder.pincode}` : ''}
+                </p>
+                {selectedBillOrder.deliveryPartnerName && (
+                  <p className="pt-1.5 border-t border-sky-200 text-emerald-800 font-bold">
+                    🛵 Rider: {selectedBillOrder.deliveryPartnerName}
+                    {selectedBillOrder.deliveryPartnerPhone
+                      ? ` (${selectedBillOrder.deliveryPartnerPhone})`
+                      : ''}
+                  </p>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="print:hidden grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadGroceryBillPng({
+                      storeName: 'AMAL DAILY MART',
+                      billNumber: orderKey,
+                      dateText,
+                      paymentLabel,
+                      paymentRef: selectedBillOrder.payment_id || undefined,
+                      items: billItems,
+                      subtotal: billSubtotal,
+                      deliveryCharge: billDelivery,
+                      grandTotal: billTotal,
+                    });
+                    showToast(`Bill #${orderKey} downloaded!`);
+                  }}
+                  className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs cursor-pointer"
+                >
+                  ⬇ Download Bill PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadGroceryCustomerSlipPng({
+                      storeName: 'AMAL DAILY MART',
+                      billNumber: orderKey,
+                      dateText,
+                      customerName: selectedBillOrder.customerName || 'Customer',
+                      phoneNumber: selectedBillOrder.phoneNumber || '',
+                      address: selectedBillOrder.address || '',
+                      pincode: selectedBillOrder.pincode || '',
+                      paymentLabel,
+                      grandTotal: billTotal,
+                      riderName: selectedBillOrder.deliveryPartnerName || '',
+                      riderPhone: selectedBillOrder.deliveryPartnerPhone || '',
+                      itemsCount: billItems.length,
+                    });
+                    showToast(`Customer details slip #${orderKey} downloaded!`);
+                  }}
+                  className="h-10 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs cursor-pointer"
+                >
+                  ⬇ Address Slip PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="h-10 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs cursor-pointer"
+                >
+                  🖨 Print / PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

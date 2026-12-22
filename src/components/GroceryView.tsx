@@ -1432,34 +1432,38 @@ export default function GroceryView() {
                         )}
                       </div>
 
-                      {/* Compact Weight / Count Strip: Quick Pills + Slim Custom Input in One Row */}
-                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                        {unitOpts.map(opt => {
-                          const isSelected =
-                            selection.mode === 'preset' &&
-                            opt.label.toLowerCase() === unitLabel.toLowerCase();
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() => handleSelectPreset(item, opt)}
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border transition shrink-0 cursor-pointer tabular-nums ${
-                                isSelected
-                                  ? 'bg-emerald-600 text-white border-emerald-700'
-                                  : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
+                      {/* Weight / Count Selection: Presets Row + Full-Width Custom Input Below (No horizontal scroll) */}
+                      <div className="space-y-1.5 pt-0.5">
+                        {unitOpts.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {unitOpts.map(opt => {
+                              const isSelected =
+                                selection.mode === 'preset' &&
+                                opt.label.toLowerCase() === unitLabel.toLowerCase();
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  onClick={() => handleSelectPreset(item, opt)}
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-extrabold border transition cursor-pointer tabular-nums ${
+                                    isSelected
+                                      ? 'bg-emerald-600 text-white border-emerald-700'
+                                      : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-emerald-400'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
 
-                        {/* Inline Custom Weight / Count Input */}
+                        {/* Full-Width Custom Weight / Count Input + Unit Dropdown (Always fully visible below) */}
                         <div
-                          className={`inline-flex items-center rounded-lg border overflow-hidden shrink-0 transition ${
+                          className={`flex items-center w-full min-w-0 rounded-lg border overflow-hidden transition ${
                             selection.mode === 'custom'
                               ? 'border-emerald-600 ring-1 ring-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40'
-                              : 'border-[var(--border-subtle)] bg-transparent'
+                              : 'border-[var(--border-subtle)] bg-slate-50/60 dark:bg-slate-900/40'
                           }`}
                         >
                           <input
@@ -1479,13 +1483,13 @@ export default function GroceryView() {
                               }
                             }}
                             onChange={e => handleCustomAmountChange(item, e.target.value)}
-                            placeholder={isCountItem ? '1' : 'Qty'}
+                            placeholder={isCountItem ? '1' : isMl ? 'അളവ്' : 'Qty'}
                             aria-label={
                               isMl
                                 ? `${primaryName} അളവ് / എണ്ണം`
                                 : `Custom ${isCountItem ? 'count' : 'weight'} for ${primaryName}`
                             }
-                            className="w-12 sm:w-14 h-6 px-1 text-[10.5px] font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
+                            className="flex-1 min-w-0 w-full h-7 sm:h-8 px-2 text-[11px] sm:text-xs font-extrabold bg-transparent text-[var(--text-primary)] outline-none tabular-nums"
                           />
                           <select
                             value={selection.customUnit}
@@ -1493,7 +1497,7 @@ export default function GroceryView() {
                               handleCustomUnitChange(item, e.target.value as GroceryUnitKind)
                             }
                             aria-label={isMl ? 'യൂണിറ്റ്' : 'Unit'}
-                            className="h-6 px-1 border-l border-[var(--border-subtle)] text-[10px] font-extrabold bg-emerald-50/80 dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 outline-none cursor-pointer"
+                            className="h-7 sm:h-8 px-1.5 sm:px-2 shrink-0 border-l border-[var(--border-subtle)] text-[10.5px] sm:text-xs font-extrabold bg-emerald-50/90 dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 outline-none cursor-pointer"
                           >
                             {compatibleUnits.map(u => (
                               <option key={u} value={u}>
