@@ -22,14 +22,16 @@ import {
 
 interface AdminDressUploaderApprovalsProps {
   showToast: (text: string, type?: 'success' | 'error') => void;
-  products: Product[];
+  products?: Product[];
+  showProductCounts?: boolean;
 }
 
 const MANAGER_EMAIL = 'libinvincent310@gmail.com';
 
 export default function AdminDressUploaderApprovals({
   showToast,
-  products,
+  products = [],
+  showProductCounts = true,
 }: AdminDressUploaderApprovalsProps) {
   const { user, signInWithGoogle, signingIn } = useAuth();
   const isManagerAuthed =
@@ -262,7 +264,7 @@ export default function AdminDressUploaderApprovals({
 
                     <div className="flex items-center gap-3 flex-wrap text-[11px] font-semibold text-slate-600 tabular-nums">
                       <span>📱 {u.phone}</span>
-                      <span>👗 {itemCount} uploaded</span>
+                      {showProductCounts && <span>👗 {itemCount} uploaded</span>}
                       <span>📅 {formatDate(u.createdAt)}</span>
                     </div>
 

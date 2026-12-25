@@ -4,6 +4,9 @@ export interface DeliveryHub {
   id: string; // Brand/Hub ID, e.g. "ACG-TVM", "ACG-WYD", "ACG-EKM"
   name: string; // Location display name, e.g. "Wayanad", "Ernakulam"
   district?: string; // Canonical Kerala district name if district-level hub
+  parentDistrict?: string; // Parent Kerala district name for 5km sub-zones / branches
+  customerCareId?: string; // Zone/Hub Customer Care ID or helpline code
+  radiusKm?: number; // Delivery radius in km (defaults to 5 km)
   address?: string;
   lat?: number;
   lng?: number;

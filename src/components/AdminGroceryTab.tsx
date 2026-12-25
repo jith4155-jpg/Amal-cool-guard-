@@ -98,6 +98,10 @@ export default function AdminGroceryTab({
     getLocalGroceryPackages()
   );
   const [selectedBillOrder, setSelectedBillOrder] = useState<any | null>(null);
+  const [orderHubFilter, setOrderHubFilter] = useState<string>('ALL');
+  const [orderStageFilter, setOrderStageFilter] = useState<
+    'all' | 'incoming' | 'accepted' | 'picked_up' | 'out_for_delivery' | 'delivered'
+  >('all');
 
   // Delivery Charge Settings state
   const [deliveryMode, setDeliveryMode] = useState<GroceryDeliveryMode>(
@@ -234,6 +238,27 @@ export default function AdminGroceryTab({
   const localGroceryOrders = orders.filter(
     o => Boolean(o.isLocalGroceryOrder) || o.orderType === 'grocery'
   );
+
+  const classifyOrderStage = (o: any): 'incoming' | 'accepted' | 'picked_up' | 'out_for_delivery' | 'delivered' => {
+    const boyStatus = String(o.deliveryBoyStatus || '').toLowerCase();
+    const delStatus = String(o.deliveryStatus || '').toLowerCase();
+    if (boyStatus === 'delivered' || delStatus === 'delivered' || o.status === 'completed') return 'delivered';
+    if (boyStatus === 'out_for_delivery' || delStatus === 'shipped') return 'out_for_delivery';
+    if (boyStatus === 'picked_up') return 'picked_up';
+    if (boyStatus === 'assigned' || Boolean(o.deliveryPartnerName)) return 'accepted';
+    return 'incoming';
+  };
+
+  const filteredLocalOrders = localGroceryOrders.filter(o => {
+    if (orderHubFilter !== 'ALL') {
+      const oh = String(o.hubId || '').trim().toUpperCase();
+      if (oh !== orderHubFilter) return false;
+    }
+    if (orderStageFilter !== 'all' && classifyOrderStage(o) !== orderStageFilter) {
+      return false;
+    }
+    return true;
+  });
 
   const isTabEnabled = isGrocerySectionEnabled(paymentSettings);
 
@@ -741,19 +766,78 @@ export default function AdminGroceryTab({
       {/* SUBVIEW 1: LOCAL GROCERY ORDERS & DELIVERY BOY ASSIGNMENT */}
       {subView === 'orders' && (
         <div className="space-y-2.5">
-          {localGroceryOrders.length === 0 ? (
+          {/* District/Zone Hub ID & Lifecycle Status Filters */}
+          <div className="bg-white p-2.5 rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all' as const, label: `All (${localGroceryOrders.length})` },
+                  {
+                    id: 'incoming' as const,
+                    label: `Incoming (${localGroceryOrders.filter(o => classifyOrderStage(o) === 'incoming').length})`,
+                  },
+                  {
+                    id: 'accepted' as const,
+                    label: `Accepted (${localGroceryOrders.filter(o => classifyOrderStage(o) === 'accepted').length})`,
+                  },
+                  {
+                    id: 'picked_up' as const,
+                    label: `Picked Up (${localGroceryOrders.filter(o => classifyOrderStage(o) === 'picked_up').length})`,
+                  },
+                  {
+                    id: 'out_for_delivery' as const,
+                    label: `On Way (${localGroceryOrders.filter(o => classifyOrderStage(o) === 'out_for_delivery').length})`,
+                  },
+                  {
+                    id: 'delivered' as const,
+                    label: `Delivered (${localGroceryOrders.filter(o => classifyOrderStage(o) === 'delivered').length})`,
+                  },
+                ]
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setOrderStageFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg font-extrabold cursor-pointer transition ${
+                    orderStageFilter === tab.id
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-gray-50 text-gray-700 border border-gray-200 hover:bg-emerald-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={orderHubFilter}
+              onChange={e => setOrderHubFilter(e.target.value)}
+              className="h-8 px-2.5 rounded-lg border border-gray-300 bg-gray-50 font-bold text-[11px] shrink-0"
+            >
+              <option value="ALL">All Districts / Zones</option>
+              {effectiveHubs.map(h => (
+                <option key={h.id} value={h.id.toUpperCase()}>
+                  {h.id} — {h.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filteredLocalOrders.length === 0 ? (
             <div className="bg-white p-6 rounded-xl border border-gray-200 text-center space-y-1.5">
               <p className="text-2xl">🛵</p>
               <p className="font-extrabold text-xs text-gray-800">
-                No Local Grocery Orders Yet
+                {localGroceryOrders.length === 0
+                  ? 'No Local Grocery Orders Yet'
+                  : 'No orders match the selected District / Status filter'}
               </p>
               <p className="text-[11px] text-gray-500">
-                Orders placed from the Grocery tab appear here so you can assign them directly to local riders.
+                Orders placed from the Grocery / Daily Mart section appear here scoped by District / 5km Zone Hub ID.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-              {localGroceryOrders.map(order => {
+              {filteredLocalOrders.map(order => {
                 const orderKey = String(order.orderId || order.id);
                 const matchedRider = deliveryBoys.find(
                   b => b.name === order.deliveryPartnerName || b.phone === order.deliveryPartnerPhone
@@ -865,6 +949,11 @@ export default function AdminGroceryTab({
                           <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                             30–45m
                           </span>
+                          {order.hubId && (
+                            <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-900 text-amber-300">
+                              {order.hubId}
+                            </span>
+                          )}
                           <span
                             className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
                               isCodCollected
@@ -930,16 +1019,33 @@ export default function AdminGroceryTab({
                         {order.customerName || 'Customer'}
                       </p>
                       {order.phoneNumber && (
-                        <p className="font-mono font-bold text-slate-700">
+                        <div className="flex items-center gap-2 font-mono font-bold text-slate-700">
                           <a href={`tel:${order.phoneNumber}`} className="text-sky-700 hover:underline">
                             📞 {order.phoneNumber}
                           </a>
-                        </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(String(order.phoneNumber)).then(
+                                () => showToast(`Copied phone ${order.phoneNumber}`),
+                                () => showToast('Could not copy phone', 'error')
+                              );
+                            }}
+                            className="text-[9.5px] font-sans font-extrabold px-1.5 py-0.5 rounded bg-white border border-sky-200 text-sky-800 hover:bg-sky-100 cursor-pointer"
+                          >
+                            Copy
+                          </button>
+                        </div>
                       )}
                       <p className="text-slate-700 leading-snug break-words">
                         📍 {order.address || 'Address not provided'}
                         {order.pincode ? ` — ${order.pincode}` : ''}
                       </p>
+                      {order.deliveryPartnerRiderId && (
+                        <p className="text-[10px] font-mono font-bold text-emerald-800">
+                          Rider ID: {order.deliveryPartnerRiderId}
+                        </p>
+                      )}
                     </div>
 
                     {/* Bill & Slip Action Buttons */}

@@ -38,17 +38,24 @@ export default function AdminDeliveryHubsManager({
   const [editingDistrictKey, setEditingDistrictKey] = useState<string>('');
   const [hubIdInput, setHubIdInput] = useState('');
   const [hubNameInput, setHubNameInput] = useState('');
+  const [parentDistrictInput, setParentDistrictInput] = useState('');
+  const [careIdInput, setCareIdInput] = useState('');
+  const [radiusInput, setRadiusInput] = useState('5');
   const [addressInput, setAddressInput] = useState('');
   const [latInput, setLatInput] = useState('');
   const [lngInput, setLngInput] = useState('');
   const [activeInput, setActiveInput] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hubSearch, setHubSearch] = useState('');
 
   const resetForm = () => {
     setEditingOriginalId(null);
     setEditingDistrictKey('');
     setHubIdInput('');
     setHubNameInput('');
+    setParentDistrictInput('');
+    setCareIdInput('');
+    setRadiusInput('5');
     setAddressInput('');
     setLatInput('');
     setLngInput('');
@@ -60,6 +67,9 @@ export default function AdminDeliveryHubsManager({
     setEditingDistrictKey(hub.district || '');
     setHubIdInput(hub.id);
     setHubNameInput(hub.name);
+    setParentDistrictInput(hub.parentDistrict || '');
+    setCareIdInput(hub.customerCareId || '');
+    setRadiusInput(hub.radiusKm != null ? String(hub.radiusKm) : '5');
     setAddressInput(hub.address || '');
     setLatInput(hub.lat != null ? String(hub.lat) : '');
     setLngInput(hub.lng != null ? String(hub.lng) : '');
@@ -90,11 +100,15 @@ export default function AdminDeliveryHubsManager({
 
     const latNum = latInput.trim() ? Number(latInput.trim()) : undefined;
     const lngNum = lngInput.trim() ? Number(lngInput.trim()) : undefined;
+    const radiusNum = radiusInput.trim() ? Math.max(1, Math.min(25, Number(radiusInput.trim()) || 5)) : 5;
 
     const updatedHub: DeliveryHub = {
       id: cleanId,
       name: cleanName,
       ...(editingDistrictKey ? { district: editingDistrictKey } : {}),
+      ...(parentDistrictInput.trim() ? { parentDistrict: parentDistrictInput.trim() } : {}),
+      ...(careIdInput.trim() ? { customerCareId: careIdInput.trim().slice(0, 60) } : {}),
+      radiusKm: radiusNum,
       ...(addressInput.trim() ? { address: addressInput.trim().slice(0, 300) } : {}),
       ...(latNum != null && Number.isFinite(latNum) ? { lat: latNum } : {}),
       ...(lngNum != null && Number.isFinite(lngNum) ? { lng: lngNum } : {}),
@@ -295,6 +309,45 @@ export default function AdminDeliveryHubsManager({
               className="w-full h-9 px-3 rounded-lg border border-gray-300 bg-white font-mono"
             />
           </label>
+          <label className="block space-y-1">
+            <span className="font-bold text-gray-700">Customer Care ID / Helpline</span>
+            <input
+              type="text"
+              value={careIdInput}
+              onChange={e => setCareIdInput(e.target.value)}
+              placeholder="e.g. CARE-WYD-01 or phone"
+              className="w-full h-9 px-3 rounded-lg border border-gray-300 bg-white font-mono"
+            />
+          </label>
+          {!editingDistrictKey && (
+            <label className="block space-y-1">
+              <span className="font-bold text-gray-700">Parent Kerala District (for 5km Zone)</span>
+              <select
+                value={parentDistrictInput}
+                onChange={e => setParentDistrictInput(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-gray-300 bg-white font-semibold"
+              >
+                <option value="">— Standalone / Select District —</option>
+                {KERALA_DISTRICTS.map(d => (
+                  <option key={d.id} value={d.district || d.name}>
+                    {d.district || d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="block space-y-1">
+            <span className="font-bold text-gray-700">Delivery Radius (km)</span>
+            <input
+              type="number"
+              min="1"
+              max="25"
+              step="0.5"
+              value={radiusInput}
+              onChange={e => setRadiusInput(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-gray-300 bg-white font-mono font-bold"
+            />
+          </label>
           <div className="flex items-end pb-1">
             <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-gray-800">
               <input
@@ -303,7 +356,7 @@ export default function AdminDeliveryHubsManager({
                 onChange={e => setActiveInput(e.target.checked)}
                 className="w-4 h-4 accent-emerald-600"
               />
-              District Hub Active
+              District Hub / Zone Active
             </label>
           </div>
         </div>
@@ -332,8 +385,30 @@ export default function AdminDeliveryHubsManager({
         </div>
       </form>
 
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          value={hubSearch}
+          onChange={e => setHubSearch(e.target.value)}
+          placeholder="Search districts, 5km zones, Hub ID, or Care ID..."
+          className="w-full sm:w-80 h-9 px-3 rounded-lg border border-gray-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-        {hubs.map(hub => {
+        {hubs
+          .filter(h => {
+            const q = hubSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              h.id.toLowerCase().includes(q) ||
+              h.name.toLowerCase().includes(q) ||
+              (h.district || '').toLowerCase().includes(q) ||
+              (h.parentDistrict || '').toLowerCase().includes(q) ||
+              (h.customerCareId || '').toLowerCase().includes(q)
+            );
+          })
+          .map(hub => {
           const isKeralaDefault = isDefaultDistrict(hub);
           return (
             <div
@@ -350,15 +425,28 @@ export default function AdminDeliveryHubsManager({
                     <span className="inline-block font-mono text-[10.5px] font-black px-2 py-0.5 rounded bg-slate-900 text-amber-300">
                       {hub.id}
                     </span>
+                    <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      {hub.radiusKm || 5} km
+                    </span>
                     {isKeralaDefault && (
                       <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-600 uppercase">
                         Kerala District
+                      </span>
+                    )}
+                    {!isKeralaDefault && hub.parentDistrict && (
+                      <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800">
+                        {hub.parentDistrict} Zone
                       </span>
                     )}
                   </div>
                   <p className="font-extrabold text-sm text-gray-900 mt-1 truncate">
                     {hub.name}
                   </p>
+                  {hub.customerCareId && (
+                    <p className="text-[10.5px] font-mono font-bold text-emerald-800 mt-0.5">
+                      Care ID: {hub.customerCareId}
+                    </p>
+                  )}
                   {hub.address && (
                     <p className="text-[10.5px] text-gray-600 line-clamp-2">{hub.address}</p>
                   )}

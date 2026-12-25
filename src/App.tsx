@@ -15,6 +15,7 @@ import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
 import DeliveryPartnerPortal from './components/DeliveryPartnerPortal';
 import DressUploadPortal from './components/DressUploadPortal';
+import ManagerGroceryPortal from './components/ManagerGroceryPortal';
 import LocalServicesView from './components/LocalServicesView';
 import Layout from './components/Layout';
 import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
@@ -203,6 +204,8 @@ export default function App() {
               <Route path="/delivery" element={<DeliveryPartnerPortal />} />
               {/* Standalone Dress Upload Studio (separate direct link only, hidden from all menus) */}
               <Route path="/dress-upload" element={<DressUploadPortal />} />
+              {/* Standalone Manager Grocery Portal (separate direct link only, hidden from all menus) */}
+              <Route path="/manager" element={<ManagerGroceryPortal />} />
               {/* Disabled Portals Redirect Safely to Storefront */}
               <Route path="/technician" element={<Navigate to="/" replace />} />
 
