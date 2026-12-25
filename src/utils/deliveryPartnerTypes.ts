@@ -289,13 +289,13 @@ export interface DeliveryPartnerKyc {
   phone: string;
   vehicleType: string;
   profilePhotoUrl: string;
-  dlNumber: string;
+  dlNumber?: string;
   dlPhotoUrl: string; // Front side
   dlBackPhotoUrl?: string; // Back side
-  aadhaarNumber: string;
+  aadhaarNumber?: string;
   aadhaarPhotoUrl: string; // Front side
   aadhaarBackPhotoUrl?: string; // Back side
-  panNumber: string;
+  panNumber?: string;
   panPhotoUrl: string; // Front side only
   bankAccountHolder: string;
   bankAccountNumber: string;

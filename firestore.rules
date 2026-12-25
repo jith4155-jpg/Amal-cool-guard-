@@ -59,9 +59,7 @@ service cloud.firestore {
     function isValidDeliveryPartner(data) {
       return data.keys().hasAll([
           'uid', 'email', 'fullName', 'phone', 'vehicleType',
-          'profilePhotoUrl', 'dlNumber', 'dlPhotoUrl',
-          'aadhaarNumber', 'aadhaarPhotoUrl',
-          'panNumber', 'panPhotoUrl',
+          'profilePhotoUrl', 'dlPhotoUrl', 'aadhaarPhotoUrl', 'panPhotoUrl',
           'bankAccountHolder', 'bankAccountNumber', 'bankIfsc', 'bankName',
           'status', 'submittedAt', 'updatedAt'
         ]) &&
@@ -85,13 +83,13 @@ service cloud.firestore {
         data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 &&
         data.vehicleType is string && data.vehicleType.size() >= 2 && data.vehicleType.size() <= 40 &&
         data.profilePhotoUrl is string && data.profilePhotoUrl.size() >= 1 && data.profilePhotoUrl.size() <= 220000 &&
-        data.dlNumber is string && data.dlNumber.size() >= 5 && data.dlNumber.size() <= 40 &&
+        isOptString(data, 'dlNumber', 40) &&
         data.dlPhotoUrl is string && data.dlPhotoUrl.size() >= 1 && data.dlPhotoUrl.size() <= 220000 &&
         isOptString(data, 'dlBackPhotoUrl', 220000) &&
-        data.aadhaarNumber is string && data.aadhaarNumber.size() == 12 &&
+        isOptString(data, 'aadhaarNumber', 20) &&
         data.aadhaarPhotoUrl is string && data.aadhaarPhotoUrl.size() >= 1 && data.aadhaarPhotoUrl.size() <= 220000 &&
         isOptString(data, 'aadhaarBackPhotoUrl', 220000) &&
-        data.panNumber is string && data.panNumber.size() == 10 &&
+        isOptString(data, 'panNumber', 20) &&
         data.panPhotoUrl is string && data.panPhotoUrl.size() >= 1 && data.panPhotoUrl.size() <= 220000 &&
         data.bankAccountHolder is string && data.bankAccountHolder.size() >= 2 && data.bankAccountHolder.size() <= 120 &&
         data.bankAccountNumber is string && data.bankAccountNumber.size() >= 6 && data.bankAccountNumber.size() <= 30 &&

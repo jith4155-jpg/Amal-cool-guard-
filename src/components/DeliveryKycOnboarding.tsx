@@ -136,13 +136,10 @@ export default function DeliveryKycOnboarding({
     getEffectiveDeliveryHubs(null).filter(h => h.active !== false)
   );
   const [profilePhotoUrl, setProfilePhotoUrl] = useState('');
-  const [dlNumber, setDlNumber] = useState('');
   const [dlPhotoUrl, setDlPhotoUrl] = useState('');
   const [dlBackPhotoUrl, setDlBackPhotoUrl] = useState('');
-  const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [aadhaarPhotoUrl, setAadhaarPhotoUrl] = useState('');
   const [aadhaarBackPhotoUrl, setAadhaarBackPhotoUrl] = useState('');
-  const [panNumber, setPanNumber] = useState('');
   const [panPhotoUrl, setPanPhotoUrl] = useState('');
   const [bankAccountHolder, setBankAccountHolder] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
@@ -249,9 +246,6 @@ export default function DeliveryKycOnboarding({
     const cleanName = fullName.trim();
     const cleanPhone = normalizePartnerPhone(phone);
     const cleanEmail = normalizePartnerEmail(email);
-    const cleanDl = dlNumber.trim().toUpperCase();
-    const cleanAadhaar = aadhaarNumber.replace(/\D/g, '');
-    const cleanPan = panNumber.trim().toUpperCase();
     const cleanHolder = bankAccountHolder.trim();
     const cleanAcct = bankAccountNumber.replace(/\D/g, '');
     const cleanIfsc = bankIfsc.trim().toUpperCase();
@@ -273,16 +267,16 @@ export default function DeliveryKycOnboarding({
       setErrorMsg('Please upload your Profile Photo.');
       return;
     }
-    if (cleanDl.length < 5 || !dlPhotoUrl || !dlBackPhotoUrl) {
-      setErrorMsg('Please enter your Driving License number and upload both Front and Back photos.');
+    if (!dlPhotoUrl || !dlBackPhotoUrl) {
+      setErrorMsg('Please upload both Front and Back photos of your Driving License.');
       return;
     }
-    if (cleanAadhaar.length !== 12 || !aadhaarPhotoUrl || !aadhaarBackPhotoUrl) {
-      setErrorMsg('Please enter a valid 12-digit Aadhaar number and upload both Front and Back photos.');
+    if (!aadhaarPhotoUrl || !aadhaarBackPhotoUrl) {
+      setErrorMsg('Please upload both Front and Back photos of your Aadhaar Card.');
       return;
     }
-    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPan) || !panPhotoUrl) {
-      setErrorMsg('Please enter a valid 10-character PAN number (e.g. ABCDE1234F) and upload its Front Side photo.');
+    if (!panPhotoUrl) {
+      setErrorMsg('Please upload the Front Side photo of your PAN Card.');
       return;
     }
     if (
@@ -353,13 +347,13 @@ export default function DeliveryKycOnboarding({
         phone: cleanPhone,
         vehicleType: vehicleType.trim().slice(0, 40),
         profilePhotoUrl,
-        dlNumber: cleanDl.slice(0, 40),
+        dlNumber: '',
         dlPhotoUrl,
         dlBackPhotoUrl,
-        aadhaarNumber: cleanAadhaar,
+        aadhaarNumber: '',
         aadhaarPhotoUrl,
         aadhaarBackPhotoUrl,
-        panNumber: cleanPan,
+        panNumber: '',
         panPhotoUrl,
         bankAccountHolder: cleanHolder.slice(0, 120),
         bankAccountNumber: cleanAcct.slice(0, 30),
@@ -739,24 +733,19 @@ export default function DeliveryKycOnboarding({
             />
           </section>
 
-          {/* Identity & License Documents */}
+          {/* Identity & License Documents (Photo Uploads Only) */}
           <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-4 shadow-2xs">
-            <h2 className="text-xs font-black uppercase tracking-wider text-[#007f66]">
-              2. Identity &amp; License Documents
-            </h2>
+            <div className="space-y-0.5">
+              <h2 className="text-xs font-black uppercase tracking-wider text-[#007f66]">
+                2. Identity &amp; License Documents (Photos Only)
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Upload clear photos only — no need to type DL, Aadhaar, or PAN numbers.
+              </p>
+            </div>
 
             <div className="space-y-3 pb-3 border-b border-slate-100">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-slate-700">Driving License Number *</span>
-                <input
-                  type="text"
-                  required
-                  value={dlNumber}
-                  onChange={e => setDlNumber(e.target.value.toUpperCase())}
-                  placeholder="e.g. KL1120200012345"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono font-bold uppercase"
-                />
-              </label>
+              <p className="text-xs font-black text-slate-900">Driving License Photos *</p>
               <PhotoUploadField
                 label="Driving License — Front Side"
                 hint="Clear photo of the front side showing photo & license number"
@@ -774,21 +763,7 @@ export default function DeliveryKycOnboarding({
             </div>
 
             <div className="space-y-3 pb-3 border-b border-slate-100">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-slate-700">
-                  Aadhaar Card Number (12 digits) *
-                </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  required
-                  maxLength={12}
-                  value={aadhaarNumber}
-                  onChange={e => setAadhaarNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                  placeholder="12-digit Aadhaar number"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono font-bold"
-                />
-              </label>
+              <p className="text-xs font-black text-slate-900">Aadhaar Card Photos *</p>
               <PhotoUploadField
                 label="Aadhaar Card — Front Side"
                 hint="Clear front photo showing Aadhaar number & photo"
@@ -806,18 +781,7 @@ export default function DeliveryKycOnboarding({
             </div>
 
             <div className="space-y-2.5">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-slate-700">PAN Card Number *</span>
-                <input
-                  type="text"
-                  required
-                  maxLength={10}
-                  value={panNumber}
-                  onChange={e => setPanNumber(e.target.value.toUpperCase().slice(0, 10))}
-                  placeholder="e.g. ABCDE1234F"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono font-bold uppercase"
-                />
-              </label>
+              <p className="text-xs font-black text-slate-900">PAN Card Photo *</p>
               <PhotoUploadField
                 label="PAN Card — Front Side Only"
                 hint="Clear front side of your PAN Card"

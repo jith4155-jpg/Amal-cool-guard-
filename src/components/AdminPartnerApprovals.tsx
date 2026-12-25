@@ -450,7 +450,9 @@ export default function AdminPartnerApprovals({
                       )}
                     </div>
                     <p className="text-[10.5px] font-mono text-gray-500 truncate mt-1">
-                      Aadhaar: {maskAadhaar(partner.aadhaarNumber)} · PAN: {maskPan(partner.panNumber)}
+                      {partner.aadhaarNumber || partner.panNumber
+                        ? `Aadhaar: ${maskAadhaar(partner.aadhaarNumber)} · PAN: ${maskPan(partner.panNumber)}`
+                        : 'KYC Photos: DL (F/B) · Aadhaar (F/B) · PAN (Front)'}
                     </p>
                   </div>
                 </div>
@@ -577,26 +579,32 @@ export default function AdminPartnerApprovals({
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <p>
-                  <span className="font-bold text-slate-500">DL No:</span>{' '}
-                  <span className="font-mono font-bold text-slate-900">
-                    {selectedPartner.dlNumber}
-                  </span>
-                </p>
-                <p>
-                  <span className="font-bold text-slate-500">Aadhaar:</span>{' '}
-                  <span className="font-mono font-bold text-slate-900">
-                    {revealIds
-                      ? selectedPartner.aadhaarNumber
-                      : maskAadhaar(selectedPartner.aadhaarNumber)}
-                  </span>
-                </p>
-                <p>
-                  <span className="font-bold text-slate-500">PAN:</span>{' '}
-                  <span className="font-mono font-bold text-slate-900">
-                    {revealIds ? selectedPartner.panNumber : maskPan(selectedPartner.panNumber)}
-                  </span>
-                </p>
+                {selectedPartner.dlNumber && (
+                  <p>
+                    <span className="font-bold text-slate-500">DL No:</span>{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {selectedPartner.dlNumber}
+                    </span>
+                  </p>
+                )}
+                {selectedPartner.aadhaarNumber && (
+                  <p>
+                    <span className="font-bold text-slate-500">Aadhaar:</span>{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {revealIds
+                        ? selectedPartner.aadhaarNumber
+                        : maskAadhaar(selectedPartner.aadhaarNumber)}
+                    </span>
+                  </p>
+                )}
+                {selectedPartner.panNumber && (
+                  <p>
+                    <span className="font-bold text-slate-500">PAN:</span>{' '}
+                    <span className="font-mono font-bold text-slate-900">
+                      {revealIds ? selectedPartner.panNumber : maskPan(selectedPartner.panNumber)}
+                    </span>
+                  </p>
+                )}
                 <p>
                   <span className="font-bold text-slate-500">Bank:</span>{' '}
                   <span className="font-bold text-slate-900">{selectedPartner.bankName}</span>
