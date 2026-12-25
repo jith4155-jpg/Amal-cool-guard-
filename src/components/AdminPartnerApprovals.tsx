@@ -530,12 +530,18 @@ export default function AdminPartnerApprovals({
             </div>
 
             {/* Uploaded Photos Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {[
                 { label: 'Profile Photo', url: selectedPartner.profilePhotoUrl },
-                { label: 'Driving License', url: selectedPartner.dlPhotoUrl },
-                { label: 'Aadhaar Card', url: selectedPartner.aadhaarPhotoUrl },
-                { label: 'PAN Card', url: selectedPartner.panPhotoUrl },
+                { label: 'Driving License (Front)', url: selectedPartner.dlPhotoUrl },
+                ...(selectedPartner.dlBackPhotoUrl
+                  ? [{ label: 'Driving License (Back)', url: selectedPartner.dlBackPhotoUrl }]
+                  : []),
+                { label: 'Aadhaar Card (Front)', url: selectedPartner.aadhaarPhotoUrl },
+                ...(selectedPartner.aadhaarBackPhotoUrl
+                  ? [{ label: 'Aadhaar Card (Back)', url: selectedPartner.aadhaarBackPhotoUrl }]
+                  : []),
+                { label: 'PAN Card (Front)', url: selectedPartner.panPhotoUrl },
               ].map(docImg => (
                 <a
                   key={docImg.label}

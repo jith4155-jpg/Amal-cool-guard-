@@ -138,8 +138,10 @@ export default function DeliveryKycOnboarding({
   const [profilePhotoUrl, setProfilePhotoUrl] = useState('');
   const [dlNumber, setDlNumber] = useState('');
   const [dlPhotoUrl, setDlPhotoUrl] = useState('');
+  const [dlBackPhotoUrl, setDlBackPhotoUrl] = useState('');
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [aadhaarPhotoUrl, setAadhaarPhotoUrl] = useState('');
+  const [aadhaarBackPhotoUrl, setAadhaarBackPhotoUrl] = useState('');
   const [panNumber, setPanNumber] = useState('');
   const [panPhotoUrl, setPanPhotoUrl] = useState('');
   const [bankAccountHolder, setBankAccountHolder] = useState('');
@@ -212,14 +214,14 @@ export default function DeliveryKycOnboarding({
   };
 
   const handlePhotoUpload = async (
-    key: 'profile' | 'dl' | 'aadhaar' | 'pan',
+    key: 'profile' | 'dlFront' | 'dlBack' | 'aadhaarFront' | 'aadhaarBack' | 'panFront',
     file: File,
     setter: (url: string) => void
   ) => {
     setErrorMsg('');
     setUploadingKey(key);
     try {
-      const compressed = await compressImageToTargetKB(file, 75);
+      const compressed = await compressImageToTargetKB(file, 60);
       const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
       const cleanPhone = normalizePartnerPhone(phone) || 'applicant';
       const uploadedUrl = await uploadDataUrlToStorage(
@@ -271,16 +273,16 @@ export default function DeliveryKycOnboarding({
       setErrorMsg('Please upload your Profile Photo.');
       return;
     }
-    if (cleanDl.length < 5 || !dlPhotoUrl) {
-      setErrorMsg('Please enter your Driving License number and upload its photo.');
+    if (cleanDl.length < 5 || !dlPhotoUrl || !dlBackPhotoUrl) {
+      setErrorMsg('Please enter your Driving License number and upload both Front and Back photos.');
       return;
     }
-    if (cleanAadhaar.length !== 12 || !aadhaarPhotoUrl) {
-      setErrorMsg('Please enter a valid 12-digit Aadhaar number and upload its photo.');
+    if (cleanAadhaar.length !== 12 || !aadhaarPhotoUrl || !aadhaarBackPhotoUrl) {
+      setErrorMsg('Please enter a valid 12-digit Aadhaar number and upload both Front and Back photos.');
       return;
     }
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPan) || !panPhotoUrl) {
-      setErrorMsg('Please enter a valid 10-character PAN number (e.g. ABCDE1234F) and upload its photo.');
+      setErrorMsg('Please enter a valid 10-character PAN number (e.g. ABCDE1234F) and upload its Front Side photo.');
       return;
     }
     if (
@@ -353,8 +355,10 @@ export default function DeliveryKycOnboarding({
         profilePhotoUrl,
         dlNumber: cleanDl.slice(0, 40),
         dlPhotoUrl,
+        dlBackPhotoUrl,
         aadhaarNumber: cleanAadhaar,
         aadhaarPhotoUrl,
+        aadhaarBackPhotoUrl,
         panNumber: cleanPan,
         panPhotoUrl,
         bankAccountHolder: cleanHolder.slice(0, 120),
@@ -741,7 +745,7 @@ export default function DeliveryKycOnboarding({
               2. Identity &amp; License Documents
             </h2>
 
-            <div className="space-y-2 pb-3 border-b border-slate-100">
+            <div className="space-y-3 pb-3 border-b border-slate-100">
               <label className="block space-y-1">
                 <span className="text-xs font-bold text-slate-700">Driving License Number *</span>
                 <input
@@ -754,14 +758,22 @@ export default function DeliveryKycOnboarding({
                 />
               </label>
               <PhotoUploadField
-                label="Driving License Document Photo"
+                label="Driving License — Front Side"
+                hint="Clear photo of the front side showing photo & license number"
                 value={dlPhotoUrl}
-                uploading={uploadingKey === 'dl'}
-                onPickFile={file => handlePhotoUpload('dl', file, setDlPhotoUrl)}
+                uploading={uploadingKey === 'dlFront'}
+                onPickFile={file => handlePhotoUpload('dlFront', file, setDlPhotoUrl)}
+              />
+              <PhotoUploadField
+                label="Driving License — Back Side"
+                hint="Clear photo of the back side showing validity & address"
+                value={dlBackPhotoUrl}
+                uploading={uploadingKey === 'dlBack'}
+                onPickFile={file => handlePhotoUpload('dlBack', file, setDlBackPhotoUrl)}
               />
             </div>
 
-            <div className="space-y-2 pb-3 border-b border-slate-100">
+            <div className="space-y-3 pb-3 border-b border-slate-100">
               <label className="block space-y-1">
                 <span className="text-xs font-bold text-slate-700">
                   Aadhaar Card Number (12 digits) *
@@ -778,15 +790,22 @@ export default function DeliveryKycOnboarding({
                 />
               </label>
               <PhotoUploadField
-                label="Aadhaar Card Document Photo"
-                hint="Stored privately — visible only to verified Manager"
+                label="Aadhaar Card — Front Side"
+                hint="Clear front photo showing Aadhaar number & photo"
                 value={aadhaarPhotoUrl}
-                uploading={uploadingKey === 'aadhaar'}
-                onPickFile={file => handlePhotoUpload('aadhaar', file, setAadhaarPhotoUrl)}
+                uploading={uploadingKey === 'aadhaarFront'}
+                onPickFile={file => handlePhotoUpload('aadhaarFront', file, setAadhaarPhotoUrl)}
+              />
+              <PhotoUploadField
+                label="Aadhaar Card — Back Side"
+                hint="Back side showing address · Stored privately for Manager verification only"
+                value={aadhaarBackPhotoUrl}
+                uploading={uploadingKey === 'aadhaarBack'}
+                onPickFile={file => handlePhotoUpload('aadhaarBack', file, setAadhaarBackPhotoUrl)}
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <label className="block space-y-1">
                 <span className="text-xs font-bold text-slate-700">PAN Card Number *</span>
                 <input
@@ -800,10 +819,11 @@ export default function DeliveryKycOnboarding({
                 />
               </label>
               <PhotoUploadField
-                label="PAN Card Document Photo"
+                label="PAN Card — Front Side Only"
+                hint="Clear front side of your PAN Card"
                 value={panPhotoUrl}
-                uploading={uploadingKey === 'pan'}
-                onPickFile={file => handlePhotoUpload('pan', file, setPanPhotoUrl)}
+                uploading={uploadingKey === 'panFront'}
+                onPickFile={file => handlePhotoUpload('panFront', file, setPanPhotoUrl)}
               />
             </div>
           </section>

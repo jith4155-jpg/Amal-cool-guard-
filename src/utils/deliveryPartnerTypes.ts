@@ -290,11 +290,13 @@ export interface DeliveryPartnerKyc {
   vehicleType: string;
   profilePhotoUrl: string;
   dlNumber: string;
-  dlPhotoUrl: string;
+  dlPhotoUrl: string; // Front side
+  dlBackPhotoUrl?: string; // Back side
   aadhaarNumber: string;
-  aadhaarPhotoUrl: string;
+  aadhaarPhotoUrl: string; // Front side
+  aadhaarBackPhotoUrl?: string; // Back side
   panNumber: string;
-  panPhotoUrl: string;
+  panPhotoUrl: string; // Front side only
   bankAccountHolder: string;
   bankAccountNumber: string;
   bankIfsc: string;

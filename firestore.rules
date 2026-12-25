@@ -68,8 +68,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'riderId', 'preferredHubId', 'preferredHubName', 'hubId', 'hubName',
           'email', 'fullName', 'phone', 'vehicleType',
-          'profilePhotoUrl', 'dlNumber', 'dlPhotoUrl',
-          'aadhaarNumber', 'aadhaarPhotoUrl',
+          'profilePhotoUrl', 'dlNumber', 'dlPhotoUrl', 'dlBackPhotoUrl',
+          'aadhaarNumber', 'aadhaarPhotoUrl', 'aadhaarBackPhotoUrl',
           'panNumber', 'panPhotoUrl',
           'bankAccountHolder', 'bankAccountNumber', 'bankIfsc', 'bankName',
           'status', 'rejectionReason', 'submittedAt', 'reviewedAt', 'updatedAt'
@@ -87,8 +87,10 @@ service cloud.firestore {
         data.profilePhotoUrl is string && data.profilePhotoUrl.size() >= 1 && data.profilePhotoUrl.size() <= 220000 &&
         data.dlNumber is string && data.dlNumber.size() >= 5 && data.dlNumber.size() <= 40 &&
         data.dlPhotoUrl is string && data.dlPhotoUrl.size() >= 1 && data.dlPhotoUrl.size() <= 220000 &&
+        isOptString(data, 'dlBackPhotoUrl', 220000) &&
         data.aadhaarNumber is string && data.aadhaarNumber.size() == 12 &&
         data.aadhaarPhotoUrl is string && data.aadhaarPhotoUrl.size() >= 1 && data.aadhaarPhotoUrl.size() <= 220000 &&
+        isOptString(data, 'aadhaarBackPhotoUrl', 220000) &&
         data.panNumber is string && data.panNumber.size() == 10 &&
         data.panPhotoUrl is string && data.panPhotoUrl.size() >= 1 && data.panPhotoUrl.size() <= 220000 &&
         data.bankAccountHolder is string && data.bankAccountHolder.size() >= 2 && data.bankAccountHolder.size() <= 120 &&
