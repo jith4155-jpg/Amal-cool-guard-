@@ -36,12 +36,6 @@ export default function RolePortalSwitcher({
       to: '/technician',
     },
     {
-      id: 'delivery',
-      label: 'Delivery Partner Portal',
-      mlLabel: 'ഡെലിവറി പോർട്ടൽ',
-      to: '/delivery',
-    },
-    {
       id: 'admin',
       label: 'Admin Panel',
       mlLabel: 'അഡ്മിൻ പാനൽ',

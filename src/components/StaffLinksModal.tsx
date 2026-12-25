@@ -37,15 +37,6 @@ export default function StaffLinksModal({
       path: '/technician',
       altQuery: '/?view=technician',
     },
-    {
-      id: 'delivery',
-      title: isMl ? 'ഡെലിവറി പാർട്ണർ പോർട്ടൽ' : 'Delivery Partner Portal',
-      desc: isMl
-        ? 'ഓർഡർ പിക്കപ്പ്, ലൈവ് ലൊക്കേഷൻ ട്രാക്കിംഗ്, ഡെലിവറി'
-        : 'Grocery & store dispatch, Porter pickup-to-drop & live GPS updates',
-      path: '/delivery',
-      altQuery: '/?view=delivery',
-    },
   ];
 
   const handleCopy = (id: string, path: string) => {

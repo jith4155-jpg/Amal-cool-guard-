@@ -13,6 +13,7 @@ import LiveView from './components/LiveView';
 import ProductDetails from './components/ProductDetails';
 import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
+import DeliveryPartnerPortal from './components/DeliveryPartnerPortal';
 import LocalServicesView from './components/LocalServicesView';
 import Layout from './components/Layout';
 import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
@@ -197,9 +198,10 @@ export default function App() {
 
               {/* Standalone Promoter Portal */}
               <Route path="/promoter" element={<PromoterPortal />} />
+              {/* Standalone Grocery-Only Delivery Partner Portal (separate direct link only) */}
+              <Route path="/delivery" element={<DeliveryPartnerPortal />} />
               {/* Disabled Portals Redirect Safely to Storefront */}
               <Route path="/technician" element={<Navigate to="/" replace />} />
-              <Route path="/delivery" element={<Navigate to="/" replace />} />
 
               {/* Customer Storefront routes with Layout */}
               <Route element={<Layout />}>

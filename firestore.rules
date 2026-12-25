@@ -270,7 +270,7 @@ service cloud.firestore {
           'enableLocationBar', 'enableLoginButton', 'enableWhatsAppWidget',
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
-          'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deletedGroceryIds', 'deletedGroceryPackageIds',
+          'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deliveryCards', 'deletedGroceryIds', 'deletedGroceryPackageIds',
           'groceryDeliveryMode', 'groceryDeliveryFee', 'groceryFreeDeliveryMinOrder',
           'enableServicesTab', 'showServicesSection', 'servicesEnabled', 'serviceVisitingMode', 'serviceVisitingFee',
           'serviceCommissionType', 'serviceCommissionValue', 'pickupLat', 'pickupLng',
@@ -308,6 +308,7 @@ service cloud.firestore {
         isOptNumber(data, 'pickupLat') &&
         isOptNumber(data, 'pickupLng') &&
         (!('localDeliveryBoys' in data) || (data.localDeliveryBoys is list && data.localDeliveryBoys.size() <= 30)) &&
+        (!('deliveryCards' in data) || (data.deliveryCards is list && data.deliveryCards.size() <= 20)) &&
         (!('localTechnicians' in data) || (data.localTechnicians is list && data.localTechnicians.size() <= 30)) &&
         (!('deletedGroceryIds' in data) || (data.deletedGroceryIds is list && data.deletedGroceryIds.size() <= 200)) &&
         (!('deletedGroceryPackageIds' in data) || (data.deletedGroceryPackageIds is list && data.deletedGroceryPackageIds.size() <= 200)) &&

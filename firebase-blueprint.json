@@ -269,6 +269,7 @@
         "bundleDiscountValue": { "type": "number" },
         "bundleMinItems": { "type": "number" },
         "localDeliveryBoys": { "type": "array" },
+        "deliveryCards": { "type": "array" },
         "deletedGroceryIds": { "type": "array" },
         "deletedGroceryPackageIds": { "type": "array" },
         "groceryDeliveryMode": { "type": "string", "enum": ["free", "fixed", "min_order"] },

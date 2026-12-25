@@ -52,6 +52,7 @@ import {
   downloadGroceryBillPng,
   downloadGroceryCustomerSlipPng,
 } from '../utils/downloadGroceryBill';
+import DeliveryCardsManager from './DeliveryCardsManager';
 
 interface AdminGroceryTabProps {
   orders: any[];
@@ -85,7 +86,7 @@ export default function AdminGroceryTab({
   const [categoryFilter, setCategoryFilter] = useState<'all' | GroceryCategory>('all');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [subView, setSubView] = useState<
-    'orders' | 'catalog' | 'packages' | 'delivery' | 'riders'
+    'orders' | 'catalog' | 'packages' | 'delivery' | 'riders' | 'cards'
   >('orders');
   const [groceryPackages, setGroceryPackages] = useState<GroceryPackage[]>(() =>
     getLocalGroceryPackages()
@@ -693,6 +694,10 @@ export default function AdminGroceryTab({
           {
             id: 'riders' as const,
             label: `🧑‍🚀 Riders (${deliveryBoys.length})`,
+          },
+          {
+            id: 'cards' as const,
+            label: `🎴 Banner Cards (${Array.isArray(paymentSettings.deliveryCards) ? paymentSettings.deliveryCards.length : 0})`,
           },
         ].map(btn => (
           <button
@@ -1818,6 +1823,16 @@ export default function AdminGroceryTab({
             ))}
           </div>
         </div>
+      )}
+
+      {/* SUBVIEW 6: DYNAMIC SWIPEABLE BANNER CARDS (no /delivery link exposed) */}
+      {subView === 'cards' && (
+        <DeliveryCardsManager
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+          requestConfirm={requestConfirm}
+        />
       )}
 
       {/* Full-Size Grocery Bill & Customer Details Modal (2 Clear Separate Sections) */}

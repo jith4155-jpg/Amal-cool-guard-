@@ -66,6 +66,17 @@ export interface CommissionRule {
 
 export type GroceryDeliveryMode = 'free' | 'fixed' | 'min_order';
 
+export interface DeliveryBannerCard {
+  id: string;
+  badge?: string;
+  title: string;
+  subtitle?: string;
+  highlight?: string;
+  theme?: 'teal' | 'emerald' | 'amber' | 'slate' | 'sky';
+  imageUrl?: string;
+  visible?: boolean;
+}
+
 export interface StorePaymentSettings {
   enableCOD: boolean;
   enableUPI: boolean;
@@ -103,6 +114,7 @@ export interface StorePaymentSettings {
   bundleDiscountValue?: number;
   bundleMinItems?: number;
   localDeliveryBoys?: LocalDeliveryBoy[];
+  deliveryCards?: DeliveryBannerCard[];
   deletedGroceryIds?: string[];
   deletedGroceryPackageIds?: string[];
   groceryDeliveryMode?: GroceryDeliveryMode;
@@ -393,6 +405,7 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   bundleDiscountValue: 15,
   bundleMinItems: 3,
   localDeliveryBoys: DEFAULT_LOCAL_DELIVERY_BOYS,
+  deliveryCards: [],
   deletedGroceryIds: [],
   deletedGroceryPackageIds: [],
   groceryDeliveryMode: 'free',
@@ -2373,6 +2386,37 @@ function normalizePaymentSettingsObject(
               vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
+    deliveryCards: Array.isArray(src.deliveryCards)
+      ? src.deliveryCards
+          .filter((c: any) => c && typeof c === 'object' && String(c.title || '').trim())
+          .slice(0, 20)
+          .map((c: any, i: number) => {
+            const themeVal =
+              c.theme === 'emerald' ||
+              c.theme === 'amber' ||
+              c.theme === 'slate' ||
+              c.theme === 'sky'
+                ? c.theme
+                : 'teal';
+            const cleanImg = String(c.imageUrl || '').trim();
+            return {
+              id: String(c.id || `dcard_${i + 1}`).slice(0, 64),
+              badge: String(c.badge || '').trim().slice(0, 40),
+              title: String(c.title || '').trim().slice(0, 100),
+              subtitle: String(c.subtitle || '').trim().slice(0, 200),
+              highlight: String(c.highlight || '').trim().slice(0, 40),
+              theme: themeVal,
+              imageUrl:
+                cleanImg &&
+                (cleanImg.startsWith('https://') ||
+                  cleanImg.startsWith('http://') ||
+                  cleanImg.startsWith('data:image/'))
+                  ? cleanImg.slice(0, 2000)
+                  : '',
+              visible: c.visible !== false,
+            };
+          })
+      : [],
     groceryDeliveryMode:
       src.groceryDeliveryMode === 'fixed' || src.groceryDeliveryMode === 'min_order'
         ? src.groceryDeliveryMode

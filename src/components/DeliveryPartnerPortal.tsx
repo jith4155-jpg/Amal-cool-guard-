@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, limit, updateDoc } from 'firebase/firestore';
 import { db, mapBookingFromDb } from '../firebase';
-import { LanguageSelector, useLanguage } from '../context/LanguageContext';
-import PorterRouteCard from './PorterRouteCard';
+import { parseGrocerySummaryToBillItems } from './GroceryBillReceipt';
 import {
   DEFAULT_LOCAL_DELIVERY_BOYS,
   type LocalDeliveryBoy,
@@ -12,117 +11,111 @@ import {
   getLocalOrders,
   getPaymentSettings,
   isPaymentSettingsDirty,
+  mergeRemotePaymentSettings,
   saveAllOrders,
-  savePaymentSettingsSync,
+  type DeliveryBannerCard,
   type StorePaymentSettings,
 } from '../utils/storeSync';
 
-type DeliveryFilterStage = 'all' | 'pending' | 'picked_up' | 'out_for_delivery' | 'delivered';
+type PartnerTab = 'home' | 'orders' | 'earnings' | 'history';
 
-interface LedgerEntry {
-  id: string;
-  label: string;
-  amount: number;
-  date: string;
-  type: 'commission' | 'settlement' | 'trip_credit';
-}
-
-interface PartnerLedgerState {
-  balance: number;
-  entries: LedgerEntry[];
-  docsUploaded: boolean;
-  vehicleReg: string;
-  rating: number;
-}
-
-const ACTIVE_PARTNER_STORAGE_KEY = 'amal_active_delivery_partner_id';
-const PARTNER_DUTY_ONLINE_KEY = 'amal_delivery_partner_duty_online_v1';
-const PARTNER_LEDGER_STORAGE_KEY = 'amal_delivery_partner_ledger_v1';
+const ACTIVE_PARTNER_KEY = 'amal_active_delivery_partner_id';
+const DUTY_ONLINE_KEY = 'amal_delivery_partner_duty_online_v1';
 
 export function isDailyMartGroceryOrder(order: any): boolean {
   if (!order || typeof order !== 'object') return false;
   return order.orderType === 'grocery' || order.isLocalGroceryOrder === true;
 }
 
-function createDefaultLedgerState(partnerIndex = 0): PartnerLedgerState {
-  const defaultRegs = ['KL-73-F-0175', 'KL-11-AB-4421', 'KL-11-CD-8890'];
-  return {
-    balance: -53.88,
-    docsUploaded: false,
-    vehicleReg: defaultRegs[partnerIndex % defaultRegs.length] || 'KL-73-F-0175',
-    rating: 4.9,
-    entries: [
-      {
-        id: 'init_comm_due',
-        label: 'Daily Mart COD Platform Commission Due',
-        amount: -53.88,
-        date: new Date().toISOString(),
-        type: 'commission',
-      },
-    ],
-  };
-}
+const CARD_THEMES: Record<
+  NonNullable<DeliveryBannerCard['theme']>,
+  { bg: string; badgeBg: string }
+> = {
+  teal: {
+    bg: 'from-[#007f66] via-[#009578] to-[#005f4c]',
+    badgeBg: 'bg-amber-300 text-slate-950',
+  },
+  emerald: {
+    bg: 'from-emerald-700 via-emerald-600 to-teal-700',
+    badgeBg: 'bg-white text-emerald-900',
+  },
+  amber: {
+    bg: 'from-amber-600 via-orange-500 to-amber-700',
+    badgeBg: 'bg-slate-950 text-amber-300',
+  },
+  sky: {
+    bg: 'from-sky-700 via-blue-600 to-indigo-700',
+    badgeBg: 'bg-amber-300 text-slate-950',
+  },
+  slate: {
+    bg: 'from-slate-900 via-slate-800 to-slate-700',
+    badgeBg: 'bg-emerald-400 text-slate-950',
+  },
+};
 
-function readAllPartnerLedgers(): Record<string, PartnerLedgerState> {
-  try {
-    const raw = localStorage.getItem(PARTNER_LEDGER_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
+function resolveOrderStage(
+  o: any
+): 'pending' | 'picked_up' | 'out_for_delivery' | 'delivered' {
+  if (o.deliveryBoyStatus === 'delivered' || o.deliveryStatus === 'delivered') {
+    return 'delivered';
   }
-}
-
-function writeAllPartnerLedgers(map: Record<string, PartnerLedgerState>) {
-  try {
-    localStorage.setItem(PARTNER_LEDGER_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // ignore storage quota errors
+  if (o.deliveryBoyStatus === 'out_for_delivery') return 'out_for_delivery';
+  if (o.deliveryBoyStatus === 'picked_up' || o.deliveryStatus === 'shipped') {
+    return 'picked_up';
   }
+  return 'pending';
 }
 
-function formatSplitRupee(value: number): { sign: string; whole: string; dec: string } {
-  const abs = Math.abs(value);
-  const fixed = abs.toFixed(2);
-  const [whole, dec] = fixed.split('.');
-  return {
-    sign: value < -0.004 ? '−' : '',
-    whole,
-    dec,
-  };
+function formatDateTime(value: any): string {
+  if (!value) return '';
+  const d =
+    typeof value === 'object' && typeof value.seconds === 'number'
+      ? new Date(value.seconds * 1000)
+      : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
-interface SwipeDutySliderProps {
+function isSameDay(value: any, refDate: Date): boolean {
+  if (!value) return false;
+  const d =
+    typeof value === 'object' && typeof value.seconds === 'number'
+      ? new Date(value.seconds * 1000)
+      : new Date(value);
+  if (Number.isNaN(d.getTime())) return false;
+  return (
+    d.getFullYear() === refDate.getFullYear() &&
+    d.getMonth() === refDate.getMonth() &&
+    d.getDate() === refDate.getDate()
+  );
+}
+
+interface SwipeOnlineBarProps {
   isOnline: boolean;
-  isMl: boolean;
-  pendingCount: number;
-  onToggleOnline: (next: boolean) => void;
+  onChange: (next: boolean) => void;
 }
 
-function SwipeDutySlider({
-  isOnline,
-  isMl,
-  pendingCount,
-  onToggleOnline,
-}: SwipeDutySliderProps) {
+function SwipeOnlineBar({ isOnline, onChange }: SwipeOnlineBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const startXRef = useRef(0);
   const movedRef = useRef(false);
   const [dragOffset, setDragOffset] = useState(0);
-  const [maxTravel, setMaxTravel] = useState(220);
 
-  const measureMaxTravel = () => {
+  const getMaxTravel = () => {
     const w = trackRef.current?.clientWidth || 320;
-    return Math.max(120, w - 58);
+    return Math.max(120, w - 72);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     draggingRef.current = true;
     movedRef.current = false;
     startXRef.current = e.clientX;
-    setMaxTravel(measureMaxTravel());
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -134,14 +127,14 @@ function SwipeDutySlider({
     if (!draggingRef.current) return;
     const dx = e.clientX - startXRef.current;
     if (Math.abs(dx) > 6) movedRef.current = true;
-    const limit = measureMaxTravel();
+    const limit = getMaxTravel();
     const clamped = isOnline
       ? Math.max(-limit, Math.min(0, dx))
       : Math.max(0, Math.min(limit, dx));
     setDragOffset(clamped);
   };
 
-  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
     try {
@@ -151,150 +144,106 @@ function SwipeDutySlider({
     } catch {
       // ignore
     }
-    const limit = measureMaxTravel();
+    const limit = getMaxTravel();
     if (!movedRef.current) {
       setDragOffset(0);
-      onToggleOnline(!isOnline);
+      onChange(!isOnline);
       return;
     }
-    if (!isOnline && dragOffset >= limit * 0.52) {
-      setDragOffset(0);
-      onToggleOnline(true);
-    } else if (isOnline && dragOffset <= -limit * 0.52) {
-      setDragOffset(0);
-      onToggleOnline(false);
-    } else {
-      setDragOffset(0);
+    if (!isOnline && dragOffset >= limit * 0.48) {
+      onChange(true);
+    } else if (isOnline && dragOffset <= -limit * 0.48) {
+      onChange(false);
     }
+    setDragOffset(0);
   };
 
-  const handleX = isOnline ? maxTravel + dragOffset : dragOffset;
+  const knobLeft = isOnline
+    ? `calc(100% - 62px + ${Math.min(0, dragOffset)}px)`
+    : `${8 + Math.max(0, dragOffset)}px`;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 px-3 sm:px-4 pb-3 pt-2 bg-gradient-to-t from-slate-100 via-slate-100/95 to-transparent pointer-events-none">
-      <div className="max-w-xl mx-auto pointer-events-auto">
+    <div className="px-4 py-2.5 bg-white border-t border-slate-100">
+      <div
+        ref={trackRef}
+        role="switch"
+        aria-checked={isOnline}
+        aria-label={isOnline ? 'Online — slide left to go offline' : 'Offline — slide right to go online'}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className={`relative h-14 rounded-full select-none touch-none flex items-center justify-center overflow-hidden shadow-md transition-colors cursor-grab active:cursor-grabbing ${
+          isOnline
+            ? 'bg-[#007f66] text-white'
+            : 'bg-slate-800 text-white'
+        }`}
+      >
         <div
-          ref={trackRef}
-          role="switch"
-          aria-checked={isOnline}
-          aria-label={isOnline ? 'Online On Duty — Slide or tap to go offline' : 'Offline — Slide or tap to go online'}
-          tabIndex={0}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onToggleOnline(!isOnline);
-            }
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          className={`relative h-14 rounded-full p-1.5 shadow-xl select-none touch-none cursor-pointer transition-colors duration-200 flex items-center justify-center overflow-hidden ${
-            isOnline
-              ? 'bg-[#19202d] text-white border border-emerald-500/50'
-              : 'bg-[#0e7a3d] text-white'
-          }`}
+          style={{ left: knobLeft }}
+          className="absolute top-1.5 bottom-1.5 w-[54px] rounded-full bg-white shadow-sm flex items-center justify-center transition-[left] duration-100 pointer-events-none"
         >
-          {/* Draggable / Tappable Circular Handle */}
-          <div
-            style={{
-              transform: `translateX(${Math.max(0, handleX)}px)`,
-              transition: draggingRef.current ? 'none' : 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-            className={`absolute left-1.5 top-1.5 w-11 h-11 rounded-full flex items-center justify-center shadow-md pointer-events-none ${
-              isOnline ? 'bg-emerald-500 text-white' : 'bg-white text-[#0e7a3d]'
+          <span
+            className={`inline-flex items-center justify-center w-9 h-6 rounded-full border-2 ${
+              isOnline
+                ? 'border-[#007f66] bg-[#007f66]/10 justify-end pr-0.5'
+                : 'border-slate-500 bg-slate-100 justify-start pl-0.5'
             }`}
           >
-            {isOnline ? (
-              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M11 17l-5-5 5-5" />
-                <path d="M18 17l-5-5 5-5" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M13 17l5-5-5-5" />
-                <path d="M6 17l5-5-5-5" />
-              </svg>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 px-14 text-center pointer-events-none">
-            {isOnline && (
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
-            )}
-            <span className="font-display text-sm sm:text-base font-extrabold tracking-wide uppercase whitespace-nowrap">
-              {isOnline
-                ? isMl
-                  ? `ഓൺലൈൻ / ഓൺ ഡ്യൂട്ടി${pendingCount > 0 ? ` · ${pendingCount} ഓർഡർ` : ''}`
-                  : `ONLINE · ON DUTY${pendingCount > 0 ? ` (${pendingCount})` : ''}`
-                : isMl
-                  ? 'ഓൺലൈൻ ആകുക (GO ONLINE)'
-                  : 'GO ONLINE'}
-            </span>
-          </div>
+            <span
+              className={`w-3.5 h-3.5 rounded-full ${
+                isOnline ? 'bg-[#007f66]' : 'bg-slate-600'
+              }`}
+            />
+          </span>
         </div>
+
+        <span className="text-[15px] font-black tracking-wider uppercase pointer-events-none">
+          {isOnline ? 'ONLINE · GO OFFLINE' : 'OFFLINE · GO ONLINE'}
+        </span>
       </div>
     </div>
   );
 }
 
 export default function DeliveryPartnerPortal() {
-  const { lang } = useLanguage();
-  const isMl = lang === 'ml';
-
+  const [activeTab, setActiveTab] = useState<PartnerTab>('home');
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(DUTY_ONLINE_KEY) === 'true';
+  });
   const [orders, setOrders] = useState<any[]>(() => getLocalOrders());
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
   );
   const [selectedRiderId, setSelectedRiderId] = useState<string>(() => {
-    try {
-      return localStorage.getItem(ACTIVE_PARTNER_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem(ACTIVE_PARTNER_KEY) || '';
   });
-  const [showAllPartnersFeed, setShowAllPartnersFeed] = useState<boolean>(false);
-  const [isOnline, setIsOnline] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(PARTNER_DUTY_ONLINE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [ledgerMap, setLedgerMap] = useState<Record<string, PartnerLedgerState>>(() =>
-    readAllPartnerLedgers()
-  );
-  const [stageFilter, setStageFilter] = useState<DeliveryFilterStage>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [toastMsg, setToastMsg] = useState('');
-  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
-
-  // Interactive drawers & modals
   const [menuOpen, setMenuOpen] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [ledgerHistoryOpen, setLedgerHistoryOpen] = useState(false);
-  const [settleModalOpen, setSettleModalOpen] = useState(false);
-  const [settleAmountInput, setSettleAmountInput] = useState('');
-  const [rewardsModalOpen, setRewardsModalOpen] = useState(false);
-  const [incentivesModalOpen, setIncentivesModalOpen] = useState(false);
-  const [docsModalOpen, setDocsModalOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [sosModalOpen, setSosModalOpen] = useState(false);
-  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [busyOrderKey, setBusyOrderKey] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const [cardIndex, setCardIndex] = useState(0);
+  const [liveAlertOrder, setLiveAlertOrder] = useState<any | null>(null);
+  const seenPendingIdsRef = useRef<Set<string>>(new Set());
+  const initialLoadDoneRef = useRef(false);
+  const swipeStartXRef = useRef<number | null>(null);
 
-  // Profile edit local state
-  const [editVehicleReg, setEditVehicleReg] = useState('');
-  const [editVehicleType, setEditVehicleType] = useState('');
+  const showNotice = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(prev => (prev === msg ? '' : prev)), 3200);
+  };
 
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = isMl
-      ? 'അമൽ ഡെയ്‌ലി മാർട്ട് പാർട്ണർ — ഗ്രോസറി ഡെലിവറി'
-      : 'Amal Daily Mart Partner — Grocery Dispatch';
+    document.title = 'Daily Mart Delivery Partner';
     return () => {
       document.title = prevTitle;
     };
-  }, [isMl]);
+  }, []);
 
   useEffect(() => {
     const syncLocal = () => {
@@ -305,7 +254,7 @@ export default function DeliveryPartnerPortal() {
     window.addEventListener('storage', syncLocal);
 
     const unsubBookings = onSnapshot(
-      collection(db, 'bookings'),
+      query(collection(db, 'bookings'), limit(120)),
       snap => {
         const deletedSet = new Set(getDeletedOrderIds());
         const remote = snap.docs
@@ -328,10 +277,8 @@ export default function DeliveryPartnerPortal() {
         );
         setOrders(saveAllOrders(merged));
       },
-      err => {
-        if ((err as any)?.code !== 'unavailable') {
-          console.warn('Delivery portal listener warning:', err);
-        }
+      () => {
+        // Keep local cache if offline
       }
     );
 
@@ -340,14 +287,11 @@ export default function DeliveryPartnerPortal() {
       snap => {
         if (!snap.exists() || isPaymentSettingsDirty()) return;
         setPaymentSettings(
-          savePaymentSettingsSync({
-            ...getPaymentSettings(),
-            ...(snap.data() as Partial<StorePaymentSettings>),
-          })
+          mergeRemotePaymentSettings(snap.data() as Partial<StorePaymentSettings>)
         );
       },
       () => {
-        // offline fallback
+        // Keep local cache if offline
       }
     );
 
@@ -366,74 +310,36 @@ export default function DeliveryPartnerPortal() {
       : DEFAULT_LOCAL_DELIVERY_BOYS;
   }, [paymentSettings.localDeliveryBoys]);
 
-  // Isolated Delivery Partner Profile (strictly separate from Customer Profile)
-  const activePartnerIndex = useMemo(() => {
-    const idx = riders.findIndex(r => r.id === selectedRiderId);
-    return idx >= 0 ? idx : 0;
+  const activeRider: LocalDeliveryBoy = useMemo(() => {
+    return riders.find(r => r.id === selectedRiderId) || riders[0];
   }, [riders, selectedRiderId]);
 
-  const activePartnerProfile: LocalDeliveryBoy = useMemo(() => {
-    return riders[activePartnerIndex] || DEFAULT_LOCAL_DELIVERY_BOYS[0];
-  }, [riders, activePartnerIndex]);
+  const visibleCards: DeliveryBannerCard[] = useMemo(() => {
+    const raw = Array.isArray(paymentSettings.deliveryCards)
+      ? paymentSettings.deliveryCards.filter(c => c && c.title && c.visible !== false)
+      : [];
+    if (raw.length > 0) return raw;
+    return [
+      {
+        id: 'default_grocery_card',
+        badge: 'DAILY MART',
+        title: 'Grocery Express Dispatch',
+        subtitle: 'Slide GO ONLINE below to receive live Daily Mart grocery orders.',
+        highlight: 'LIVE',
+        theme: 'teal',
+        visible: true,
+      },
+    ];
+  }, [paymentSettings.deliveryCards]);
 
-  const currentLedger: PartnerLedgerState = useMemo(() => {
-    return (
-      ledgerMap[activePartnerProfile.id] || createDefaultLedgerState(activePartnerIndex)
-    );
-  }, [ledgerMap, activePartnerProfile.id, activePartnerIndex]);
-
-  const updatePartnerLedger = (
-    updater: (prev: PartnerLedgerState) => PartnerLedgerState
-  ) => {
-    setLedgerMap(prevMap => {
-      const base =
-        prevMap[activePartnerProfile.id] || createDefaultLedgerState(activePartnerIndex);
-      const nextState = updater(base);
-      const nextMap = { ...prevMap, [activePartnerProfile.id]: nextState };
-      writeAllPartnerLedgers(nextMap);
-      return nextMap;
-    });
-  };
-
-  const handleToggleDutyOnline = (next: boolean) => {
-    setIsOnline(next);
-    try {
-      localStorage.setItem(PARTNER_DUTY_ONLINE_KEY, next ? 'true' : 'false');
-    } catch {
-      // ignore
+  useEffect(() => {
+    if (cardIndex >= visibleCards.length) {
+      setCardIndex(0);
     }
-    showNotice(
-      next
-        ? isMl
-          ? 'നിങ്ങൾ ഇപ്പോൾ ഓൺലൈൻ ആണ് · ഡെയ്‌ലി മാർട്ട് ഓർഡറുകൾ കാണാം'
-          : 'You are now ONLINE · Daily Mart Grocery orders active'
-        : isMl
-          ? 'നിങ്ങൾ ഓഫ്‌ലൈൻ മോഡിലേക്ക് മാറി'
-          : 'You are now OFFLINE'
-    );
-  };
+  }, [cardIndex, visibleCards.length]);
 
-  const handleSelectPartner = (partnerId: string) => {
-    if (partnerId === 'all') {
-      setShowAllPartnersFeed(true);
-      try {
-        localStorage.removeItem(ACTIVE_PARTNER_STORAGE_KEY);
-      } catch {
-        // ignore
-      }
-      return;
-    }
-    setSelectedRiderId(partnerId);
-    setShowAllPartnersFeed(false);
-    try {
-      localStorage.setItem(ACTIVE_PARTNER_STORAGE_KEY, partnerId);
-    } catch {
-      // ignore
-    }
-  };
-
-  // Strictly filter ONLY Grocery / Daily Mart orders (exclude Store apparel/general/quick_list orders)
-  const activeGroceryOrders = useMemo(
+  // STRICTLY Grocery / Daily Mart orders only (zero food, zero store apparel, zero quick_list)
+  const groceryOrders = useMemo(
     () =>
       orders.filter(
         o =>
@@ -444,1624 +350,852 @@ export default function DeliveryPartnerPortal() {
     [orders]
   );
 
-  const resolveOrderStage = (o: any): Exclude<DeliveryFilterStage, 'all'> => {
-    if (o.deliveryBoyStatus === 'delivered' || o.deliveryStatus === 'delivered') {
-      return 'delivered';
-    }
-    if (o.deliveryBoyStatus === 'out_for_delivery') {
-      return 'out_for_delivery';
-    }
-    if (o.deliveryBoyStatus === 'picked_up' || o.deliveryStatus === 'shipped') {
-      return 'picked_up';
-    }
-    return 'pending';
-  };
-
-  const stats = useMemo(() => {
-    let pending = 0;
-    let active = 0;
-    let delivered = 0;
-    for (const o of activeGroceryOrders) {
-      if (!showAllPartnersFeed) {
-        const assignedName = String(o.deliveryPartnerName || '').trim().toLowerCase();
-        const isUnassigned = !assignedName;
-        const matchesRider =
-          assignedName === activePartnerProfile.name.trim().toLowerCase();
-        const stage = resolveOrderStage(o);
-        if (!matchesRider && !(isUnassigned && stage === 'pending')) continue;
-      }
-
-      const stage = resolveOrderStage(o);
-      if (stage === 'delivered') delivered++;
-      else if (stage === 'picked_up' || stage === 'out_for_delivery') active++;
-      else pending++;
-    }
-    return {
-      total: pending + active + delivered,
-      pending,
-      active,
-      delivered,
-    };
-  }, [activeGroceryOrders, showAllPartnersFeed, activePartnerProfile.name]);
-
-  const filteredOrders = useMemo(() => {
+  const openGroceryOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return activeGroceryOrders.filter(o => {
-      const stage = resolveOrderStage(o);
-      if (stageFilter !== 'all' && stage !== stageFilter) return false;
-
-      if (!showAllPartnersFeed) {
-        const assignedName = String(o.deliveryPartnerName || '').trim().toLowerCase();
-        const isUnassigned = !assignedName;
-        const matchesRider =
-          assignedName === activePartnerProfile.name.trim().toLowerCase();
-        if (!matchesRider && !(isUnassigned && stage === 'pending')) return false;
-      }
-
+    return groceryOrders.filter(o => {
+      if (resolveOrderStage(o) === 'delivered') return false;
       if (!q) return true;
       return (
         String(o.orderId || '').toLowerCase().includes(q) ||
         String(o.customerName || '').toLowerCase().includes(q) ||
         String(o.phoneNumber || '').toLowerCase().includes(q) ||
         String(o.address || '').toLowerCase().includes(q) ||
-        String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q) ||
-        String(o.unitLabel || '').toLowerCase().includes(q)
+        String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q)
       );
     });
-  }, [activeGroceryOrders, stageFilter, showAllPartnersFeed, activePartnerProfile.name, searchQuery]);
+  }, [groceryOrders, searchQuery]);
 
-  const pendingGroceryNotifications = useMemo(
-    () => activeGroceryOrders.filter(o => resolveOrderStage(o) === 'pending'),
-    [activeGroceryOrders]
+  const pendingCount = useMemo(
+    () => openGroceryOrders.filter(o => resolveOrderStage(o) === 'pending').length,
+    [openGroceryOrders]
   );
 
-  const showNotice = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(prev => (prev === msg ? '' : prev)), 3500);
-  };
+  const deliveredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return groceryOrders.filter(o => {
+      if (resolveOrderStage(o) !== 'delivered') return false;
+      if (!q) return true;
+      return (
+        String(o.orderId || '').toLowerCase().includes(q) ||
+        String(o.customerName || '').toLowerCase().includes(q) ||
+        String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [groceryOrders, searchQuery]);
 
-  const openSettleModal = () => {
-    const due = currentLedger.balance < 0 ? Math.abs(currentLedger.balance).toFixed(2) : '100.00';
-    setSettleAmountInput(due);
-    setSettleModalOpen(true);
-  };
-
-  const handleConfirmSettle = (exactClearZero: boolean) => {
-    const parsed = exactClearZero
-      ? Math.max(0, Number(Math.abs(currentLedger.balance).toFixed(2)))
-      : Math.max(1, Number(Number(settleAmountInput || 0).toFixed(2)));
-
-    if (!Number.isFinite(parsed) || (parsed <= 0 && currentLedger.balance >= 0)) {
-      setSettleModalOpen(false);
+  // Live notification banner when a new grocery order arrives while ONLINE
+  useEffect(() => {
+    const pendingList = groceryOrders.filter(o => resolveOrderStage(o) === 'pending');
+    if (!initialLoadDoneRef.current) {
+      pendingList.forEach(o =>
+        seenPendingIdsRef.current.add(String(o.orderId || o.docId || o.id))
+      );
+      initialLoadDoneRef.current = true;
       return;
     }
-
-    const nextBal = exactClearZero
-      ? 0
-      : Number((currentLedger.balance + parsed).toFixed(2));
-    const appliedBal = Math.abs(nextBal) < 0.005 ? 0 : nextBal;
-
-    updatePartnerLedger(prev => ({
-      ...prev,
-      balance: appliedBal,
-      entries: [
-        {
-          id: `settle_${Date.now()}`,
-          label: exactClearZero
-            ? 'Commission Settled to ₹0.00'
-            : `Partner Wallet Recharge (+₹${parsed.toFixed(2)})`,
-          amount: exactClearZero ? Math.abs(prev.balance) : parsed,
-          date: new Date().toISOString(),
-          type: 'settlement' as const,
-        },
-        ...prev.entries,
-      ].slice(0, 30),
-    }));
-
-    setSettleModalOpen(false);
-    showNotice(
-      appliedBal === 0
-        ? isMl
-          ? 'കമ്മീഷൻ ലെഡ്ജർ ₹0.00 ആയി ക്ലിയർ ചെയ്തു'
-          : 'Ledger settled back to ₹0.00'
-        : `Wallet updated · Balance ₹${appliedBal.toFixed(2)}`
+    const newlyArrived = pendingList.find(
+      o => !seenPendingIdsRef.current.has(String(o.orderId || o.docId || o.id))
     );
-  };
-
-  const handleOpenProfileModal = () => {
-    setEditVehicleReg(currentLedger.vehicleReg || 'KL-73-F-0175');
-    setEditVehicleType(activePartnerProfile.vehicle || '2 Wheeler');
-    setProfileModalOpen(true);
-  };
-
-  const handleSavePartnerVehicle = () => {
-    updatePartnerLedger(prev => ({
-      ...prev,
-      vehicleReg: editVehicleReg.trim() || prev.vehicleReg,
-    }));
-    if (editVehicleType.trim()) {
-      const updatedRiders = riders.map(r =>
-        r.id === activePartnerProfile.id ? { ...r, vehicle: editVehicleType.trim() } : r
-      );
-      setPaymentSettings(
-        savePaymentSettingsSync({
-          ...paymentSettings,
-          localDeliveryBoys: updatedRiders,
-        })
-      );
-    }
-    setProfileModalOpen(false);
-    showNotice(isMl ? 'പാർട്ണർ പ്രൊഫൈൽ അപ്ഡേറ്റ് ചെയ്തു' : 'Partner profile updated');
-  };
-
-  const handleDeliveryStageUpdate = async (
-    order: any,
-    nextBoyStatus: 'picked_up' | 'out_for_delivery' | 'delivered'
-  ) => {
-    if (!isDailyMartGroceryOrder(order)) return;
-    const key = String(order.docId || order.id || order.orderId);
-    setUpdatingKey(key);
-
-    const riderToApply =
-      !showAllPartnersFeed
-        ? activePartnerProfile
-        : order.deliveryPartnerName
-          ? {
-              name: order.deliveryPartnerName,
-              phone: order.deliveryPartnerPhone || '',
-            }
-          : activePartnerProfile;
-
-    const nowIso = new Date().toISOString();
-    const deliveryStatus = nextBoyStatus === 'delivered' ? 'delivered' : 'shipped';
-    const shipmentStatus =
-      nextBoyStatus === 'picked_up'
-        ? 'Picked Up by Delivery Partner'
-        : nextBoyStatus === 'out_for_delivery'
-          ? 'Out for Delivery'
-          : 'Delivered';
-
-    const pLat = Number(order.pickupLat || paymentSettings.pickupLat || 11.2588);
-    const pLng = Number(order.pickupLng || paymentSettings.pickupLng || 75.7804);
-    const dLat = Number(order.dropLat || 11.2715);
-    const dLng = Number(order.dropLng || 75.7928);
-    const ratio =
-      nextBoyStatus === 'delivered' ? 1 : nextBoyStatus === 'out_for_delivery' ? 0.72 : 0.3;
-
-    const updatePayload: Record<string, any> = {
-      deliveryBoyStatus: nextBoyStatus,
-      deliveryStatus,
-      shipmentStatus,
-      courierName: order.courierName || riderToApply.name,
-      deliveryPartnerName: order.deliveryPartnerName || riderToApply.name,
-      deliveryPartnerPhone: order.deliveryPartnerPhone || riderToApply.phone || '',
-      pickupAddress:
-        order.pickupAddress ||
-        paymentSettings.pickupAddress ||
-        paymentSettings.pickupName ||
-        'Amal Daily Mart Hub',
-      pickupLat: pLat,
-      pickupLng: pLng,
-      dropLat: dLat,
-      dropLng: dLng,
-      partnerLat: Number((pLat + (dLat - pLat) * ratio).toFixed(5)),
-      partnerLng: Number((pLng + (dLng - pLng) * ratio).toFixed(5)),
-      pickedUpAt: order.pickedUpAt || nowIso,
-      dispatchedAt: order.dispatchedAt || nowIso,
-      lastTrackedAt: nowIso,
-      currentLocation:
-        nextBoyStatus === 'delivered'
-          ? 'Delivered at customer location'
-          : nextBoyStatus === 'out_for_delivery'
-            ? 'En route to customer drop'
-            : 'Picked up from Daily Mart hub',
-    };
-
-    if (nextBoyStatus === 'delivered') {
-      updatePayload.deliveredAt = nowIso;
-      if (order.paymentMethod === 'COD' || order.paymentStatus === 'COD Pending') {
-        updatePayload.paymentStatus = 'COD Collected / Paid';
-      }
-      updatePayload.status = 'completed';
-    } else if (order.status === 'pending' || order.status === 'pending_verification') {
-      updatePayload.status = 'confirmed';
-    }
-
-    const updatedOrders = orders.map(o =>
-      String(o.docId || o.id || o.orderId) === key ? { ...o, ...updatePayload } : o
+    pendingList.forEach(o =>
+      seenPendingIdsRef.current.add(String(o.orderId || o.docId || o.id))
     );
-    setOrders(saveAllOrders(updatedOrders));
-
-    const targetDocId = String(order.docId || order.id || '');
-    if (targetDocId && targetDocId !== order.orderId) {
-      try {
-        await updateDoc(doc(db, 'bookings', targetDocId), updatePayload);
-        showNotice(`Grocery #${order.orderId} · ${shipmentStatus}`);
-      } catch (err) {
-        console.warn('Delivery portal update warning:', err);
-        showNotice(`Grocery #${order.orderId} updated locally`);
-      } finally {
-        setUpdatingKey(null);
-      }
-    } else {
-      showNotice(`Grocery #${order.orderId} · ${shipmentStatus}`);
-      setUpdatingKey(null);
+    if (newlyArrived && isOnline) {
+      setLiveAlertOrder(newlyArrived);
     }
-  };
+  }, [groceryOrders, isOnline]);
 
-  const handleSimulatePartnerGps = async (order: any) => {
-    if (!isDailyMartGroceryOrder(order)) return;
-    const key = String(order.docId || order.id || order.orderId);
-    setUpdatingKey(key);
+  // Real earnings computed strictly from delivered Grocery orders (starts at ₹0)
+  const earningsStats = useMemo(() => {
+    const now = new Date();
+    let totalEarnings = 0;
+    let todayEarnings = 0;
+    let todayTrips = 0;
+    let codCollectedTotal = 0;
+    let onlinePaidTotal = 0;
 
-    const pLat = Number(order.pickupLat || paymentSettings.pickupLat || 11.2588);
-    const pLng = Number(order.pickupLng || paymentSettings.pickupLng || 75.7804);
-    const dLat = Number(order.dropLat || 11.2715);
-    const dLng = Number(order.dropLng || 75.7928);
-    const curLat = Number(order.partnerLat || pLat);
-    const curLng = Number(order.partnerLng || pLng);
-
-    const applyGpsCoords = async (nextLat: number, nextLng: number, note: string) => {
-      const nowIso = new Date().toISOString();
-      const patch = {
-        partnerLat: Number(nextLat.toFixed(5)),
-        partnerLng: Number(nextLng.toFixed(5)),
-        lastTrackedAt: nowIso,
-        currentLocation: note,
-      };
-      const updatedOrders = orders.map(o =>
-        String(o.docId || o.id || o.orderId) === key ? { ...o, ...patch } : o
-      );
-      setOrders(saveAllOrders(updatedOrders));
-      const targetDocId = String(order.docId || order.id || '');
-      if (targetDocId && targetDocId !== order.orderId) {
-        try {
-          await updateDoc(doc(db, 'bookings', targetDocId), patch);
-        } catch {
-          // local fallback ok
+    for (const o of groceryOrders) {
+      if (resolveOrderStage(o) !== 'delivered') continue;
+      const charge = Number(o.deliveryCharge || 0);
+      const safeCharge = Number.isFinite(charge) && charge > 0 ? charge : 0;
+      totalEarnings += safeCharge;
+      if (isSameDay(o.deliveredAt || o.createdAt, now)) {
+        todayEarnings += safeCharge;
+        todayTrips += 1;
+      }
+      const billAmt = Number(o.price || o.productPrice || 0);
+      if (Number.isFinite(billAmt) && billAmt > 0) {
+        if (o.paymentMethod === 'COD') {
+          codCollectedTotal += billAmt;
+        } else {
+          onlinePaidTotal += billAmt;
         }
       }
-      showNotice(`GPS updated for Grocery #${order.orderId}`);
-      setUpdatingKey(null);
+    }
+
+    return {
+      totalEarnings,
+      todayEarnings,
+      todayTrips,
+      totalTrips: groceryOrders.filter(o => resolveOrderStage(o) === 'delivered').length,
+      codCollectedTotal,
+      onlinePaidTotal,
     };
+  }, [groceryOrders]);
 
-    const nextStepLat = curLat + (dLat - curLat) * 0.45;
-    const nextStepLng = curLng + (dLng - curLng) * 0.45;
-
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          void applyGpsCoords(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            `Live GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`
-          );
-        },
-        () => {
-          void applyGpsCoords(
-            nextStepLat,
-            nextStepLng,
-            `En route (${nextStepLat.toFixed(4)}, ${nextStepLng.toFixed(4)})`
-          );
-        },
-        { enableHighAccuracy: true, timeout: 4000 }
-      );
+  const handleToggleOnline = (next: boolean) => {
+    setIsOnline(next);
+    try {
+      localStorage.setItem(DUTY_ONLINE_KEY, next ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    if (!next) {
+      setLiveAlertOrder(null);
+      showNotice('You are now OFFLINE');
     } else {
-      await applyGpsCoords(
-        nextStepLat,
-        nextStepLng,
-        `En route (${nextStepLat.toFixed(4)}, ${nextStepLng.toFixed(4)})`
-      );
+      showNotice('You are now ONLINE · Ready for Grocery orders');
     }
   };
 
-  const splitLedger = formatSplitRupee(currentLedger.balance);
-  const isNegativeLedger = currentLedger.balance < -0.005;
-  const hubAddress =
-    paymentSettings.pickupAddress ||
-    paymentSettings.pickupName ||
-    'Amal Daily Mart Main Hub';
-  const hubPhone = paymentSettings.pickupPhone || paymentSettings.whatsappNumber || '';
-  const unreadAlertsCount = pendingGroceryNotifications.length + (isNegativeLedger ? 1 : 0);
+  const handleSelectRider = (id: string) => {
+    setSelectedRiderId(id);
+    try {
+      localStorage.setItem(ACTIVE_PARTNER_KEY, id);
+    } catch {
+      // ignore
+    }
+    setMenuOpen(false);
+    const chosen = riders.find(r => r.id === id);
+    if (chosen) showNotice(`Active Partner: ${chosen.name}`);
+  };
+
+  const handleOrderUpdate = async (
+    order: any,
+    patch: Record<string, any>,
+    successText: string
+  ) => {
+    const orderKey = String(order.orderId || order.id);
+    const docId = String(order.docId || order.id || order.orderId);
+    setBusyOrderKey(orderKey);
+    try {
+      await updateDoc(doc(db, 'bookings', docId), patch);
+      const updated = orders.map(o =>
+        String(o.orderId || o.id) === orderKey ? { ...o, ...patch } : o
+      );
+      setOrders(saveAllOrders(updated));
+      if (liveAlertOrder && String(liveAlertOrder.orderId || liveAlertOrder.id) === orderKey) {
+        setLiveAlertOrder(null);
+      }
+      showNotice(successText);
+    } catch {
+      showNotice('Could not update order. Please check connection.');
+    } finally {
+      setBusyOrderKey(null);
+    }
+  };
+
+  const supportPhone = String(paymentSettings.whatsappNumber || '6238113451').replace(/\D/g, '');
+  const cleanWaPhone = supportPhone.length === 10 ? `91${supportPhone}` : supportPhone;
+
+  const currentCard = visibleCards[cardIndex] || visibleCards[0];
+  const currentCardTheme = CARD_THEMES[currentCard?.theme || 'teal'] || CARD_THEMES.teal;
 
   return (
-    <div className="min-h-screen bg-[#f2f4f7] text-slate-900 pb-24">
-      {/* Porter-Style Dark Top App Bar */}
-      <header className="bg-[#1b2230] text-white sticky top-0 z-40 shadow-sm">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open partner menu"
-              className="w-10 h-10 -ml-1 rounded-xl flex items-center justify-center hover:bg-white/10 active:scale-95 transition cursor-pointer shrink-0"
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                <path d="M4 7h16" />
-                <path d="M4 12h16" />
-                <path d="M4 17h16" />
-              </svg>
-            </button>
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#f6f7f9] text-slate-900 flex flex-col">
+      {/* Top Header Bar: Hamburger (left) · Live Wallet Pill ₹0 (center) · Search + Support (right) */}
+      <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-100 px-3.5 h-14 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Open menu"
+          className="w-10 h-10 rounded-full hover:bg-slate-100 flex flex-col items-center justify-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <span className="w-5 h-0.5 bg-slate-800 rounded-full" />
+          <span className="w-5 h-0.5 bg-slate-800 rounded-full" />
+          <span className="w-5 h-0.5 bg-slate-800 rounded-full" />
+        </button>
 
-            <span className="font-display text-base sm:text-lg font-extrabold tracking-tight truncate whitespace-nowrap">
-              {isMl ? 'അമൽ ഡെയ്‌ലി മാർട്ട് പാർട്ണർ' : 'Amal Daily Mart Partner'}
-            </span>
-          </div>
+        {/* Center Wallet Pill */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('earnings')}
+          className="h-9 px-3.5 rounded-full bg-emerald-50 border border-emerald-100 flex items-center gap-2 cursor-pointer hover:bg-emerald-100/70 transition shrink-0"
+        >
+          <span className="w-6 h-6 rounded-full bg-[#007f66] text-white flex items-center justify-center text-xs">
+            ₹
+          </span>
+          <span className="font-black text-sm text-slate-900 tabular-nums">
+            ₹{earningsStats.totalEarnings.toLocaleString('en-IN')}
+          </span>
+        </button>
 
-          {/* 3 Wired Circular Header Action Controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSosModalOpen(true)}
-              aria-label="Hub SOS and Quick Contact"
-              title="Hub SOS & Dispatch Call"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white text-[#cf1e38] flex items-center justify-center shadow-xs hover:bg-rose-50 active:scale-95 transition cursor-pointer"
-            >
-              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M7 18v-6a5 5 0 0 1 10 0v6" />
-                <path d="M5 18h14" />
-                <path d="M12 2v2" />
-                <path d="M4.93 6.93l1.41 1.41" />
-                <path d="M19.07 6.93l-1.41 1.41" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setNotificationsOpen(true)}
-              aria-label="Grocery Dispatch Notifications"
-              title="Grocery Order Alerts"
-              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-xs hover:bg-slate-100 active:scale-95 transition cursor-pointer"
-            >
-              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
-                <path d="M12 2a6 6 0 0 0-6 6v3.586l-.707.707A1 1 0 0 0 6 14h12a1 1 0 0 0 .707-1.707L18 11.586V8a6 6 0 0 0-6-6zm-2 17a2 2 0 1 0 4 0h-4z" />
-              </svg>
-              {unreadAlertsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-[#e11d48] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-xs">
-                  {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSupportModalOpen(true)}
-              aria-label="Partner Support and Language"
-              title="Partner Support & Language"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white text-slate-900 flex items-center justify-center shadow-xs hover:bg-slate-100 active:scale-95 transition cursor-pointer"
-            >
-              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
-                <rect x="3" y="13" width="3" height="5" rx="1.5" />
-                <rect x="18" y="13" width="3" height="5" rx="1.5" />
-                <path d="M20 18a3 3 0 0 1-3 3h-3" />
-              </svg>
-            </button>
-          </div>
+        {/* Right Icons: Search + Support */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen(v => !v);
+              if (!searchOpen) setActiveTab('orders');
+            }}
+            aria-label="Search grocery orders"
+            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-800 cursor-pointer"
+          >
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSupportOpen(true)}
+            aria-label="Support"
+            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-800 cursor-pointer"
+          >
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M4 13a8 8 0 0116 0" strokeLinecap="round" />
+              <rect x="3" y="13" width="4" height="6" rx="2" />
+              <rect x="17" y="13" width="4" height="6" rx="2" />
+              <path d="M19 19a3 3 0 01-3 3h-3" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
       </header>
 
-      {/* Isolated Partner Profile Strip (Never Mixed with Customer Profile) */}
-      <section
-        aria-label="Delivery Partner Profile Strip"
-        className={`bg-white border-b-2 transition-colors ${
-          isOnline ? 'border-emerald-500' : 'border-rose-500'
-        }`}
-      >
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Illustrated Partner Avatar Badge */}
-            <div className="relative w-12 h-12 shrink-0">
-              <svg viewBox="0 0 48 48" className="w-12 h-12 rounded-full border-2 border-[#1e40af] bg-[#facc15]">
-                <circle cx="24" cy="24" r="22" fill="#fde047" />
-                <path d="M10 42c2-8 8-11 14-11s12 3 14 11" fill="#2563eb" />
-                <circle cx="24" cy="19" r="7.5" fill="#d97706" />
-                <path d="M16.5 17c1-5 14-6 15 0-3-2-12-2-15 0z" fill="#1e293b" />
-              </svg>
-              <span
-                title={isOnline ? 'Online On Duty' : 'Offline'}
-                className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                  isOnline ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-              />
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold text-slate-900">
-                <span className="truncate">
-                  {showAllPartnersFeed
-                    ? isMl
-                      ? `എല്ലാ പാർട്ണർമാരും (${riders.length})`
-                      : `All Partners (${riders.length})`
-                    : activePartnerProfile.name}
-                </span>
-                <span aria-hidden="true" className="text-slate-400">·</span>
-                <span className="inline-flex items-center gap-0.5 text-xs sm:text-sm font-bold text-slate-700 tabular-nums shrink-0">
-                  ★ {currentLedger.rating.toFixed(1)}
-                </span>
-              </div>
-              <p className="text-xs font-semibold text-slate-500 truncate tabular-nums">
-                {showAllPartnersFeed
-                  ? hubAddress
-                  : `${activePartnerProfile.vehicle || '2 Wheeler'} · ${currentLedger.vehicleReg}`}
-              </p>
-            </div>
+      {/* Expandable Search Bar */}
+      {searchOpen && (
+        <div className="bg-white border-b border-slate-200 px-4 py-2.5">
+          <div className="max-w-xl mx-auto flex items-center gap-2">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search grocery order ID, customer, item or address..."
+              className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#007f66]"
+              autoFocus
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="text-xs font-bold text-slate-500 px-2 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={handleOpenProfileModal}
-            className="min-h-[44px] px-2 text-xs sm:text-sm font-extrabold text-[#1d4ed8] hover:text-[#1e40af] whitespace-nowrap shrink-0 cursor-pointer uppercase tracking-wide"
-          >
-            {isMl ? 'പ്രൊഫൈൽ കാണുക' : 'VIEW PROFILE'}
-          </button>
-        </div>
-      </section>
-
-      {toastMsg && (
-        <div className="fixed top-16 right-4 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-extrabold border border-emerald-500/40">
-          ✓ {toastMsg}
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 space-y-4">
-        {/* Duty Banner & Live Incoming Grocery Orders (Shown First When ONLINE) */}
-        {isOnline ? (
-          <section className="space-y-4">
-            {/* Compact Online Status + Grocery KPI Strip */}
-            <div className="bg-white rounded-2xl border border-emerald-200 p-3.5 sm:p-4 shadow-2xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                    {isMl
-                      ? 'ഓൺലൈൻ / ഓൺ ഡ്യൂട്ടി · ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി ഓർഡറുകൾ മാത്രം'
-                      : 'ONLINE / ON DUTY · Daily Mart Grocery Orders Only'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
-                  <button
-                    type="button"
-                    onClick={openSettleModal}
-                    className={`h-8 px-3 rounded-lg font-extrabold cursor-pointer whitespace-nowrap ${
-                      isNegativeLedger
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}
-                  >
-                    {isMl ? 'ലെഡ്ജർ: ' : 'Ledger: '}
-                    {splitLedger.sign}₹{splitLedger.whole}.{splitLedger.dec}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl py-2 px-2">
-                  <p className="text-[11px] font-bold text-amber-800">
-                    {isMl ? 'പിക്കപ്പ് തയ്യാർ' : 'Ready Pickup'}
-                  </p>
-                  <p className="text-lg font-extrabold text-amber-950 tabular-nums">{stats.pending}</p>
-                </div>
-                <div className="bg-sky-50/80 border border-sky-200/80 rounded-xl py-2 px-2">
-                  <p className="text-[11px] font-bold text-sky-800">
-                    {isMl ? 'ഡെലിവറി യാത്രയിൽ' : 'Active Trip'}
-                  </p>
-                  <p className="text-lg font-extrabold text-sky-950 tabular-nums">{stats.active}</p>
-                </div>
-                <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl py-2 px-2">
-                  <p className="text-[11px] font-bold text-emerald-800">
-                    {isMl ? 'പൂർത്തിയായത്' : 'Delivered'}
-                  </p>
-                  <p className="text-lg font-extrabold text-emerald-950 tabular-nums">{stats.delivered}</p>
-                </div>
-              </div>
+      {/* Live Incoming Grocery Order Notification */}
+      {liveAlertOrder && isOnline && (
+        <div className="px-4 pt-3 max-w-xl w-full mx-auto">
+          <div className="rounded-2xl bg-[#007f66] text-white p-3.5 shadow-lg flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                New Grocery Order
+              </p>
+              <p className="text-sm font-black truncate">
+                #{liveAlertOrder.orderId || liveAlertOrder.id} ·{' '}
+                {liveAlertOrder.customerName || 'Customer'}
+              </p>
+              <p className="text-[11px] text-white/90 truncate">
+                ₹{Number(liveAlertOrder.price || 0).toLocaleString('en-IN')} · Delivery ₹
+                {Number(liveAlertOrder.deliveryCharge || 0)}
+              </p>
             </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('orders');
+                  setLiveAlertOrder(null);
+                }}
+                className="h-8 px-3 rounded-lg bg-white text-[#007f66] text-xs font-black cursor-pointer"
+              >
+                View
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveAlertOrder(null)}
+                aria-label="Dismiss alert"
+                className="w-8 h-8 rounded-lg bg-white/15 text-white text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-            {/* Grocery Stage Filters & Search */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5 shadow-2xs">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {(
-                    [
-                      { id: 'all', label: 'All Grocery', ml: 'എല്ലാം' },
-                      { id: 'pending', label: 'Pickup Ready', ml: 'പിക്കപ്പ്' },
-                      { id: 'picked_up', label: 'Picked Up', ml: 'പിക്കപ്പ് ചെയ്തു' },
-                      { id: 'out_for_delivery', label: 'Out for Delivery', ml: 'യാത്രയിൽ' },
-                      { id: 'delivered', label: 'Delivered', ml: 'ഡെലിവർ ചെയ്തു' },
-                    ] as const
-                  ).map(st => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setStageFilter(st.id)}
-                      className={`h-9 px-3.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition ${
-                        stageFilter === st.id
-                          ? 'bg-[#0e7a3d] text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
+      {/* Toast Notice */}
+      {toastMsg && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg max-w-[90vw] truncate">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Main Content Area (padded above sticky swipe bar + 4-tab bottom nav) */}
+      <main className="flex-1 w-full max-w-xl mx-auto px-4 pt-4 pb-40">
+        {/* TAB 1: HOME — ONLY clean swipeable Admin-managed Banner Card Carousel */}
+        {activeTab === 'home' && (
+          <div className="space-y-4">
+            <div
+              onTouchStart={e => {
+                swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={e => {
+                if (swipeStartXRef.current === null || visibleCards.length <= 1) return;
+                const endX = e.changedTouches[0]?.clientX ?? swipeStartXRef.current;
+                const dx = endX - swipeStartXRef.current;
+                swipeStartXRef.current = null;
+                if (dx < -40) {
+                  setCardIndex(i => (i + 1) % visibleCards.length);
+                } else if (dx > 40) {
+                  setCardIndex(i => (i - 1 + visibleCards.length) % visibleCards.length);
+                }
+              }}
+              className="relative"
+            >
+              <div
+                className={`relative overflow-hidden rounded-2xl bg-gradient-to-r ${currentCardTheme.bg} text-white p-5 min-h-[148px] flex items-center justify-between gap-3 shadow-md`}
+              >
+                {currentCard?.imageUrl && (
+                  <img
+                    src={currentCard.imageUrl}
+                    alt={currentCard.title}
+                    className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none"
+                  />
+                )}
+                <div className="relative z-10 min-w-0 space-y-1.5">
+                  {currentCard?.badge && (
+                    <span
+                      className={`inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md ${currentCardTheme.badgeBg}`}
                     >
-                      {isMl ? st.ml : st.label}
-                    </button>
+                      {currentCard.badge}
+                    </span>
+                  )}
+                  <h2 className="text-xl font-black leading-tight break-words">
+                    {currentCard?.title}
+                  </h2>
+                  {currentCard?.subtitle && (
+                    <p className="text-xs text-white/90 leading-relaxed break-words">
+                      {currentCard.subtitle}
+                    </p>
+                  )}
+                </div>
+                {currentCard?.highlight && (
+                  <div className="relative z-10 shrink-0 bg-white text-slate-950 rounded-xl px-3.5 py-2.5 text-center shadow-sm">
+                    <span className="font-black text-lg leading-none whitespace-nowrap">
+                      {currentCard.highlight}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Pagination Dots */}
+              {visibleCards.length > 1 && (
+                <div className="flex items-center justify-center gap-1.5 mt-3">
+                  {visibleCards.map((c, idx) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={`Show card ${idx + 1}`}
+                      onClick={() => setCardIndex(idx)}
+                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                        idx === cardIndex ? 'w-5 bg-[#007f66]' : 'w-1.5 bg-slate-300'
+                      }`}
+                    />
                   ))}
                 </div>
+              )}
+            </div>
+          </div>
+        )}
 
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder={
-                    isMl
-                      ? 'ഓർഡർ #, പേര്, ഫോൺ, സാധനങ്ങൾ തിരയുക...'
-                      : 'Search grocery #, customer, phone, or address...'
-                  }
-                  className="h-9 w-full md:w-72 px-3 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </div>
+        {/* TAB 2: GROCERY ORDERS ONLY */}
+        {activeTab === 'orders' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-base font-black text-slate-900">
+                Grocery Orders ({openGroceryOrders.length})
+              </h1>
+              <span
+                className={`text-[10.5px] font-black px-2.5 py-1 rounded-full ${
+                  isOnline
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {isOnline ? 'ONLINE' : 'OFFLINE'}
+              </span>
             </div>
 
-            {/* Daily Mart Grocery-Only Orders List */}
-            {filteredOrders.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2 shadow-2xs">
-                <p className="text-sm font-extrabold text-slate-900">
-                  {isMl
-                    ? 'ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി ഓർഡറുകൾ കാത്തിരിക്കുന്നു'
-                    : 'Waiting for Daily Mart Grocery orders'}
-                </p>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  {isMl
-                    ? 'ഡെയ്‌ലി മാർട്ടിൽ പുതിയ ഗ്രോസറി ഓർഡർ വരുമ്പോൾ ഉടൻ ഇവിടെ കാണാം. സ്റ്റോർ ഉൽപ്പന്നങ്ങൾ ഇതിൽ ഉൾപ്പെടുത്തിയിട്ടില്ല.'
-                    : 'Only Daily Mart Grocery orders appear here. Store merchandise and repair bookings are excluded.'}
+            {!isOnline && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 font-semibold">
+                You are currently <strong>OFFLINE</strong>. Slide <strong>GO ONLINE</strong> below
+                to accept and receive live Daily Mart grocery orders.
+              </div>
+            )}
+
+            {openGroceryOrders.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-1.5">
+                <p className="text-3xl">🛒</p>
+                <p className="text-sm font-black text-slate-800">No Active Grocery Orders</p>
+                <p className="text-xs text-slate-500">
+                  New Daily Mart grocery orders will appear here automatically.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {filteredOrders.map(order => {
-                  const key = String(order.docId || order.id || order.orderId);
-                  const stage = resolveOrderStage(order);
-                  const itemsText =
-                    order.groceryItemsSummary ||
-                    `${order.productName || 'Daily Mart Grocery'}${
-                      order.quantity > 1 ? ` × ${order.quantity}` : ''
-                    }`;
-                  const weightInfo = String(order.unitLabel || '').trim();
-                  const isCod =
-                    order.paymentMethod === 'COD' || order.paymentStatus === 'COD Pending';
-                  const busy = updatingKey === key;
+              openGroceryOrders.map(order => {
+                const orderKey = String(order.orderId || order.id);
+                const stage = resolveOrderStage(order);
+                const items = parseGrocerySummaryToBillItems(
+                  order.groceryItemsSummary,
+                  order.productName,
+                  Number(order.productPrice || order.price || 0),
+                  Number(order.quantity || 1)
+                );
+                const deliveryCharge = Number(order.deliveryCharge || 0);
+                const grandTotal = Number(order.price || order.productPrice || 0);
+                const isCod = order.paymentMethod === 'COD';
+                const isCodCollected =
+                  order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
+                const busy = busyOrderKey === orderKey;
+                const cleanPhone = String(order.phoneNumber || '').replace(/\D/g, '');
 
-                  return (
-                    <article
-                      key={key}
-                      className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3.5 shadow-2xs"
-                    >
-                      {/* Top Header: Order #, Stage, Amount */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 flex-wrap">
-                            <span className="text-slate-900 font-extrabold tabular-nums">
-                              #{order.orderId}
+                return (
+                  <div
+                    key={orderKey}
+                    className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
+                  >
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-black text-sm text-slate-900">Order #{orderKey}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {formatDateTime(order.createdAt)}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
+                          stage === 'out_for_delivery'
+                            ? 'bg-sky-100 text-sky-800'
+                            : stage === 'picked_up'
+                              ? 'bg-indigo-100 text-indigo-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {stage.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+
+                    <div className="p-4 space-y-3 text-xs">
+                      {/* Grocery Items & Weights */}
+                      <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-1.5">
+                        <p className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+                          Grocery Items ({items.length})
+                        </p>
+                        {items.map((item, idx) => (
+                          <div
+                            key={`${orderKey}_item_${idx}`}
+                            className="flex items-start justify-between gap-2 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800 break-words">
+                              {item.name}
+                              {item.unitLabel ? ` (${item.unitLabel})` : ''}
+                              {item.quantity > 1 ? ` × ${item.quantity}` : ''}
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-[#0e7a3d] font-extrabold">
-                              {isMl ? 'ഡെയ്‌ലി മാർട്ട്' : 'Daily Mart Grocery'}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span
-                              className={
-                                stage === 'delivered'
-                                  ? 'text-emerald-700 font-extrabold'
-                                  : stage === 'out_for_delivery'
-                                    ? 'text-indigo-700 font-extrabold'
-                                    : stage === 'picked_up'
-                                      ? 'text-sky-700 font-extrabold'
-                                      : 'text-amber-700 font-extrabold'
-                              }
-                            >
-                              {stage === 'delivered'
-                                ? isMl
-                                  ? 'ഡെലിവർ ചെയ്തു'
-                                  : 'Delivered'
-                                : stage === 'out_for_delivery'
-                                  ? isMl
-                                    ? 'ഡെലിവറിക്ക് പുറപ്പെട്ടു'
-                                    : 'Out for Delivery'
-                                  : stage === 'picked_up'
-                                    ? isMl
-                                      ? 'പിക്കപ്പ് ചെയ്തു'
-                                      : 'Picked Up'
-                                    : isMl
-                                      ? 'പിക്കപ്പിന് തയ്യാർ'
-                                      : 'Ready for Pickup'}
+                            <span className="font-black text-slate-900 shrink-0 tabular-nums">
+                              ₹{Number(item.amount || 0).toLocaleString('en-IN')}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                            {order.createdAt ? new Date(order.createdAt).toLocaleString() : ''}
-                          </p>
+                        ))}
+                        <div className="pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-slate-600">Delivery Charge</span>
+                          <span className="font-black text-[#007f66] tabular-nums">
+                            {deliveryCharge > 0 ? `₹${deliveryCharge}` : 'FREE'}
+                          </span>
                         </div>
-
-                        <div className="text-right shrink-0">
-                          <p className="text-lg font-extrabold text-slate-900 tabular-nums">
-                            ₹{Number(order.price || 0)}
-                          </p>
-                          <p
-                            className={`text-[11px] font-extrabold tabular-nums ${
-                              order.paymentStatus === 'Paid' ||
-                              order.paymentStatus === 'COD Collected / Paid'
-                                ? 'text-emerald-700'
-                                : 'text-amber-700'
-                            }`}
-                          >
-                            {isCod && stage !== 'delivered'
-                              ? `Collect COD ₹${Number(order.price || 0)}`
-                              : order.paymentStatus || (isCod ? 'COD' : 'Paid')}
-                          </p>
+                        <div className="flex items-center justify-between text-xs font-black">
+                          <span>Total Bill</span>
+                          <span className="tabular-nums">
+                            ₹{grandTotal.toLocaleString('en-IN')} ·{' '}
+                            <span className={isCod ? 'text-amber-700' : 'text-emerald-700'}>
+                              {isCod ? (isCodCollected ? 'COD Paid' : 'COD Collect') : 'Paid'}
+                            </span>
+                          </span>
                         </div>
                       </div>
 
-                      {/* Grocery Items & Drop Recipient Card */}
-                      <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2 text-xs">
+                      {/* Customer Address & Call */}
+                      <div className="rounded-xl bg-sky-50/70 border border-sky-100 p-3 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                              {isMl ? 'കസ്റ്റമർ & ഡെലിവറി സ്ഥലം' : 'Customer & Drop Details'}
-                            </p>
-                            <p className="text-sm font-extrabold text-slate-900 truncate">
-                              {order.customerName}
-                            </p>
-                          </div>
-                          {order.phoneNumber && (
+                          <p className="font-black text-slate-900">
+                            {order.customerName || 'Customer'}
+                          </p>
+                          {cleanPhone && (
                             <a
-                              href={`tel:${order.phoneNumber}`}
-                              className="h-9 px-3 rounded-lg bg-[#0e7a3d] hover:bg-[#0b6331] text-white font-extrabold inline-flex items-center gap-1.5 tabular-nums shrink-0"
+                              href={`tel:${cleanPhone}`}
+                              className="px-2.5 py-1 rounded-lg bg-[#007f66] text-white text-[11px] font-bold shrink-0"
                             >
-                              {isMl ? 'വിളിക്കുക' : 'Call'} {order.phoneNumber}
+                              Call
                             </a>
                           )}
                         </div>
-
-                        <div className="pt-2 border-t border-slate-200 space-y-0.5">
-                          <p className="font-bold text-slate-900">{itemsText}</p>
-                          {(weightInfo || Number(order.quantity || 1) > 0) && (
-                            <p className="text-[11px] font-semibold text-emerald-800 tabular-nums">
-                              {weightInfo ? `${weightInfo} · ` : ''}
-                              {`${Number(order.quantity || 1)} ${
-                                Number(order.quantity || 1) === 1 ? 'pack' : 'packs'
-                              }`}
-                            </p>
-                          )}
-                        </div>
+                        <p className="text-slate-700 leading-snug break-words">
+                          {order.address || 'No address provided'}
+                          {order.pincode ? ` - ${order.pincode}` : ''}
+                        </p>
                       </div>
 
-                      {/* Step-by-Step Pickup -> Customer Drop Route Card */}
-                      <PorterRouteCard
-                        mode="delivery"
-                        stage={
-                          stage === 'delivered'
-                            ? 'delivered'
-                            : stage === 'out_for_delivery'
-                              ? 'on_the_way'
-                              : stage === 'picked_up'
-                                ? 'picked_up'
-                                : 'pending'
-                        }
-                        pickupLabel={isMl ? 'ഡെയ്‌ലി മാർട്ട് ഹബ് പിക്കപ്പ്' : 'Daily Mart Hub Pickup'}
-                        pickupAddress={order.pickupAddress || hubAddress}
-                        pickupLat={order.pickupLat || paymentSettings.pickupLat}
-                        pickupLng={order.pickupLng || paymentSettings.pickupLng}
-                        dropLabel={isMl ? 'കസ്റ്റമർ ഡ്രോപ്പ് വിലാസം' : 'Customer Drop Location'}
-                        dropAddress={order.address || 'Address pending'}
-                        dropPincode={order.pincode}
-                        dropLat={order.dropLat}
-                        dropLng={order.dropLng}
-                        partnerLat={order.partnerLat}
-                        partnerLng={order.partnerLng}
-                        pickedUpAt={order.pickedUpAt}
-                        lastTrackedAt={order.lastTrackedAt}
-                        isMl={isMl}
-                        interactive
-                        busy={busy}
-                        onMarkPickedUp={() => handleDeliveryStageUpdate(order, 'picked_up')}
-                        onSimulateGps={() => handleSimulatePartnerGps(order)}
-                      />
-
-                      {/* Sequential Primary Action Controls */}
-                      <div className="grid grid-cols-3 gap-2 pt-0.5">
-                        <button
-                          type="button"
-                          disabled={busy || stage !== 'pending'}
-                          onClick={() => handleDeliveryStageUpdate(order, 'picked_up')}
-                          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${
-                            stage === 'pending'
-                              ? 'bg-[#0284c7] hover:bg-[#0369a1] text-white shadow-xs'
-                              : 'bg-sky-50 text-sky-700 border border-sky-200 opacity-75'
-                          }`}
-                        >
-                          {stage === 'pending'
-                            ? isMl
-                              ? '1. പിക്കപ്പ്'
-                              : '1. Picked Up'
-                            : isMl
-                              ? '✓ പിക്കപ്പ്'
-                              : '✓ Picked Up'}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busy || stage === 'out_for_delivery' || stage === 'delivered'}
-                          onClick={() => handleDeliveryStageUpdate(order, 'out_for_delivery')}
-                          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${
-                            stage === 'picked_up'
-                              ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-                              : stage === 'out_for_delivery' || stage === 'delivered'
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 opacity-75'
-                                : 'bg-slate-100 text-slate-500'
-                          }`}
-                        >
-                          {stage === 'out_for_delivery' || stage === 'delivered'
-                            ? isMl
-                              ? '✓ യാത്രയിൽ'
-                              : '✓ On Route'
-                            : isMl
-                              ? '2. പുറപ്പെട്ടു'
-                              : '2. On Route'}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busy || stage === 'delivered'}
-                          onClick={() => handleDeliveryStageUpdate(order, 'delivered')}
-                          className={`min-h-[42px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${
-                            stage === 'out_for_delivery'
-                              ? 'bg-[#0e7a3d] hover:bg-[#0b6331] text-white shadow-xs'
-                              : stage === 'delivered'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-500'
-                          }`}
-                        >
-                          {stage === 'delivered'
-                            ? isMl
-                              ? '✓ ഡെലിവർ'
-                              : '✓ Delivered'
-                            : isMl
-                              ? '3. ഡെലിവർ'
-                              : '3. Delivered'}
-                        </button>
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap gap-2">
+                        {stage === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busy || !isOnline}
+                            onClick={() =>
+                              handleOrderUpdate(
+                                order,
+                                {
+                                  deliveryPartnerName: activeRider.name,
+                                  deliveryPartnerPhone: activeRider.phone,
+                                  deliveryBoyStatus: 'picked_up',
+                                  deliveryStatus: 'shipped',
+                                  pickedUpAt: new Date().toISOString(),
+                                },
+                                `Order #${orderKey} picked up!`
+                              )
+                            }
+                            className="flex-1 h-10 rounded-xl bg-[#007f66] hover:bg-[#006b56] disabled:opacity-50 text-white font-black text-xs cursor-pointer"
+                          >
+                            {busy ? 'Updating...' : 'Accept & Pick Up'}
+                          </button>
+                        )}
+                        {stage === 'picked_up' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleOrderUpdate(
+                                order,
+                                {
+                                  deliveryBoyStatus: 'out_for_delivery',
+                                  deliveryStatus: 'shipped',
+                                },
+                                `Order #${orderKey} out for delivery!`
+                              )
+                            }
+                            className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
+                          >
+                            {busy ? 'Updating...' : 'Out for Delivery'}
+                          </button>
+                        )}
+                        {stage === 'out_for_delivery' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleOrderUpdate(
+                                order,
+                                {
+                                  deliveryBoyStatus: 'delivered',
+                                  deliveryStatus: 'delivered',
+                                  status: 'completed',
+                                  deliveredAt: new Date().toISOString(),
+                                  ...(isCod ? { paymentStatus: 'COD Collected / Paid' } : {}),
+                                },
+                                `Order #${orderKey} delivered!`
+                              )
+                            }
+                            className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
+                          >
+                            {busy ? 'Updating...' : isCod ? 'Mark Delivered & COD Paid' : 'Mark Delivered'}
+                          </button>
+                        )}
                       </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        ) : null}
-
-        {/* Porter-Style Partner Dashboard Grid (Ledger + Rewards + Incentives + Docs + Noticeboard) */}
-        <section
-          aria-label="Partner Overview and Ledger"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
-        >
-          {/* Left Column: Ledger Card + Pending Duty Notice */}
-          <div className="lg:col-span-6 space-y-4">
-            {/* White Outer Card Container */}
-            <div className="bg-white rounded-2xl p-3 shadow-2xs border border-slate-200/70">
-              {/* Inner Dark Navy Ledger Card */}
-              <div className="bg-[#1b2230] text-white rounded-2xl p-4 sm:p-5 space-y-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div
-                      className={`font-display font-extrabold tabular-nums tracking-tight leading-none flex items-baseline gap-0.5 ${
-                        isNegativeLedger ? 'text-[#f43f5e]' : 'text-emerald-400'
-                      }`}
-                    >
-                      {splitLedger.sign && (
-                        <span className="text-2xl sm:text-3xl mr-1">{splitLedger.sign}</span>
-                      )}
-                      <span className="text-3xl sm:text-4xl">₹{splitLedger.whole}</span>
-                      <span className="text-lg sm:text-xl opacity-90">.{splitLedger.dec}</span>
                     </div>
-                    <p className="text-xs sm:text-sm font-semibold text-slate-200 mt-1.5">
-                      {isMl ? 'ലെഡ്ജർ ബാലൻസ്' : 'Ledger Balance'}
-                    </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setLedgerHistoryOpen(true)}
-                    aria-label="View Ledger History"
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer shrink-0"
-                  >
-                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 18l6-6-6-6" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div className="border-t border-dashed border-white/15" />
-
-                <button
-                  type="button"
-                  onClick={openSettleModal}
-                  className={`w-full h-11 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-[0.99] cursor-pointer shadow-sm ${
-                    isNegativeLedger
-                      ? 'bg-[#dc143c] hover:bg-[#be123c] text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  }`}
-                >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
-                    <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
-                  </svg>
-                  <span>
-                    {isNegativeLedger
-                      ? isMl
-                        ? 'സെറ്റിൽ / റീചാർജ് ചെയ്യുക'
-                        : 'Settle / Recharge'
-                      : isMl
-                        ? 'ബാലൻസ് ₹0.00 · റീചാർജ്'
-                        : 'Wallet Settled · Add Funds'}
-                  </span>
-                </button>
-              </div>
-
-              {/* Low Balance Warning / Clear Confirmation Strip */}
-              {isNegativeLedger ? (
-                <button
-                  type="button"
-                  onClick={openSettleModal}
-                  className="w-full mt-2 bg-[#fdf2f4] hover:bg-rose-100/80 text-[#be123c] rounded-xl px-3.5 py-2.5 text-xs font-extrabold flex items-center gap-2 transition cursor-pointer text-left"
-                >
-                  <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" fill="currentColor">
-                    <path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z" />
-                  </svg>
-                  <span>
-                    {isMl
-                      ? 'കുറഞ്ഞ ബാലൻസ് · ഉടൻ സെറ്റിൽ / റീചാർജ് ചെയ്യുക'
-                      : 'Low balance · Settle / recharge now'}
-                  </span>
-                </button>
-              ) : (
-                <div className="mt-2 bg-emerald-50 text-emerald-800 rounded-xl px-3.5 py-2 text-xs font-extrabold flex items-center justify-between gap-2">
-                  <span>
-                    {isMl
-                      ? '✓ കമ്മീഷൻ കുടിശ്ശിക ഇല്ല · ഡെലിവറിക്ക് തയ്യാർ'
-                      : '✓ Commission cleared (₹0.00) · Ready for Daily Mart trips'}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Offline Duty Prompt Card (Clearly explains pending Grocery orders waiting) */}
-            {!isOnline && (
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    {isMl ? 'ഡ്യൂട്ടി സ്റ്റാറ്റസ് · ഓഫ്‌ലൈൻ' : 'Duty Status · Offline'}
-                  </p>
-                  <p className="text-sm font-extrabold text-slate-900 mt-0.5">
-                    {stats.pending > 0
-                      ? isMl
-                        ? `${stats.pending} ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി ഓർഡർ പിക്കപ്പിനായി കാത്തിരിക്കുന്നു`
-                        : `${stats.pending} Daily Mart Grocery ${
-                            stats.pending === 1 ? 'order is' : 'orders are'
-                          } waiting for pickup`
-                      : isMl
-                        ? 'ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി ഓർഡറുകൾ ലഭിക്കാൻ താഴെ GO ONLINE സ്ലൈഡ് ചെയ്യുക'
-                        : 'Slide GO ONLINE below to receive Daily Mart Grocery trips'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleDutyOnline(true)}
-                  className="h-10 px-3.5 rounded-xl bg-[#0e7a3d] hover:bg-[#0b6331] text-white text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {isMl ? 'ഓൺലൈൻ' : 'Go Online'}
-                </button>
-              </div>
+                );
+              })
             )}
-
-            {/* Rewards Program Banner Card */}
-            <button
-              type="button"
-              onClick={() => setRewardsModalOpen(true)}
-              className="w-full text-left bg-gradient-to-r from-[#1e1b3a] via-[#1b2234] to-[#111827] text-white rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-sm hover:opacity-95 transition cursor-pointer overflow-hidden"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-16 h-14 rounded-xl bg-gradient-to-br from-violet-500/30 to-indigo-600/30 border border-violet-400/20 flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 48 48" className="w-11 h-11">
-                    <path d="M16 10h16v10a8 8 0 0 1-16 0V10z" fill="#a78bfa" />
-                    <path d="M11 12h5v6a4 4 0 0 1-5-4v-2zm21 0h5v2a4 4 0 0 1-5 4v-6z" fill="#c4b5fd" />
-                    <rect x="21" y="27" width="6" height="6" fill="#ddd6fe" />
-                    <rect x="15" y="33" width="18" height="4" rx="2" fill="#f59e0b" />
-                  </svg>
-                </div>
-                <div className="min-w-0">
-                  <p className="font-display text-sm sm:text-base font-extrabold leading-snug">
-                    {isMl ? 'ഡെയ്‌ലി മാർട്ട് പാർട്ണർ റിവാർഡ്സ്' : 'Amal Partner Rewards Program'}
-                  </p>
-                  <p className="text-[11px] text-violet-200 font-semibold mt-0.5 tabular-nums">
-                    {isMl
-                      ? `പൂർത്തിയാക്കിയ ട്രിപ്പുകൾ: ${stats.delivered}`
-                      : `${stats.delivered} completed Daily Mart trips`}
-                  </p>
-                </div>
-              </div>
-              <svg viewBox="0 0 24 24" className="w-5 h-5 text-white/80 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 18l6-6-6-6" />
-              </svg>
-            </button>
           </div>
+        )}
 
-          {/* Right Column: Incentives + Pending Docs + Noticeboard */}
-          <div className="lg:col-span-6 space-y-4">
-            {/* Incentives Card */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-4">
-              <p className="text-sm sm:text-base font-semibold text-slate-900 leading-snug max-w-[68%]">
-                {isMl
-                  ? 'നിങ്ങളുടെ ഇൻസെന്റീവ് വിശദാംശങ്ങൾ ഇവിടെ പരിശോധിക്കൂ!'
-                  : 'Check the details of your Daily Mart incentives here!'}
+        {/* TAB 3: EARNINGS (Strictly live from delivered Grocery orders — starts at ₹0) */}
+        {activeTab === 'earnings' && (
+          <div className="space-y-3">
+            <h1 className="text-base font-black text-slate-900">Earnings Summary</h1>
+
+            <div className="rounded-2xl bg-gradient-to-r from-[#007f66] to-[#005f4c] text-white p-5 shadow-md">
+              <p className="text-xs font-bold text-white/80 uppercase tracking-wider">
+                Total Delivery Earnings
               </p>
-              <button
-                type="button"
-                onClick={() => setIncentivesModalOpen(true)}
-                className="h-10 px-4 rounded-full bg-[#e8f0fe] hover:bg-[#d2e3fc] text-[#1a56db] text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition"
-              >
-                {isMl ? 'കൂടുതൽ അറിയുക' : 'Read more'}
-              </button>
-            </div>
-
-            {/* Pending Documents / KYC Status Card */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-slate-900">
-                  {currentLedger.docsUploaded
-                    ? isMl
-                      ? 'രേഖകൾ പരിശോധിച്ചു'
-                      : 'Partner KYC Verified'
-                    : isMl
-                      ? 'ബാക്കിയുള്ള രേഖകൾ'
-                      : 'Pending documents'}
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                  {currentLedger.docsUploaded
-                    ? isMl
-                      ? 'എല്ലാ ഡ്രൈവിംഗ് ലൈസൻസ് & RC രേഖകളും സമർപ്പിച്ചു.'
-                      : 'DL & vehicle RC documents submitted and active.'
-                    : isMl
-                      ? 'സസ്പെൻഷൻ ഒഴിവാക്കാൻ രേഖകൾ അപ്‌ലോഡ് ചെയ്യുക.'
-                      : 'Upload pending documents now to keep account active.'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setDocsModalOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 min-w-[64px] min-h-[48px] px-2 py-1 rounded-xl hover:bg-blue-50 text-[#1d4ed8] font-bold text-xs cursor-pointer shrink-0"
-              >
-                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-                  <path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 14a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z" />
-                </svg>
-                <span>
-                  {currentLedger.docsUploaded
-                    ? isMl
-                      ? 'കാണുക'
-                      : 'View'
-                    : isMl
-                      ? 'അപ്‌ലോഡ്'
-                      : 'Upload'}
-                </span>
-              </button>
-            </div>
-
-            {/* Noticeboard Card with Clean Malayalam + English Referral Visual */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs space-y-3">
-              <h2 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'നോട്ടീസ്ബോർഡ്' : 'Noticeboard'}
-              </h2>
-
-              <div className="rounded-2xl bg-gradient-to-br from-[#0057ff] via-[#0044e0] to-[#002db3] text-white p-4 sm:p-5 relative overflow-hidden">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="space-y-2 z-10 max-w-[72%]">
-                    <span className="inline-block bg-white text-[#003cc7] font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow-xs">
-                      {isMl ? 'വമ്പൻ റഫറൽ ബോണസ്!' : 'Daily Mart Referral Bonus!'}
-                    </span>
-                    <p className="text-xs sm:text-sm font-extrabold leading-relaxed text-white">
-                      {isMl
-                        ? 'സുഹൃത്തുക്കളെ റഫർ ചെയ്ത് ₹1,000 വരെ നേടൂ — ഡെയ്‌ലി മാർട്ട് എക്സ്പ്രസ് ഡെലിവറി!'
-                        : 'Refer a fellow delivery partner and earn up to ₹1,000 bonus on Daily Mart Express trips!'}
-                    </p>
-                  </div>
-
-                  {/* Clean Vector Scooter/Delivery Icon */}
-                  <div className="shrink-0 opacity-95">
-                    <svg viewBox="0 0 80 64" className="w-20 h-16">
-                      <rect x="8" y="18" width="24" height="18" rx="4" fill="#38bdf8" />
-                      <circle cx="22" cy="50" r="7" fill="#0f172a" stroke="#e2e8f0" strokeWidth="2.5" />
-                      <circle cx="60" cy="50" r="7" fill="#0f172a" stroke="#e2e8f0" strokeWidth="2.5" />
-                      <path d="M18 44h28l8-16h8l4 16" fill="none" stroke="#facc15" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      {/* Fixed Bottom Swipe / Slide "GO ONLINE" Bar */}
-      <SwipeDutySlider
-        isOnline={isOnline}
-        isMl={isMl}
-        pendingCount={stats.pending}
-        onToggleOnline={handleToggleDutyOnline}
-      />
-
-      {/* Hamburger Drawer (Partner Switcher, Language, Role Portals — Keeps Main Screen Clean) */}
-      {menuOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex"
-          onClick={() => setMenuOpen(false)}
-        >
-          <aside
-            className="w-80 max-w-[85vw] bg-white h-full shadow-2xl p-5 flex flex-col justify-between overflow-y-auto"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0e7a3d]">
-                    {isMl ? 'പാർട്ണർ മെനു' : 'Partner Menu'}
-                  </p>
-                  <p className="text-base font-extrabold text-slate-900">
-                    {activePartnerProfile.name}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen(false)}
-                  className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  {isMl ? 'ഡെലിവറി പാർട്ണറെ തിരഞ്ഞെടുക്കുക' : 'Active Delivery Partner'}
-                </p>
-                <div className="space-y-1.5">
-                  {riders.map(r => {
-                    const selected = !showAllPartnersFeed && activePartnerProfile.id === r.id;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => {
-                          handleSelectPartner(r.id);
-                          setMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between cursor-pointer ${
-                          selected
-                            ? 'bg-[#0e7a3d] text-white'
-                            : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                        }`}
-                      >
-                        <span>{r.name}</span>
-                        <span className="opacity-80">{r.vehicle || '2 Wheeler'}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleSelectPartner('all');
-                      setMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
-                      showAllPartnersFeed
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    }`}
-                  >
-                    {isMl ? 'എല്ലാ പാർട്ണർമാരുടെയും ഫീഡ്' : 'All Partners Fleet Feed'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2 pt-2 border-t border-slate-200">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  {isMl ? 'ഭാഷ (Language)' : 'Language'}
-                </p>
-                <LanguageSelector />
-              </div>
-            </div>
-
-            <p className="text-[11px] text-slate-400 font-semibold pt-4">
-              {isMl ? 'ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി മാത്രം' : 'Amal Daily Mart Grocery Dispatch'}
-            </p>
-          </aside>
-        </div>
-      )}
-
-      {/* Partner Profile Modal (Strictly Partner Account Details) */}
-      {profileModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setProfileModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'ഡെലിവറി പാർട്ണർ പ്രൊഫൈൽ' : 'Delivery Partner Profile'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setProfileModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-extrabold text-sm text-slate-900">{activePartnerProfile.name}</p>
-                <span className="font-bold text-amber-600 tabular-nums">★ {currentLedger.rating.toFixed(1)}</span>
-              </div>
-              <p className="text-slate-600 tabular-nums">
-                {isMl ? 'ഫോൺ' : 'Partner Phone'}: {activePartnerProfile.phone || 'Registered Rider'}
+              <p className="text-3xl font-black mt-1 tabular-nums">
+                ₹{earningsStats.totalEarnings.toLocaleString('en-IN')}
               </p>
-              <p className="text-slate-600">
-                {isMl ? 'ഹബ്' : 'Assigned Hub'}: {hubAddress}
+              <p className="text-xs text-white/85 mt-1">
+                From {earningsStats.totalTrips} delivered grocery{' '}
+                {earningsStats.totalTrips === 1 ? 'order' : 'orders'}
               </p>
-              <div className="pt-1.5 border-t border-slate-200">
-                <label className="block font-bold text-slate-700 mb-1">
-                  {isMl ? 'പാർട്ണർ / ഫീഡ് മാറ്റുക' : 'Switch Partner / Feed Mode'}
-                </label>
-                <select
-                  value={showAllPartnersFeed ? 'all' : activePartnerProfile.id}
-                  onChange={e => handleSelectPartner(e.target.value)}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800"
-                >
-                  {riders.map(r => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.vehicle || '2 Wheeler'})
-                    </option>
-                  ))}
-                  <option value="all">
-                    {isMl ? 'എല്ലാ പാർട്ണർമാരുടെയും ഫീഡ്' : 'All Partners Fleet Feed'}
-                  </option>
-                </select>
-              </div>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {isMl ? 'വാഹന തരം' : 'Vehicle Type'}
-                </label>
-                <input
-                  type="text"
-                  value={editVehicleType}
-                  onChange={e => setEditVehicleType(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {isMl ? 'വാഹന നമ്പർ' : 'Vehicle Registration Number'}
-                </label>
-                <input
-                  type="text"
-                  value={editVehicleReg}
-                  onChange={e => setEditVehicleReg(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 font-semibold uppercase"
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSavePartnerVehicle}
-              className="w-full h-11 rounded-xl bg-[#0e7a3d] hover:bg-[#0b6331] text-white font-extrabold text-sm cursor-pointer"
-            >
-              {isMl ? 'പ്രൊഫൈൽ സേവ് ചെയ്യുക' : 'Save Partner Details'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Settle / Recharge Commission Modal */}
-      {settleModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSettleModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'കമ്മീഷൻ സെറ്റിൽ / റീചാർജ്' : 'Settle / Recharge Ledger'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSettleModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="bg-[#1b2230] text-white rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-300 font-semibold">
-                  {isMl ? 'നിലവിലെ ലെഡ്ജർ ബാലൻസ്' : 'Current Ledger Balance'}
-                </p>
-                <p
-                  className={`text-2xl font-extrabold tabular-nums mt-0.5 ${
-                    isNegativeLedger ? 'text-[#f43f5e]' : 'text-emerald-400'
-                  }`}
-                >
-                  {splitLedger.sign}₹{splitLedger.whole}.{splitLedger.dec}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <p className="text-[11px] font-bold text-slate-500">Today&apos;s Earnings</p>
+                <p className="text-xl font-black text-slate-900 mt-1 tabular-nums">
+                  ₹{earningsStats.todayEarnings.toLocaleString('en-IN')}
                 </p>
               </div>
-              {isNegativeLedger && (
-                <button
-                  type="button"
-                  onClick={() => handleConfirmSettle(true)}
-                  className="h-10 px-3.5 rounded-xl bg-[#dc143c] hover:bg-[#be123c] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
-                >
-                  {isMl ? '₹0.00 ആക്കുക' : `Clear ₹${Math.abs(currentLedger.balance).toFixed(2)}`}
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <label className="block font-bold text-slate-700">
-                {isMl ? 'റീചാർജ് / സെറ്റിൽ തുക (₹)' : 'Settlement / Top-up Amount (₹)'}
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="1"
-                value={settleAmountInput}
-                onChange={e => setSettleAmountInput(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-extrabold tabular-nums"
-              />
-              <div className="flex items-center gap-2">
-                {isNegativeLedger && (
-                  <button
-                    type="button"
-                    onClick={() => setSettleAmountInput(Math.abs(currentLedger.balance).toFixed(2))}
-                    className="h-8 px-3 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer"
-                  >
-                    Exact Due ₹{Math.abs(currentLedger.balance).toFixed(2)}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSettleAmountInput('100')}
-                  className="h-8 px-3 rounded-lg bg-slate-100 text-slate-800 font-bold cursor-pointer"
-                >
-                  +₹100
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettleAmountInput('250')}
-                  className="h-8 px-3 rounded-lg bg-slate-100 text-slate-800 font-bold cursor-pointer"
-                >
-                  +₹250
-                </button>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <p className="text-[11px] font-bold text-slate-500">Today&apos;s Trips</p>
+                <p className="text-xl font-black text-slate-900 mt-1 tabular-nums">
+                  {earningsStats.todayTrips}
+                </p>
               </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleConfirmSettle(false)}
-              className="w-full h-11 rounded-xl bg-[#0e7a3d] hover:bg-[#0b6331] text-white font-extrabold text-sm cursor-pointer"
-            >
-              {isMl ? 'സെറ്റിൽമെന്റ് സ്ഥിരീകരിക്കുക' : 'Confirm Settlement / Recharge'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Ledger History Modal */}
-      {ledgerHistoryOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setLedgerHistoryOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl max-h-[80vh] overflow-y-auto"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'ലെഡ്ജർ ഇടപാടുകൾ' : 'Commission & Ledger History'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setLedgerHistoryOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-              {currentLedger.entries.map(entry => (
-                <div key={entry.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-900 truncate">{entry.label}</p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      {new Date(entry.date).toLocaleString()}
-                    </p>
-                  </div>
-                  <span
-                    className={`font-extrabold tabular-nums shrink-0 ${
-                      entry.amount < 0 ? 'text-rose-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    {entry.amount < 0 ? `−₹${Math.abs(entry.amount).toFixed(2)}` : `+₹${entry.amount.toFixed(2)}`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Rewards / Incentives / Docs / Notifications / SOS / Support Modals */}
-      {rewardsModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setRewardsModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-3 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'പാർട്ണർ റിവാർഡ്സ്' : 'Amal Partner Rewards Program'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRewardsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {isMl
-                ? `നിങ്ങൾ ഇതുവരെ ${stats.delivered} ഡെയ്‌ലി മാർട്ട് ഗ്രോസറി ഓർഡറുകൾ വിജയകരമായി ഡെലിവർ ചെയ്തിട്ടുണ്ട്.`
-                : `You have completed ${stats.delivered} Daily Mart Grocery deliveries. Complete 10 weekly grocery deliveries with 4.8+ rating to unlock Gold Partner bonus perks.`}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {incentivesModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIncentivesModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-3 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'ഇൻസെന്റീവ് സ്ലാബുകൾ' : 'Daily Mart Grocery Incentives'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIncentivesModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold">5 Daily Mart Grocery Trips / Day</span>
-                <span className="font-extrabold text-[#0e7a3d] tabular-nums">+₹120 Bonus</span>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <p className="text-[11px] font-bold text-slate-500">COD Collected</p>
+                <p className="text-lg font-black text-amber-700 mt-1 tabular-nums">
+                  ₹{earningsStats.codCollectedTotal.toLocaleString('en-IN')}
+                </p>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold">10 Daily Mart Grocery Trips / Day</span>
-                <span className="font-extrabold text-[#0e7a3d] tabular-nums">+₹300 Bonus</span>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <p className="text-[11px] font-bold text-slate-500">Online Paid Orders</p>
+                <p className="text-lg font-black text-emerald-700 mt-1 tabular-nums">
+                  ₹{earningsStats.onlinePaidTotal.toLocaleString('en-IN')}
+                </p>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {docsModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setDocsModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'പാർട്ണർ രേഖകൾ (KYC)' : 'Partner KYC Documents'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDocsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              {isMl
-                ? 'ഡ്രൈവിംഗ് ലൈസൻസ് & വാഹന RC രേഖകൾ സ്ഥിരീകരിക്കുക.'
-                : 'Driving License & Vehicle Registration verification status for Amal Daily Mart dispatch.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                updatePartnerLedger(prev => ({ ...prev, docsUploaded: true }));
-                setDocsModalOpen(false);
-                showNotice(isMl ? 'രേഖകൾ അപ്‌ലോഡ് ചെയ്തു' : 'KYC documents marked verified');
-              }}
-              className="w-full h-11 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-extrabold text-sm cursor-pointer"
-            >
-              {currentLedger.docsUploaded
-                ? isMl
-                  ? '✓ രേഖകൾ സ്ഥിരീകരിച്ചു'
-                  : '✓ Documents Verified'
-                : isMl
-                  ? 'രേഖകൾ സമർപ്പിക്കുക'
-                  : 'Submit & Verify Documents'}
-            </button>
-          </div>
-        </div>
-      )}
+        {/* TAB 4: HISTORY (Completed Grocery orders) */}
+        {activeTab === 'history' && (
+          <div className="space-y-3">
+            <h1 className="text-base font-black text-slate-900">
+              Delivery History ({deliveredOrders.length})
+            </h1>
 
-      {notificationsOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setNotificationsOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-3 shadow-2xl max-h-[80vh] overflow-y-auto"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'ഗ്രോസറി അലേർട്ടുകൾ' : 'Daily Mart Dispatch Alerts'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setNotificationsOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            {isNegativeLedger && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-bold">
-                Ledger balance due: {splitLedger.sign}₹{splitLedger.whole}.{splitLedger.dec}. Tap Settle / Recharge to clear.
+            {deliveredOrders.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-1.5">
+                <p className="text-3xl">📋</p>
+                <p className="text-sm font-black text-slate-800">No Completed Deliveries Yet</p>
+                <p className="text-xs text-slate-500">
+                  Delivered Daily Mart grocery orders will appear here.
+                </p>
               </div>
-            )}
-            {pendingGroceryNotifications.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">
-                {isMl ? 'പുതിയ ഗ്രോസറി പിക്കപ്പ് അലേർട്ടുകളില്ല' : 'No new grocery pickup alerts right now.'}
-              </p>
             ) : (
-              <div className="space-y-2">
-                {pendingGroceryNotifications.map(o => (
+              deliveredOrders.map(order => {
+                const orderKey = String(order.orderId || order.id);
+                const deliveryCharge = Number(order.deliveryCharge || 0);
+                const grandTotal = Number(order.price || order.productPrice || 0);
+                return (
                   <div
-                    key={String(o.docId || o.orderId)}
-                    className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between gap-2"
+                    key={orderKey}
+                    className="bg-white rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-extrabold text-slate-900 truncate">
-                        Grocery #{o.orderId} · {o.customerName}
+                      <p className="font-black text-sm text-slate-900 truncate">
+                        #{orderKey} · {order.customerName || 'Customer'}
                       </p>
-                      <p className="text-slate-600 truncate">{o.address}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {formatDateTime(order.deliveredAt || order.createdAt)} ·{' '}
+                        {order.paymentMethod || 'Paid'}
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isOnline) handleToggleDutyOnline(true);
-                        setStageFilter('pending');
-                        setNotificationsOpen(false);
-                      }}
-                      className="h-8 px-2.5 rounded-lg bg-[#0e7a3d] text-white font-extrabold shrink-0 cursor-pointer"
-                    >
-                      {isMl ? 'കാണുക' : 'Open'}
-                    </button>
+                    <div className="text-right shrink-0">
+                      <p className="font-black text-sm text-[#007f66] tabular-nums">
+                        +₹{deliveryCharge}
+                      </p>
+                      <p className="text-[10.5px] font-semibold text-slate-500 tabular-nums">
+                        Bill ₹{grandTotal.toLocaleString('en-IN')}
+                      </p>
+                    </div>
                   </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Fixed Bottom Controls: Swipe-to-Go-Online right above 4-Tab Navigation Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 max-w-xl mx-auto">
+        <SwipeOnlineBar isOnline={isOnline} onChange={handleToggleOnline} />
+
+        <nav
+          aria-label="Partner navigation"
+          className="h-16 bg-white border-t border-slate-200 grid grid-cols-4 items-center"
+        >
+          {(
+            [
+              {
+                id: 'home' as const,
+                label: 'Home',
+                icon: (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6h-5v6H4a1 1 0 01-1-1v-9.5z" strokeLinejoin="round" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'orders' as const,
+                label: 'Orders',
+                badge: isOnline ? pendingCount : 0,
+                icon: (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M6 7h12l1 13H5L6 7z" strokeLinejoin="round" />
+                    <path d="M9 7a3 3 0 016 0" strokeLinecap="round" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'earnings' as const,
+                label: 'Earnings',
+                icon: (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M9 8h6M9 11h6M12 8c2 0 2 3 0 3h-3l4.5 5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ),
+              },
+              {
+                id: 'history' as const,
+                label: 'History',
+                icon: (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M12 8v4l3 2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M3.5 12a8.5 8.5 0 102.5-6L3 9m0 0V4m0 5h5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ),
+              },
+            ]
+          ).map(tab => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer transition ${
+                  active ? 'text-[#007f66]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span className="relative">
+                  {tab.icon}
+                  {Boolean(tab.badge && tab.badge > 0) && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9.5px] font-black flex items-center justify-center">
+                      {tab.badge}
+                    </span>
+                  )}
+                </span>
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Hamburger Slide-Over Menu (ZERO Admin Panel or main website links) */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            className="flex-1 bg-black/45"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div className="w-72 max-w-[82vw] bg-white h-full shadow-2xl flex flex-col order-first">
+            <div className="bg-[#007f66] text-white p-5 space-y-1">
+              <p className="text-[10.5px] font-black uppercase tracking-wider text-amber-300">
+                Daily Mart Grocery Dispatch
+              </p>
+              <p className="text-lg font-black truncate">{activeRider?.name || 'Partner'}</p>
+              <p className="text-xs text-white/85 truncate">
+                {activeRider?.phone || ''} · {activeRider?.vehicle || 'Bike'}
+              </p>
+            </div>
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                  Switch Rider Profile
+                </p>
+                {riders.map(r => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => handleSelectRider(r.id)}
+                    className={`w-full text-left p-2.5 rounded-xl border text-xs cursor-pointer ${
+                      r.id === activeRider?.id
+                        ? 'border-[#007f66] bg-emerald-50 text-[#007f66] font-black'
+                        : 'border-slate-200 text-slate-800 font-semibold hover:bg-slate-50'
+                    }`}
+                  >
+                    <p>{r.name}</p>
+                    <p className="text-[10.5px] opacity-75">{r.phone}</p>
+                  </button>
                 ))}
               </div>
-            )}
+              <div className="pt-2 border-t border-slate-100 text-xs space-y-1">
+                <p className="font-bold text-slate-700">
+                  Status: {isOnline ? 'ONLINE' : 'OFFLINE'}
+                </p>
+                <p className="text-slate-500">
+                  Only Daily Mart Grocery orders are shown in this dispatch view.
+                </p>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer"
+              >
+                Close Menu
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {sosModalOpen && (
+      {/* Support Modal */}
+      {supportOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSosModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setSupportOpen(false)}
         >
           <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-3 shadow-2xl"
+            className="bg-white rounded-2xl w-full max-w-xs p-5 space-y-3 shadow-2xl"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-rose-700">
-                {isMl ? 'ഹബ് SOS & എമർജൻസി' : 'Daily Mart Hub SOS & Dispatch Desk'}
-              </h3>
+              <h2 className="font-black text-base text-slate-900">Dispatch Support</h2>
               <button
                 type="button"
-                onClick={() => setSosModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
+                onClick={() => setSupportOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold cursor-pointer"
               >
                 ✕
               </button>
             </div>
             <p className="text-xs text-slate-600">
-              {isMl ? 'പിക്കപ്പ് ഹബ്' : 'Hub'}: {hubAddress}
+              Need help with a Daily Mart grocery order or delivery? Reach dispatch support directly.
             </p>
-            {hubPhone && (
+            <div className="space-y-2">
               <a
-                href={`tel:${hubPhone}`}
-                className="w-full h-11 rounded-xl bg-[#dc143c] text-white font-extrabold text-sm flex items-center justify-center tabular-nums"
+                href={`tel:${supportPhone}`}
+                className="w-full h-10 rounded-xl bg-[#007f66] text-white font-black text-xs flex items-center justify-center"
               >
-                {isMl ? 'ഹബ് വിളിക്കുക' : 'Call Daily Mart Hub'} · {hubPhone}
+                Call Support ({supportPhone})
               </a>
-            )}
-          </div>
-        </div>
-      )}
-
-      {supportModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSupportModalOpen(false)}
-        >
-          <div
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">
-                {isMl ? 'പാർട്ണർ സപ്പോർട്ട് & ഭാഷ' : 'Partner Support & Language'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSupportModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-slate-600">
-                {isMl ? 'ആപ്പ് ഭാഷ തിരഞ്ഞെടുക്കുക' : 'App Language'}
-              </p>
-              <LanguageSelector />
-            </div>
-            {hubPhone && (
               <a
-                href={`tel:${hubPhone}`}
-                className="w-full h-11 rounded-xl bg-slate-900 text-white font-extrabold text-sm flex items-center justify-center tabular-nums"
+                href={`https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(
+                  `Hi, I need support regarding Daily Mart grocery delivery (Partner: ${activeRider?.name || ''}).`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-10 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-black text-xs flex items-center justify-center"
               >
-                {isMl ? 'പാർട്ണർ ഹെൽപ്പ്‌ലൈൻ' : 'Partner Support Helpline'} · {hubPhone}
+                WhatsApp Support
               </a>
-            )}
+            </div>
           </div>
         </div>
       )}
