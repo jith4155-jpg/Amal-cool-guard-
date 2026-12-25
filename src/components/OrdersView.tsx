@@ -778,7 +778,6 @@ export default function OrdersView() {
                       }
                       grandTotal={Number(order.price || order.productPrice || 0)}
                       isMl={lang === 'ml'}
-                      showPrintButton
                     />
 
                     {order.deliveryPartnerName && (

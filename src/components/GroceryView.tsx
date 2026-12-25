@@ -1314,7 +1314,6 @@ export default function GroceryView() {
               deliveryDistanceKm={confirmedOrder.deliveryDistanceKm}
               grandTotal={confirmedOrder.total}
               isMl={isMl}
-              showPrintButton
             />
 
             <div className="flex items-center gap-2 flex-wrap">
