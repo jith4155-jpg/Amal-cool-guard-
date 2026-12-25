@@ -16,6 +16,7 @@ import {
   DEFAULT_LOCAL_DELIVERY_BOYS,
   type LocalDeliveryBoy,
 } from './groceryStore';
+import { normalizeHubId, type DeliveryHub } from './deliveryPartnerTypes';
 import {
   DEFAULT_LOCAL_TECHNICIANS,
   type LocalTechnician,
@@ -115,6 +116,7 @@ export interface StorePaymentSettings {
   bundleMinItems?: number;
   localDeliveryBoys?: LocalDeliveryBoy[];
   deliveryCards?: DeliveryBannerCard[];
+  deliveryHubs?: DeliveryHub[];
   deletedGroceryIds?: string[];
   deletedGroceryPackageIds?: string[];
   groceryDeliveryMode?: GroceryDeliveryMode;
@@ -406,6 +408,7 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   bundleMinItems: 3,
   localDeliveryBoys: DEFAULT_LOCAL_DELIVERY_BOYS,
   deliveryCards: [],
+  deliveryHubs: [],
   deletedGroceryIds: [],
   deletedGroceryPackageIds: [],
   groceryDeliveryMode: 'free',
@@ -2386,6 +2389,19 @@ function normalizePaymentSettingsObject(
               vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
+    deliveryHubs: Array.isArray(src.deliveryHubs)
+      ? src.deliveryHubs
+          .filter((h: any) => h && typeof h === 'object' && normalizeHubId(h.id) && String(h.name || '').trim())
+          .slice(0, 50)
+          .map((h: any) => ({
+            id: normalizeHubId(h.id),
+            name: String(h.name || '').trim().slice(0, 80),
+            ...(h.address ? { address: String(h.address).trim().slice(0, 300) } : {}),
+            ...(h.lat != null && Number.isFinite(Number(h.lat)) ? { lat: Number(h.lat) } : {}),
+            ...(h.lng != null && Number.isFinite(Number(h.lng)) ? { lng: Number(h.lng) } : {}),
+            active: h.active !== false,
+          }))
+      : [],
     deliveryCards: Array.isArray(src.deliveryCards)
       ? src.deliveryCards
           .filter((c: any) => c && typeof c === 'object' && String(c.title || '').trim())

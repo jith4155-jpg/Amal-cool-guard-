@@ -16,6 +16,12 @@ import {
   type StorePaymentSettings,
 } from '../utils/storeSync';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  DISTRICT_HUB_CHANGED_EVENT,
+  getEffectiveDeliveryHubs,
+  getSelectedCustomerHubId,
+  setSelectedCustomerHubId,
+} from '../utils/deliveryPartnerTypes';
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -28,6 +34,9 @@ export default function Layout() {
   const [remoteReady, setRemoteReady] = useState<boolean>(() =>
     hasConfirmedRemotePaymentSettings()
   );
+  const [selectedHubId, setSelectedHubId] = useState<string>(() =>
+    getSelectedCustomerHubId()
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -35,11 +44,13 @@ export default function Layout() {
       if (!isMounted) return;
       setIsLiveActive(getLiveConfig().active);
       setPaymentSettings(getPaymentSettings());
+      setSelectedHubId(getSelectedCustomerHubId());
       if (hasConfirmedRemotePaymentSettings()) {
         setRemoteReady(true);
       }
     };
     window.addEventListener('amal_store_updated', syncLocal);
+    window.addEventListener(DISTRICT_HUB_CHANGED_EVENT, syncLocal);
     window.addEventListener('storage', syncLocal);
 
     const safetyTimer = window.setTimeout(() => {
@@ -101,6 +112,7 @@ export default function Layout() {
       unsubLive();
       unsubPayment();
       window.removeEventListener('amal_store_updated', syncLocal);
+      window.removeEventListener(DISTRICT_HUB_CHANGED_EVENT, syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
   }, []);
@@ -264,8 +276,59 @@ export default function Layout() {
           ? 'grid-cols-6'
           : 'grid-cols-7';
 
+  const activeHubs = getEffectiveDeliveryHubs(paymentSettings.deliveryHubs).filter(
+    h => h.active !== false
+  );
+  const currentHub =
+    activeHubs.find(h => h.id === selectedHubId) ||
+    activeHubs.find(h => h.district === 'Wayanad') ||
+    activeHubs[0];
+  const hideGlobalDistrictBar = location.pathname === '/grocery';
+
   return (
     <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-clip">
+      {!hideGlobalDistrictBar && activeHubs.length > 0 && (
+        <div
+          className="w-full max-w-full border-b px-3 py-1.5 z-[95]"
+          style={{
+            backgroundColor: 'var(--bg-surface, #ffffff)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 text-[11px] min-w-0">
+            <label className="flex items-center gap-1.5 min-w-0 flex-1 max-w-xs cursor-pointer">
+              <span className="shrink-0" aria-hidden="true">📍</span>
+              <span
+                className="hidden sm:inline font-bold shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                District:
+              </span>
+              <select
+                aria-label="Select Kerala District"
+                value={currentHub?.id || ''}
+                onChange={e => {
+                  const nextId = setSelectedCustomerHubId(e.target.value);
+                  setSelectedHubId(nextId);
+                }}
+                className="h-7 px-2 rounded-lg border border-emerald-300 bg-emerald-50/70 text-emerald-950 font-extrabold text-[11px] outline-none focus:ring-2 focus:ring-emerald-500 min-w-0 flex-1 max-w-[200px]"
+              >
+                {activeHubs.map(hub => (
+                  <option key={hub.id} value={hub.id}>
+                    {hub.name} ({hub.id})
+                  </option>
+                ))}
+              </select>
+            </label>
+            {currentHub && (
+              <span className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 text-amber-300 shrink-0 whitespace-nowrap">
+                {currentHub.id}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex-grow w-full min-w-0 max-w-full safe-bottom-space">
         <Outlet />
       </div>

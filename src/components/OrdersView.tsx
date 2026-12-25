@@ -771,6 +771,11 @@ export default function OrdersView() {
                       deliveryCharge={
                         typeof order.deliveryCharge === 'number' ? order.deliveryCharge : 0
                       }
+                      deliveryDistanceKm={
+                        typeof order.deliveryDistanceKm === 'number' && order.deliveryDistanceKm > 0
+                          ? order.deliveryDistanceKm
+                          : undefined
+                      }
                       grandTotal={Number(order.price || order.productPrice || 0)}
                       isMl={lang === 'ml'}
                       showPrintButton

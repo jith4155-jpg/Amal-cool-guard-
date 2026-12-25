@@ -1,10 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, onSnapshot, query, limit, updateDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  updateDoc,
+} from 'firebase/firestore';
 import { db, mapBookingFromDb } from '../firebase';
 import { parseGrocerySummaryToBillItems } from './GroceryBillReceipt';
+import ActiveDeliveryExecution from './ActiveDeliveryExecution';
+import DeliveryKycOnboarding from './DeliveryKycOnboarding';
 import {
-  DEFAULT_LOCAL_DELIVERY_BOYS,
-  type LocalDeliveryBoy,
+  PARTNER_REF_SESSION_KEY,
+  getEffectiveDeliveryHubs,
+  type DeliveryPartnerRef,
+} from '../utils/deliveryPartnerTypes';
+import {
+  MAX_GROCERY_DELIVERY_RADIUS_KM,
+  resolveOrderDeliveryDistanceAndFee,
 } from '../utils/groceryStore';
 import {
   getDeletedOrderIds,
@@ -19,7 +34,6 @@ import {
 
 type PartnerTab = 'home' | 'orders' | 'earnings' | 'history';
 
-const ACTIVE_PARTNER_KEY = 'amal_active_delivery_partner_id';
 const DUTY_ONLINE_KEY = 'amal_delivery_partner_duty_online_v1';
 
 export function isDailyMartGroceryOrder(order: any): boolean {
@@ -55,7 +69,7 @@ const CARD_THEMES: Record<
 
 function resolveOrderStage(
   o: any
-): 'pending' | 'picked_up' | 'out_for_delivery' | 'delivered' {
+): 'unassigned' | 'assigned' | 'picked_up' | 'out_for_delivery' | 'delivered' {
   if (o.deliveryBoyStatus === 'delivered' || o.deliveryStatus === 'delivered') {
     return 'delivered';
   }
@@ -63,7 +77,48 @@ function resolveOrderStage(
   if (o.deliveryBoyStatus === 'picked_up' || o.deliveryStatus === 'shipped') {
     return 'picked_up';
   }
-  return 'pending';
+  const hasPartner = Boolean(
+    String(o.deliveryPartnerName || '').trim() || String(o.deliveryPartnerPhone || '').trim()
+  );
+  if (o.deliveryBoyStatus === 'assigned' || hasPartner) return 'assigned';
+  return 'unassigned';
+}
+
+interface ActivePartnerProfile {
+  id: string;
+  riderId?: string;
+  hubId?: string;
+  hubName?: string;
+  name: string;
+  phone: string;
+  vehicle: string;
+  profilePhotoUrl?: string;
+}
+
+function isAssignedToPartner(order: any, rider: ActivePartnerProfile | null): boolean {
+  if (!rider) return false;
+  const orderName = String(order.deliveryPartnerName || '').trim().toLowerCase();
+  const orderPhone = String(order.deliveryPartnerPhone || '').replace(/\D/g, '');
+  const riderName = String(rider.name || '').trim().toLowerCase();
+  const riderPhone = String(rider.phone || '').replace(/\D/g, '');
+  if (orderPhone && riderPhone && orderPhone === riderPhone) return true;
+  if (orderName && riderName && orderName === riderName) return true;
+  return false;
+}
+
+function isOrderClaimedByAnyone(order: any): boolean {
+  const status = String(order.deliveryBoyStatus || '').trim().toLowerCase();
+  const hasPartner = Boolean(
+    String(order.deliveryPartnerName || '').trim() ||
+      String(order.deliveryPartnerPhone || '').trim()
+  );
+  return (
+    hasPartner ||
+    status === 'assigned' ||
+    status === 'picked_up' ||
+    status === 'out_for_delivery' ||
+    status === 'delivered'
+  );
 }
 
 function formatDateTime(value: any): string {
@@ -168,15 +223,17 @@ function SwipeOnlineBar({ isOnline, onChange }: SwipeOnlineBarProps) {
         ref={trackRef}
         role="switch"
         aria-checked={isOnline}
-        aria-label={isOnline ? 'Online — slide left to go offline' : 'Offline — slide right to go online'}
+        aria-label={
+          isOnline
+            ? 'Online — slide left to go offline'
+            : 'Offline — slide right to go online'
+        }
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={`relative h-14 rounded-full select-none touch-none flex items-center justify-center overflow-hidden shadow-md transition-colors cursor-grab active:cursor-grabbing ${
-          isOnline
-            ? 'bg-[#007f66] text-white'
-            : 'bg-slate-800 text-white'
+          isOnline ? 'bg-[#007f66] text-white' : 'bg-slate-800 text-white'
         }`}
       >
         <div
@@ -206,7 +263,99 @@ function SwipeOnlineBar({ isOnline, onChange }: SwipeOnlineBarProps) {
   );
 }
 
+/**
+ * Clean minimal incoming Grocery order card (NO customer bill/invoice breakdown, NO address/phone):
+ * Shows ONLY: Total order value (₹), distance & partner fee, exact grocery item names & quantities, and Accept button.
+ */
+function IncomingBroadcastCard({
+  order,
+  busy,
+  onAccept,
+}: {
+  order: any;
+  busy: boolean;
+  onAccept: (order: any) => void;
+}) {
+  const orderKey = String(order.orderId || order.id);
+  const items = parseGrocerySummaryToBillItems(
+    order.groceryItemsSummary,
+    order.productName,
+    Number(order.productPrice || order.price || 0),
+    Number(order.quantity || 1)
+  );
+  const { distanceKm, deliveryFee } = resolveOrderDeliveryDistanceAndFee(order);
+  const totalValue = Math.max(0, Math.round(Number(order.price || order.productPrice || 0)));
+
+  return (
+    <div className="bg-white rounded-2xl border-2 border-[#007f66] shadow-sm overflow-hidden">
+      <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-black uppercase tracking-wider text-[#007f66]">
+            New Daily Mart Order
+          </p>
+          <p className="text-lg font-black text-slate-900 tabular-nums leading-tight">
+            ₹{totalValue.toLocaleString('en-IN')}
+          </p>
+        </div>
+        <div className="text-right shrink-0 tabular-nums">
+          <p className="text-xs font-black text-slate-800">{distanceKm} km</p>
+          <p className="text-sm font-black text-[#007f66]">Fee ₹{deliveryFee}</p>
+        </div>
+      </div>
+
+      <div className="p-4 space-y-3">
+        <div className="space-y-1.5">
+          <p className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
+            Items ({items.length})
+          </p>
+          <ul className="space-y-1 text-xs">
+            {items.map((item, idx) => (
+              <li
+                key={`${orderKey}_inc_${idx}`}
+                className="flex items-start justify-between gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5"
+              >
+                <span className="font-bold text-slate-900 break-words">{item.name}</span>
+                <span className="font-black text-[#007f66] shrink-0 whitespace-nowrap">
+                  {item.unitLabel || '1 unit'}
+                  {item.quantity > 1 ? ` × ${item.quantity}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onAccept(order)}
+          className="w-full h-11 rounded-xl bg-[#007f66] hover:bg-[#006b56] disabled:opacity-50 text-white font-black text-sm shadow-sm cursor-pointer"
+        >
+          {busy ? 'Accepting...' : 'Accept'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function DeliveryPartnerPortal() {
+  const [activeRefKey, setActiveRefKey] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem(PARTNER_REF_SESSION_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [partnerRef, setPartnerRef] = useState<DeliveryPartnerRef | null>(null);
+  const [loadingPartner, setLoadingPartner] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return Boolean(localStorage.getItem(PARTNER_REF_SESSION_KEY));
+    } catch {
+      return false;
+    }
+  });
+
   const [activeTab, setActiveTab] = useState<PartnerTab>('home');
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -216,10 +365,7 @@ export default function DeliveryPartnerPortal() {
   const [paymentSettings, setPaymentSettings] = useState<StorePaymentSettings>(() =>
     getPaymentSettings()
   );
-  const [selectedRiderId, setSelectedRiderId] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return localStorage.getItem(ACTIVE_PARTNER_KEY) || '';
-  });
+  const [activeExecutionOrderKey, setActiveExecutionOrderKey] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,14 +373,11 @@ export default function DeliveryPartnerPortal() {
   const [busyOrderKey, setBusyOrderKey] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [cardIndex, setCardIndex] = useState(0);
-  const [liveAlertOrder, setLiveAlertOrder] = useState<any | null>(null);
-  const seenPendingIdsRef = useRef<Set<string>>(new Set());
-  const initialLoadDoneRef = useRef(false);
   const swipeStartXRef = useRef<number | null>(null);
 
   const showNotice = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(prev => (prev === msg ? '' : prev)), 3200);
+    setTimeout(() => setToastMsg(prev => (prev === msg ? '' : prev)), 3600);
   };
 
   useEffect(() => {
@@ -245,7 +388,49 @@ export default function DeliveryPartnerPortal() {
     };
   }, []);
 
+  // Subscribe strictly to PII-free lookup doc keyed by active Mobile/Email ref
   useEffect(() => {
+    if (!activeRefKey) {
+      setPartnerRef(null);
+      setLoadingPartner(false);
+      setActiveExecutionOrderKey(null);
+      return;
+    }
+
+    setLoadingPartner(true);
+    const ref = doc(db, 'delivery_partner_refs', activeRefKey);
+    const unsub = onSnapshot(
+      ref,
+      snap => {
+        if (snap.exists()) {
+          setPartnerRef(snap.data() as DeliveryPartnerRef);
+        } else {
+          setPartnerRef(null);
+          setActiveRefKey('');
+          try {
+            localStorage.removeItem(PARTNER_REF_SESSION_KEY);
+          } catch {
+            // ignore
+          }
+        }
+        setLoadingPartner(false);
+      },
+      () => {
+        setLoadingPartner(false);
+      }
+    );
+
+    return () => unsub();
+  }, [activeRefKey]);
+
+  const isApproved = Boolean(
+    activeRefKey && !loadingPartner && partnerRef && partnerRef.status === 'APPROVED'
+  );
+
+  // Attach live orders & card settings listeners ONLY once manager-approved
+  useEffect(() => {
+    if (!isApproved) return;
+
     const syncLocal = () => {
       setOrders(getLocalOrders());
       setPaymentSettings(getPaymentSettings());
@@ -301,18 +486,47 @@ export default function DeliveryPartnerPortal() {
       window.removeEventListener('amal_store_updated', syncLocal);
       window.removeEventListener('storage', syncLocal);
     };
-  }, []);
+  }, [isApproved]);
 
-  const riders: LocalDeliveryBoy[] = useMemo(() => {
-    return Array.isArray(paymentSettings.localDeliveryBoys) &&
-      paymentSettings.localDeliveryBoys.length > 0
-      ? paymentSettings.localDeliveryBoys
-      : DEFAULT_LOCAL_DELIVERY_BOYS;
-  }, [paymentSettings.localDeliveryBoys]);
+  const activeRider: ActivePartnerProfile | null = useMemo(() => {
+    if (!isApproved || !partnerRef) return null;
+    return {
+      id: partnerRef.partnerId,
+      riderId: partnerRef.riderId || '',
+      hubId: partnerRef.hubId || '',
+      hubName: partnerRef.hubName || '',
+      name: partnerRef.fullName,
+      phone: partnerRef.phone,
+      vehicle: partnerRef.vehicleType || 'Bike',
+      profilePhotoUrl: partnerRef.avatarUrl || '',
+    };
+  }, [isApproved, partnerRef]);
 
-  const activeRider: LocalDeliveryBoy = useMemo(() => {
-    return riders.find(r => r.id === selectedRiderId) || riders[0];
-  }, [riders, selectedRiderId]);
+  // Detect live Hub Transfer pushed from Admin Panel and immediately announce + switch feed
+  const prevHubRef = useRef<string>('');
+  useEffect(() => {
+    if (!activeRider) {
+      prevHubRef.current = '';
+      return;
+    }
+    const nextHubId = activeRider.hubId || '';
+    if (prevHubRef.current && nextHubId && prevHubRef.current !== nextHubId) {
+      showNotice(
+        `Hub switched to ${nextHubId}${activeRider.hubName ? ` · ${activeRider.hubName}` : ''}`
+      );
+    }
+    prevHubRef.current = nextHubId;
+  }, [activeRider?.hubId, activeRider?.hubName]);
+
+  const effectiveHubs = useMemo(
+    () => getEffectiveDeliveryHubs(paymentSettings.deliveryHubs),
+    [paymentSettings.deliveryHubs]
+  );
+
+  const activeHubConfig = useMemo(() => {
+    if (!activeRider?.hubId) return null;
+    return effectiveHubs.find(h => h.id === activeRider.hubId) || null;
+  }, [activeRider?.hubId, effectiveHubs]);
 
   const visibleCards: DeliveryBannerCard[] = useMemo(() => {
     const raw = Array.isArray(paymentSettings.deliveryCards)
@@ -322,10 +536,11 @@ export default function DeliveryPartnerPortal() {
     return [
       {
         id: 'default_grocery_card',
-        badge: 'DAILY MART',
+        badge: 'DAILY MART · 5 KM',
         title: 'Grocery Express Dispatch',
-        subtitle: 'Slide GO ONLINE below to receive live Daily Mart grocery orders.',
-        highlight: 'LIVE',
+        subtitle:
+          'Slide GO ONLINE below to receive live Daily Mart grocery orders (₹25 up to 2 km + ₹10/extra km).',
+        highlight: '₹25+',
         theme: 'teal',
         visible: true,
       },
@@ -333,12 +548,10 @@ export default function DeliveryPartnerPortal() {
   }, [paymentSettings.deliveryCards]);
 
   useEffect(() => {
-    if (cardIndex >= visibleCards.length) {
-      setCardIndex(0);
-    }
+    if (cardIndex >= visibleCards.length) setCardIndex(0);
   }, [cardIndex, visibleCards.length]);
 
-  // STRICTLY Grocery / Daily Mart orders only (zero food, zero store apparel, zero quick_list)
+  // STRICTLY Grocery / Daily Mart orders only (zero food delivery, zero store apparel)
   const groceryOrders = useMemo(
     () =>
       orders.filter(
@@ -350,30 +563,53 @@ export default function DeliveryPartnerPortal() {
     [orders]
   );
 
-  const openGroceryOrders = useMemo(() => {
+  // Incoming unassigned orders within 5 km — STRICTLY scoped to THIS partner's assigned District/Hub Brand ID
+  const broadcastOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const myHubId = String(activeRider?.hubId || '').trim().toUpperCase();
+    const hubsConfigured = effectiveHubs.length > 0;
+
     return groceryOrders.filter(o => {
-      if (resolveOrderStage(o) === 'delivered') return false;
+      if (resolveOrderStage(o) !== 'unassigned') return false;
+      const orderHubId = String(o.hubId || '').trim().toUpperCase();
+      if (myHubId) {
+        // Partner is locked to a District/Hub -> NEVER mix orders from other districts!
+        if (orderHubId !== myHubId) return false;
+      } else if (hubsConfigured && orderHubId) {
+        // District hubs exist, order belongs to a specific district, partner not assigned yet -> hide
+        return false;
+      }
+      const { distanceKm } = resolveOrderDeliveryDistanceAndFee(o);
+      if (distanceKm > MAX_GROCERY_DELIVERY_RADIUS_KM) return false;
       if (!q) return true;
       return (
         String(o.orderId || '').toLowerCase().includes(q) ||
-        String(o.customerName || '').toLowerCase().includes(q) ||
-        String(o.phoneNumber || '').toLowerCase().includes(q) ||
-        String(o.address || '').toLowerCase().includes(q) ||
         String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q)
       );
     });
-  }, [groceryOrders, searchQuery]);
+  }, [groceryOrders, searchQuery, activeRider?.hubId, effectiveHubs]);
 
-  const pendingCount = useMemo(
-    () => openGroceryOrders.filter(o => resolveOrderStage(o) === 'pending').length,
-    [openGroceryOrders]
-  );
+  // Orders exclusively accepted by THIS partner (in progress)
+  const myActiveOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return groceryOrders.filter(o => {
+      const stage = resolveOrderStage(o);
+      if (stage === 'unassigned' || stage === 'delivered') return false;
+      if (!isAssignedToPartner(o, activeRider)) return false;
+      if (!q) return true;
+      return (
+        String(o.orderId || '').toLowerCase().includes(q) ||
+        String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [groceryOrders, activeRider, searchQuery]);
 
-  const deliveredOrders = useMemo(() => {
+  // Delivered orders strictly for THIS partner
+  const myDeliveredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return groceryOrders.filter(o => {
       if (resolveOrderStage(o) !== 'delivered') return false;
+      if (!isAssignedToPartner(o, activeRider)) return false;
       if (!q) return true;
       return (
         String(o.orderId || '').toLowerCase().includes(q) ||
@@ -381,30 +617,25 @@ export default function DeliveryPartnerPortal() {
         String(o.groceryItemsSummary || o.productName || '').toLowerCase().includes(q)
       );
     });
-  }, [groceryOrders, searchQuery]);
+  }, [groceryOrders, activeRider, searchQuery]);
 
-  // Live notification banner when a new grocery order arrives while ONLINE
+  const activeExecutionOrder = useMemo(() => {
+    if (!activeExecutionOrderKey) return null;
+    return (
+      myActiveOrders.find(
+        o => String(o.orderId || o.id) === activeExecutionOrderKey
+      ) || null
+    );
+  }, [activeExecutionOrderKey, myActiveOrders]);
+
+  // Auto-dismiss execution screen if order is no longer active (completed/cancelled)
   useEffect(() => {
-    const pendingList = groceryOrders.filter(o => resolveOrderStage(o) === 'pending');
-    if (!initialLoadDoneRef.current) {
-      pendingList.forEach(o =>
-        seenPendingIdsRef.current.add(String(o.orderId || o.docId || o.id))
-      );
-      initialLoadDoneRef.current = true;
-      return;
+    if (activeExecutionOrderKey && !activeExecutionOrder) {
+      setActiveExecutionOrderKey(null);
     }
-    const newlyArrived = pendingList.find(
-      o => !seenPendingIdsRef.current.has(String(o.orderId || o.docId || o.id))
-    );
-    pendingList.forEach(o =>
-      seenPendingIdsRef.current.add(String(o.orderId || o.docId || o.id))
-    );
-    if (newlyArrived && isOnline) {
-      setLiveAlertOrder(newlyArrived);
-    }
-  }, [groceryOrders, isOnline]);
+  }, [activeExecutionOrderKey, activeExecutionOrder]);
 
-  // Real earnings computed strictly from delivered Grocery orders (starts at ₹0)
+  // Real earnings strictly from THIS partner's completed Grocery deliveries (starts at ₹0)
   const earningsStats = useMemo(() => {
     const now = new Date();
     let totalEarnings = 0;
@@ -413,22 +644,17 @@ export default function DeliveryPartnerPortal() {
     let codCollectedTotal = 0;
     let onlinePaidTotal = 0;
 
-    for (const o of groceryOrders) {
-      if (resolveOrderStage(o) !== 'delivered') continue;
-      const charge = Number(o.deliveryCharge || 0);
-      const safeCharge = Number.isFinite(charge) && charge > 0 ? charge : 0;
-      totalEarnings += safeCharge;
+    for (const o of myDeliveredOrders) {
+      const { deliveryFee } = resolveOrderDeliveryDistanceAndFee(o);
+      totalEarnings += deliveryFee;
       if (isSameDay(o.deliveredAt || o.createdAt, now)) {
-        todayEarnings += safeCharge;
+        todayEarnings += deliveryFee;
         todayTrips += 1;
       }
       const billAmt = Number(o.price || o.productPrice || 0);
       if (Number.isFinite(billAmt) && billAmt > 0) {
-        if (o.paymentMethod === 'COD') {
-          codCollectedTotal += billAmt;
-        } else {
-          onlinePaidTotal += billAmt;
-        }
+        if (o.paymentMethod === 'COD') codCollectedTotal += billAmt;
+        else onlinePaidTotal += billAmt;
       }
     }
 
@@ -436,11 +662,11 @@ export default function DeliveryPartnerPortal() {
       totalEarnings,
       todayEarnings,
       todayTrips,
-      totalTrips: groceryOrders.filter(o => resolveOrderStage(o) === 'delivered').length,
+      totalTrips: myDeliveredOrders.length,
       codCollectedTotal,
       onlinePaidTotal,
     };
-  }, [groceryOrders]);
+  }, [myDeliveredOrders]);
 
   const handleToggleOnline = (next: boolean) => {
     setIsOnline(next);
@@ -449,46 +675,170 @@ export default function DeliveryPartnerPortal() {
     } catch {
       // ignore
     }
-    if (!next) {
-      setLiveAlertOrder(null);
-      showNotice('You are now OFFLINE');
-    } else {
-      showNotice('You are now ONLINE · Ready for Grocery orders');
-    }
+    showNotice(
+      next
+        ? `ONLINE · Waiting for Grocery orders (${MAX_GROCERY_DELIVERY_RADIUS_KM} km)`
+        : 'You are now OFFLINE'
+    );
   };
 
-  const handleSelectRider = (id: string) => {
-    setSelectedRiderId(id);
+  const handleSessionChange = (refKey: string, refData: DeliveryPartnerRef) => {
+    setActiveRefKey(refKey);
+    setPartnerRef(refData);
+    setLoadingPartner(false);
     try {
-      localStorage.setItem(ACTIVE_PARTNER_KEY, id);
+      localStorage.setItem(PARTNER_REF_SESSION_KEY, refKey);
     } catch {
       // ignore
     }
-    setMenuOpen(false);
-    const chosen = riders.find(r => r.id === id);
-    if (chosen) showNotice(`Active Partner: ${chosen.name}`);
   };
 
-  const handleOrderUpdate = async (
-    order: any,
-    patch: Record<string, any>,
-    successText: string
-  ) => {
+  const handleSignOut = () => {
+    setMenuOpen(false);
+    setActiveExecutionOrderKey(null);
+    setIsOnline(false);
+    setActiveRefKey('');
+    setPartnerRef(null);
+    try {
+      localStorage.setItem(DUTY_ONLINE_KEY, 'false');
+      localStorage.removeItem(PARTNER_REF_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  /**
+   * First-come, first-served atomic accept using Firestore runTransaction.
+   * Locks the order to the first online partner who taps Accept and immediately opens Execution Screen.
+   */
+  const handleAcceptOrder = async (order: any) => {
+    if (!activeRider) {
+      showNotice('Manager approval required before accepting orders.');
+      return;
+    }
+    if (!isOnline) {
+      showNotice('Slide GO ONLINE first to accept orders.');
+      return;
+    }
     const orderKey = String(order.orderId || order.id);
     const docId = String(order.docId || order.id || order.orderId);
+    const bookingRef = doc(db, 'bookings', docId);
+    setBusyOrderKey(orderKey);
+
+    try {
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(bookingRef);
+        if (!snap.exists()) throw new Error('ORDER_MISSING');
+        const current = snap.data();
+        if (current.status === 'cancelled' || current.status === 'rejected') {
+          throw new Error('ORDER_CANCELLED');
+        }
+        if (
+          isOrderClaimedByAnyone(current) &&
+          !isAssignedToPartner(current, activeRider)
+        ) {
+          throw new Error('ALREADY_ACCEPTED');
+        }
+        tx.update(bookingRef, {
+          deliveryPartnerName: activeRider.name,
+          deliveryPartnerPhone: activeRider.phone,
+          ...(activeRider.riderId ? { deliveryPartnerRiderId: activeRider.riderId } : {}),
+          ...(activeRider.hubId ? { hubId: activeRider.hubId } : {}),
+          ...(activeRider.hubName ? { hubName: activeRider.hubName } : {}),
+          deliveryBoyStatus: 'assigned',
+          deliveryStatus: 'pending',
+        });
+      });
+
+      const patch = {
+        deliveryPartnerName: activeRider.name,
+        deliveryPartnerPhone: activeRider.phone,
+        ...(activeRider.riderId ? { deliveryPartnerRiderId: activeRider.riderId } : {}),
+        ...(activeRider.hubId ? { hubId: activeRider.hubId } : {}),
+        ...(activeRider.hubName ? { hubName: activeRider.hubName } : {}),
+        deliveryBoyStatus: 'assigned',
+        deliveryStatus: 'pending',
+      };
+      setOrders(prev =>
+        saveAllOrders(
+          prev.map(o => (String(o.orderId || o.id) === orderKey ? { ...o, ...patch } : o))
+        )
+      );
+      setActiveExecutionOrderKey(orderKey);
+      showNotice('Order accepted! Check items and complete pickup.');
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg === 'ALREADY_ACCEPTED') {
+        showNotice('Already Accepted by another partner');
+      } else if (msg === 'ORDER_CANCELLED') {
+        showNotice('This order was cancelled by the customer.');
+      } else {
+        showNotice('Could not accept order. Please try again.');
+      }
+    } finally {
+      setBusyOrderKey(null);
+    }
+  };
+
+  const handleCompletePickup = async () => {
+    if (!activeExecutionOrder) return;
+    const orderKey = String(activeExecutionOrder.orderId || activeExecutionOrder.id);
+    const docId = String(
+      activeExecutionOrder.docId || activeExecutionOrder.id || activeExecutionOrder.orderId
+    );
+    const patch = {
+      deliveryBoyStatus: 'picked_up',
+      deliveryStatus: 'shipped',
+      pickedUpAt: new Date().toISOString(),
+    };
     setBusyOrderKey(orderKey);
     try {
       await updateDoc(doc(db, 'bookings', docId), patch);
-      const updated = orders.map(o =>
-        String(o.orderId || o.id) === orderKey ? { ...o, ...patch } : o
+      setOrders(prev =>
+        saveAllOrders(
+          prev.map(o => (String(o.orderId || o.id) === orderKey ? { ...o, ...patch } : o))
+        )
       );
-      setOrders(saveAllOrders(updated));
-      if (liveAlertOrder && String(liveAlertOrder.orderId || liveAlertOrder.id) === orderKey) {
-        setLiveAlertOrder(null);
-      }
-      showNotice(successText);
+      showNotice('Pickup complete! Navigate to customer drop location.');
     } catch {
-      showNotice('Could not update order. Please check connection.');
+      showNotice('Could not update pickup status. Please retry.');
+    } finally {
+      setBusyOrderKey(null);
+    }
+  };
+
+  const handleCompleteDelivery = async (options: {
+    collectedVia: 'CASH' | 'UPI' | 'PREPAID';
+  }) => {
+    if (!activeExecutionOrder) return;
+    const orderKey = String(activeExecutionOrder.orderId || activeExecutionOrder.id);
+    const docId = String(
+      activeExecutionOrder.docId || activeExecutionOrder.id || activeExecutionOrder.orderId
+    );
+    const { deliveryFee } = resolveOrderDeliveryDistanceAndFee(activeExecutionOrder);
+    const patch = {
+      deliveryBoyStatus: 'delivered',
+      deliveryStatus: 'delivered',
+      status: 'completed',
+      deliveredAt: new Date().toISOString(),
+      ...(options.collectedVia !== 'PREPAID'
+        ? { paymentStatus: 'COD Collected / Paid' }
+        : {}),
+    };
+    setBusyOrderKey(orderKey);
+    try {
+      await updateDoc(doc(db, 'bookings', docId), patch);
+      setOrders(prev =>
+        saveAllOrders(
+          prev.map(o => (String(o.orderId || o.id) === orderKey ? { ...o, ...patch } : o))
+        )
+      );
+      // Immediately clear active order screen and return straight to /delivery Home ready for next order
+      setActiveExecutionOrderKey(null);
+      setActiveTab('home');
+      showNotice(`Delivery complete! +₹${deliveryFee} added to wallet.`);
+    } catch {
+      showNotice('Could not complete delivery. Please retry.');
     } finally {
       setBusyOrderKey(null);
     }
@@ -499,6 +849,21 @@ export default function DeliveryPartnerPortal() {
 
   const currentCard = visibleCards[cardIndex] || visibleCards[0];
   const currentCardTheme = CARD_THEMES[currentCard?.theme || 'teal'] || CARD_THEMES.teal;
+  const totalBadgeCount = isOnline
+    ? broadcastOrders.length + myActiveOrders.length
+    : myActiveOrders.length;
+
+  // STRICT GATE: Block entire dashboard, live orders, earnings, and Swipe Online bar until KYC APPROVED
+  if (!isApproved || !activeRider) {
+    return (
+      <DeliveryKycOnboarding
+        partnerRef={partnerRef}
+        loadingPartner={loadingPartner}
+        onSessionChange={handleSessionChange}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#f6f7f9] text-slate-900 flex flex-col">
@@ -515,13 +880,13 @@ export default function DeliveryPartnerPortal() {
           <span className="w-5 h-0.5 bg-slate-800 rounded-full" />
         </button>
 
-        {/* Center Wallet Pill */}
+        {/* Center Live Earnings Wallet Pill */}
         <button
           type="button"
           onClick={() => setActiveTab('earnings')}
           className="h-9 px-3.5 rounded-full bg-emerald-50 border border-emerald-100 flex items-center gap-2 cursor-pointer hover:bg-emerald-100/70 transition shrink-0"
         >
-          <span className="w-6 h-6 rounded-full bg-[#007f66] text-white flex items-center justify-center text-xs">
+          <span className="w-6 h-6 rounded-full bg-[#007f66] text-white flex items-center justify-center text-xs font-black">
             ₹
           </span>
           <span className="font-black text-sm text-slate-900 tabular-nums">
@@ -569,7 +934,7 @@ export default function DeliveryPartnerPortal() {
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search grocery order ID, customer, item or address..."
+              placeholder="Search order ID or grocery item..."
               className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#007f66]"
               autoFocus
             />
@@ -586,59 +951,35 @@ export default function DeliveryPartnerPortal() {
         </div>
       )}
 
-      {/* Live Incoming Grocery Order Notification */}
-      {liveAlertOrder && isOnline && (
-        <div className="px-4 pt-3 max-w-xl w-full mx-auto">
-          <div className="rounded-2xl bg-[#007f66] text-white p-3.5 shadow-lg flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                New Grocery Order
-              </p>
-              <p className="text-sm font-black truncate">
-                #{liveAlertOrder.orderId || liveAlertOrder.id} ·{' '}
-                {liveAlertOrder.customerName || 'Customer'}
-              </p>
-              <p className="text-[11px] text-white/90 truncate">
-                ₹{Number(liveAlertOrder.price || 0).toLocaleString('en-IN')} · Delivery ₹
-                {Number(liveAlertOrder.deliveryCharge || 0)}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('orders');
-                  setLiveAlertOrder(null);
-                }}
-                className="h-8 px-3 rounded-lg bg-white text-[#007f66] text-xs font-black cursor-pointer"
-              >
-                View
-              </button>
-              <button
-                type="button"
-                onClick={() => setLiveAlertOrder(null)}
-                aria-label="Dismiss alert"
-                className="w-8 h-8 rounded-lg bg-white/15 text-white text-xs font-bold cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Toast Notice */}
       {toastMsg && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg max-w-[90vw] truncate">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg max-w-[90vw] truncate">
           {toastMsg}
         </div>
       )}
 
-      {/* Main Content Area (padded above sticky swipe bar + 4-tab bottom nav) */}
+      {/* Main Content Area */}
       <main className="flex-1 w-full max-w-xl mx-auto px-4 pt-4 pb-40">
-        {/* TAB 1: HOME — ONLY clean swipeable Admin-managed Banner Card Carousel */}
+        {/* TAB 1: HOME — Hub/Rider Badge + Banner Card Carousel + Live Incoming Order Area Below (ONLINE ONLY) */}
         {activeTab === 'home' && (
           <div className="space-y-4">
+            {/* Compact Assigned Hub Brand ID & Rider ID Strip */}
+            <div className="flex items-center justify-between gap-2 bg-white rounded-xl border border-emerald-100 px-3 py-2 shadow-2xs text-[11px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-mono font-black px-2 py-0.5 rounded bg-slate-900 text-amber-300 shrink-0">
+                  {activeRider.hubId || 'GLOBAL'}
+                </span>
+                <span className="font-bold text-slate-700 truncate">
+                  {activeRider.hubName || 'Daily Mart Hub'}
+                </span>
+              </div>
+              {activeRider.riderId && (
+                <span className="font-mono font-black text-[#007f66] shrink-0 whitespace-nowrap">
+                  {activeRider.riderId}
+                </span>
+              )}
+            </div>
+            {/* Swipeable Admin-Managed Banner Card */}
             <div
               onTouchStart={e => {
                 swipeStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -692,7 +1033,6 @@ export default function DeliveryPartnerPortal() {
                 )}
               </div>
 
-              {/* Pagination Dots */}
               {visibleCards.length > 1 && (
                 <div className="flex items-center justify-center gap-1.5 mt-3">
                   {visibleCards.map((c, idx) => (
@@ -709,16 +1049,73 @@ export default function DeliveryPartnerPortal() {
                 </div>
               )}
             </div>
+
+            {/* Active Delivery Resume Bar (if partner accepted an order and tapped Back) */}
+            {myActiveOrders.length > 0 && (
+              <div className="space-y-2">
+                {myActiveOrders.map(order => {
+                  const orderKey = String(order.orderId || order.id);
+                  const stage = resolveOrderStage(order);
+                  const { distanceKm, deliveryFee } = resolveOrderDeliveryDistanceAndFee(order);
+                  return (
+                    <button
+                      key={`resume_${orderKey}`}
+                      type="button"
+                      onClick={() => setActiveExecutionOrderKey(orderKey)}
+                      className="w-full text-left rounded-2xl bg-slate-900 text-white p-4 shadow-md flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                          Active Delivery · {stage === 'assigned' ? 'Pickup Pending' : 'Out for Drop'}
+                        </p>
+                        <p className="font-black text-sm truncate mt-0.5">
+                          Order #{orderKey} · {distanceKm} km · Fee ₹{deliveryFee}
+                        </p>
+                      </div>
+                      <span className="px-3 py-1.5 rounded-xl bg-[#007f66] text-white text-xs font-black shrink-0">
+                        Open →
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Live Incoming Order Slot (ONLY shown when partner is ONLINE) */}
+            {isOnline && (
+              <div className="space-y-3 pt-1">
+                {broadcastOrders.length === 0 ? (
+                  <div className="rounded-2xl border-2 border-dashed border-[#007f66]/45 bg-emerald-50/40 p-6 text-center space-y-1">
+                    <p className="text-xs font-black text-[#007f66] uppercase tracking-wider">
+                      Listening for Daily Mart Orders
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-600">
+                      New grocery bookings within {MAX_GROCERY_DELIVERY_RADIUS_KM} km will appear right here.
+                    </p>
+                  </div>
+                ) : (
+                  broadcastOrders.map(order => {
+                    const orderKey = String(order.orderId || order.id);
+                    return (
+                      <IncomingBroadcastCard
+                        key={`home_broadcast_${orderKey}`}
+                        order={order}
+                        busy={busyOrderKey === orderKey}
+                        onAccept={handleAcceptOrder}
+                      />
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* TAB 2: GROCERY ORDERS ONLY */}
+        {/* TAB 2: ORDERS (Incoming Broadcast + My Active Orders) */}
         {activeTab === 'orders' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-base font-black text-slate-900">
-                Grocery Orders ({openGroceryOrders.length})
-              </h1>
+              <h1 className="text-base font-black text-slate-900">Grocery Orders</h1>
               <span
                 className={`text-[10.5px] font-black px-2.5 py-1 rounded-full ${
                   isOnline
@@ -726,202 +1123,82 @@ export default function DeliveryPartnerPortal() {
                     : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                {isOnline ? 'ONLINE' : 'OFFLINE'}
+                {isOnline ? `ONLINE · ${MAX_GROCERY_DELIVERY_RADIUS_KM} km` : 'OFFLINE'}
               </span>
             </div>
 
             {!isOnline && (
               <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 font-semibold">
-                You are currently <strong>OFFLINE</strong>. Slide <strong>GO ONLINE</strong> below
-                to accept and receive live Daily Mart grocery orders.
+                Slide <strong>GO ONLINE</strong> below to receive incoming Daily Mart grocery orders.
               </div>
             )}
 
-            {openGroceryOrders.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-1.5">
-                <p className="text-3xl">🛒</p>
-                <p className="text-sm font-black text-slate-800">No Active Grocery Orders</p>
-                <p className="text-xs text-slate-500">
-                  New Daily Mart grocery orders will appear here automatically.
+            {isOnline && broadcastOrders.length > 0 && (
+              <section className="space-y-2.5">
+                <p className="text-[11px] font-black uppercase tracking-wider text-[#007f66]">
+                  Available to Accept ({broadcastOrders.length})
                 </p>
-              </div>
-            ) : (
-              openGroceryOrders.map(order => {
-                const orderKey = String(order.orderId || order.id);
-                const stage = resolveOrderStage(order);
-                const items = parseGrocerySummaryToBillItems(
-                  order.groceryItemsSummary,
-                  order.productName,
-                  Number(order.productPrice || order.price || 0),
-                  Number(order.quantity || 1)
-                );
-                const deliveryCharge = Number(order.deliveryCharge || 0);
-                const grandTotal = Number(order.price || order.productPrice || 0);
-                const isCod = order.paymentMethod === 'COD';
-                const isCodCollected =
-                  order.paymentStatus === 'COD Collected / Paid' || order.paymentStatus === 'Paid';
-                const busy = busyOrderKey === orderKey;
-                const cleanPhone = String(order.phoneNumber || '').replace(/\D/g, '');
-
-                return (
-                  <div
-                    key={orderKey}
-                    className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
-                  >
-                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-black text-sm text-slate-900">Order #{orderKey}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {formatDateTime(order.createdAt)}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
-                          stage === 'out_for_delivery'
-                            ? 'bg-sky-100 text-sky-800'
-                            : stage === 'picked_up'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {stage.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-
-                    <div className="p-4 space-y-3 text-xs">
-                      {/* Grocery Items & Weights */}
-                      <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-1.5">
-                        <p className="text-[10.5px] font-black uppercase tracking-wider text-slate-500">
-                          Grocery Items ({items.length})
-                        </p>
-                        {items.map((item, idx) => (
-                          <div
-                            key={`${orderKey}_item_${idx}`}
-                            className="flex items-start justify-between gap-2 text-xs"
-                          >
-                            <span className="font-semibold text-slate-800 break-words">
-                              {item.name}
-                              {item.unitLabel ? ` (${item.unitLabel})` : ''}
-                              {item.quantity > 1 ? ` × ${item.quantity}` : ''}
-                            </span>
-                            <span className="font-black text-slate-900 shrink-0 tabular-nums">
-                              ₹{Number(item.amount || 0).toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-600">Delivery Charge</span>
-                          <span className="font-black text-[#007f66] tabular-nums">
-                            {deliveryCharge > 0 ? `₹${deliveryCharge}` : 'FREE'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs font-black">
-                          <span>Total Bill</span>
-                          <span className="tabular-nums">
-                            ₹{grandTotal.toLocaleString('en-IN')} ·{' '}
-                            <span className={isCod ? 'text-amber-700' : 'text-emerald-700'}>
-                              {isCod ? (isCodCollected ? 'COD Paid' : 'COD Collect') : 'Paid'}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Customer Address & Call */}
-                      <div className="rounded-xl bg-sky-50/70 border border-sky-100 p-3 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-black text-slate-900">
-                            {order.customerName || 'Customer'}
-                          </p>
-                          {cleanPhone && (
-                            <a
-                              href={`tel:${cleanPhone}`}
-                              className="px-2.5 py-1 rounded-lg bg-[#007f66] text-white text-[11px] font-bold shrink-0"
-                            >
-                              Call
-                            </a>
-                          )}
-                        </div>
-                        <p className="text-slate-700 leading-snug break-words">
-                          {order.address || 'No address provided'}
-                          {order.pincode ? ` - ${order.pincode}` : ''}
-                        </p>
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="flex flex-wrap gap-2">
-                        {stage === 'pending' && (
-                          <button
-                            type="button"
-                            disabled={busy || !isOnline}
-                            onClick={() =>
-                              handleOrderUpdate(
-                                order,
-                                {
-                                  deliveryPartnerName: activeRider.name,
-                                  deliveryPartnerPhone: activeRider.phone,
-                                  deliveryBoyStatus: 'picked_up',
-                                  deliveryStatus: 'shipped',
-                                  pickedUpAt: new Date().toISOString(),
-                                },
-                                `Order #${orderKey} picked up!`
-                              )
-                            }
-                            className="flex-1 h-10 rounded-xl bg-[#007f66] hover:bg-[#006b56] disabled:opacity-50 text-white font-black text-xs cursor-pointer"
-                          >
-                            {busy ? 'Updating...' : 'Accept & Pick Up'}
-                          </button>
-                        )}
-                        {stage === 'picked_up' && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleOrderUpdate(
-                                order,
-                                {
-                                  deliveryBoyStatus: 'out_for_delivery',
-                                  deliveryStatus: 'shipped',
-                                },
-                                `Order #${orderKey} out for delivery!`
-                              )
-                            }
-                            className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
-                          >
-                            {busy ? 'Updating...' : 'Out for Delivery'}
-                          </button>
-                        )}
-                        {stage === 'out_for_delivery' && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleOrderUpdate(
-                                order,
-                                {
-                                  deliveryBoyStatus: 'delivered',
-                                  deliveryStatus: 'delivered',
-                                  status: 'completed',
-                                  deliveredAt: new Date().toISOString(),
-                                  ...(isCod ? { paymentStatus: 'COD Collected / Paid' } : {}),
-                                },
-                                `Order #${orderKey} delivered!`
-                              )
-                            }
-                            className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
-                          >
-                            {busy ? 'Updating...' : isCod ? 'Mark Delivered & COD Paid' : 'Mark Delivered'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+                {broadcastOrders.map(order => {
+                  const orderKey = String(order.orderId || order.id);
+                  return (
+                    <IncomingBroadcastCard
+                      key={`tab_broadcast_${orderKey}`}
+                      order={order}
+                      busy={busyOrderKey === orderKey}
+                      onAccept={handleAcceptOrder}
+                    />
+                  );
+                })}
+              </section>
             )}
+
+            <section className="space-y-2.5">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                My Active Orders ({myActiveOrders.length})
+              </p>
+              {myActiveOrders.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-1">
+                  <p className="text-2xl">🛒</p>
+                  <p className="text-sm font-black text-slate-800">No Active Orders</p>
+                  <p className="text-xs text-slate-500">
+                    Accept an incoming Daily Mart order to open pickup &amp; delivery.
+                  </p>
+                </div>
+              ) : (
+                myActiveOrders.map(order => {
+                  const orderKey = String(order.orderId || order.id);
+                  const stage = resolveOrderStage(order);
+                  const { distanceKm, deliveryFee } = resolveOrderDeliveryDistanceAndFee(order);
+                  const totalValue = Math.max(0, Math.round(Number(order.price || order.productPrice || 0)));
+                  return (
+                    <div
+                      key={`my_act_${orderKey}`}
+                      className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-[#007f66]">
+                          {stage === 'assigned' ? 'Pickup Pending' : 'Ready for Drop'}
+                        </p>
+                        <p className="font-black text-sm text-slate-900 tabular-nums">
+                          ₹{totalValue.toLocaleString('en-IN')} · {distanceKm} km · Fee ₹{deliveryFee}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveExecutionOrderKey(orderKey)}
+                        className="h-9 px-3.5 rounded-xl bg-[#007f66] text-white text-xs font-black cursor-pointer shrink-0"
+                      >
+                        {stage === 'assigned' ? 'Pickup' : 'Deliver'}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </section>
           </div>
         )}
 
-        {/* TAB 3: EARNINGS (Strictly live from delivered Grocery orders — starts at ₹0) */}
+        {/* TAB 3: EARNINGS */}
         {activeTab === 'earnings' && (
           <div className="space-y-3">
             <h1 className="text-base font-black text-slate-900">Earnings Summary</h1>
@@ -934,8 +1211,10 @@ export default function DeliveryPartnerPortal() {
                 ₹{earningsStats.totalEarnings.toLocaleString('en-IN')}
               </p>
               <p className="text-xs text-white/85 mt-1">
-                From {earningsStats.totalTrips} delivered grocery{' '}
-                {earningsStats.totalTrips === 1 ? 'order' : 'orders'}
+                From {earningsStats.totalTrips} completed grocery{' '}
+                {earningsStats.totalTrips === 1 ? 'order' : 'orders'} ({activeRider?.name}
+                {activeRider?.riderId ? ` · ${activeRider.riderId}` : ''}
+                {activeRider?.hubId ? ` · ${activeRider.hubId}` : ''})
               </p>
             </div>
 
@@ -965,17 +1244,26 @@ export default function DeliveryPartnerPortal() {
                 </p>
               </div>
             </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 text-xs space-y-1">
+              <p className="font-black text-slate-900">
+                Delivery Fee Rates (Max {MAX_GROCERY_DELIVERY_RADIUS_KM} km)
+              </p>
+              <p className="text-slate-600 font-semibold">
+                Up to 2 km: ₹25 · 3 km: ₹35 · 4 km: ₹45 · 5 km: ₹55 (+₹10 per extra km)
+              </p>
+            </div>
           </div>
         )}
 
-        {/* TAB 4: HISTORY (Completed Grocery orders) */}
+        {/* TAB 4: HISTORY */}
         {activeTab === 'history' && (
           <div className="space-y-3">
             <h1 className="text-base font-black text-slate-900">
-              Delivery History ({deliveredOrders.length})
+              Delivery History ({myDeliveredOrders.length})
             </h1>
 
-            {deliveredOrders.length === 0 ? (
+            {myDeliveredOrders.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-1.5">
                 <p className="text-3xl">📋</p>
                 <p className="text-sm font-black text-slate-800">No Completed Deliveries Yet</p>
@@ -984,10 +1272,9 @@ export default function DeliveryPartnerPortal() {
                 </p>
               </div>
             ) : (
-              deliveredOrders.map(order => {
+              myDeliveredOrders.map(order => {
                 const orderKey = String(order.orderId || order.id);
-                const deliveryCharge = Number(order.deliveryCharge || 0);
-                const grandTotal = Number(order.price || order.productPrice || 0);
+                const { distanceKm, deliveryFee } = resolveOrderDeliveryDistanceAndFee(order);
                 return (
                   <div
                     key={orderKey}
@@ -995,19 +1282,17 @@ export default function DeliveryPartnerPortal() {
                   >
                     <div className="min-w-0">
                       <p className="font-black text-sm text-slate-900 truncate">
-                        #{orderKey} · {order.customerName || 'Customer'}
+                        Order #{orderKey}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {formatDateTime(order.deliveredAt || order.createdAt)} ·{' '}
-                        {order.paymentMethod || 'Paid'}
+                        {formatDateTime(order.deliveredAt || order.createdAt)} · {distanceKm} km
+                        {order.hubId ? ` · ${order.hubId}` : ''}
+                        {activeRider.riderId ? ` · ${activeRider.riderId}` : ''}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-black text-sm text-[#007f66] tabular-nums">
-                        +₹{deliveryCharge}
-                      </p>
-                      <p className="text-[10.5px] font-semibold text-slate-500 tabular-nums">
-                        Bill ₹{grandTotal.toLocaleString('en-IN')}
+                        +₹{deliveryFee}
                       </p>
                     </div>
                   </div>
@@ -1040,7 +1325,7 @@ export default function DeliveryPartnerPortal() {
               {
                 id: 'orders' as const,
                 label: 'Orders',
-                badge: isOnline ? pendingCount : 0,
+                badge: totalBadgeCount,
                 icon: (
                   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M6 7h12l1 13H5L6 7z" strokeLinejoin="round" />
@@ -1095,54 +1380,94 @@ export default function DeliveryPartnerPortal() {
         </nav>
       </div>
 
+      {/* Full-Screen Active Order Execution Screen (Pickup → Checklist → Slide → Drop Maps → Cash/UPI → Reset Home) */}
+      {activeExecutionOrder && (
+        <ActiveDeliveryExecution
+          order={activeExecutionOrder}
+          storePickupAddress={
+            activeHubConfig?.address ||
+            paymentSettings.pickupAddress ||
+            paymentSettings.pickupName ||
+            'Amal Daily Mart Hub'
+          }
+          storePickupLat={activeHubConfig?.lat ?? paymentSettings.pickupLat}
+          storePickupLng={activeHubConfig?.lng ?? paymentSettings.pickupLng}
+          defaultUpiId={paymentSettings.merchantUpiId || 'amalcoolguard@upi'}
+          partnerName={activeRider?.name || 'Daily Mart Partner'}
+          busy={busyOrderKey === String(activeExecutionOrder.orderId || activeExecutionOrder.id)}
+          onClose={() => setActiveExecutionOrderKey(null)}
+          onCompletePickup={handleCompletePickup}
+          onCompleteDelivery={handleCompleteDelivery}
+        />
+      )}
+
       {/* Hamburger Slide-Over Menu (ZERO Admin Panel or main website links) */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 flex">
-          <div
-            className="flex-1 bg-black/45"
-            onClick={() => setMenuOpen(false)}
-          />
+          <div className="flex-1 bg-black/45" onClick={() => setMenuOpen(false)} />
           <div className="w-72 max-w-[82vw] bg-white h-full shadow-2xl flex flex-col order-first">
-            <div className="bg-[#007f66] text-white p-5 space-y-1">
+            <div className="bg-[#007f66] text-white p-5 space-y-2.5">
               <p className="text-[10.5px] font-black uppercase tracking-wider text-amber-300">
                 Daily Mart Grocery Dispatch
               </p>
-              <p className="text-lg font-black truncate">{activeRider?.name || 'Partner'}</p>
-              <p className="text-xs text-white/85 truncate">
-                {activeRider?.phone || ''} · {activeRider?.vehicle || 'Bike'}
-              </p>
+              <div className="flex items-center gap-3">
+                {activeRider.profilePhotoUrl ? (
+                  <img
+                    src={activeRider.profilePhotoUrl}
+                    alt={activeRider.name}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-white/80 shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center font-black text-lg shrink-0">
+                    {activeRider.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-base font-black truncate">{activeRider.name}</p>
+                  <p className="text-xs text-white/85 truncate">
+                    {activeRider.phone} · {activeRider.vehicle}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                    {activeRider.riderId && (
+                      <span className="inline-block px-2 py-0.5 rounded bg-slate-950/60 text-amber-300 font-mono text-[9.5px] font-black">
+                        {activeRider.riderId}
+                      </span>
+                    )}
+                    {activeRider.hubId && (
+                      <span className="inline-block px-2 py-0.5 rounded bg-emerald-950/45 text-white font-mono text-[9.5px] font-black">
+                        {activeRider.hubId}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
             <div className="p-4 space-y-4 flex-1 overflow-y-auto">
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  Switch Rider Profile
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3 text-xs space-y-1">
+                <p className="font-bold text-slate-800">
+                  Duty Status: <span className={isOnline ? 'text-[#007f66]' : 'text-slate-600'}>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
                 </p>
-                {riders.map(r => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => handleSelectRider(r.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border text-xs cursor-pointer ${
-                      r.id === activeRider?.id
-                        ? 'border-[#007f66] bg-emerald-50 text-[#007f66] font-black'
-                        : 'border-slate-200 text-slate-800 font-semibold hover:bg-slate-50'
-                    }`}
-                  >
-                    <p>{r.name}</p>
-                    <p className="text-[10.5px] opacity-75">{r.phone}</p>
-                  </button>
-                ))}
-              </div>
-              <div className="pt-2 border-t border-slate-100 text-xs space-y-1">
-                <p className="font-bold text-slate-700">
-                  Status: {isOnline ? 'ONLINE' : 'OFFLINE'}
+                <p className="font-semibold text-[#007f66]">
+                  Service Range: Max {MAX_GROCERY_DELIVERY_RADIUS_KM} km
                 </p>
-                <p className="text-slate-500">
+                <p className="text-slate-600">
                   Only Daily Mart Grocery orders are shown in this dispatch view.
                 </p>
               </div>
+              {partnerRef?.email && (
+                <div className="text-[11px] text-slate-500 break-all">
+                  Signed in as <span className="font-semibold text-slate-700">{partnerRef.email}</span>
+                </div>
+              )}
             </div>
-            <div className="p-4 border-t border-slate-100">
+            <div className="p-4 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="w-full h-10 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-black text-xs cursor-pointer"
+              >
+                Sign Out
+              </button>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}

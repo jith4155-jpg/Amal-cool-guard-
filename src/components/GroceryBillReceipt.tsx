@@ -21,6 +21,7 @@ export interface GroceryBillReceiptProps {
   subtotal?: number;
   savings?: number;
   deliveryCharge?: number;
+  deliveryDistanceKm?: number;
   grandTotal: number;
   isMl?: boolean;
   compact?: boolean;
@@ -155,6 +156,7 @@ export default function GroceryBillReceipt({
   subtotal,
   savings = 0,
   deliveryCharge,
+  deliveryDistanceKm,
   grandTotal,
   isMl = false,
   compact = false,
@@ -300,7 +302,12 @@ export default function GroceryBillReceipt({
 
           {typeof deliveryCharge === 'number' && (
             <div className="flex items-center justify-between text-slate-600">
-              <span>{isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}</span>
+              <span>
+                {isMl ? 'ഡെലിവറി ചാർജ്' : 'Delivery Charge'}
+                {typeof deliveryDistanceKm === 'number' && deliveryDistanceKm > 0
+                  ? ` (${deliveryDistanceKm} km)`
+                  : ''}
+              </span>
               <span className={deliveryCharge === 0 ? 'font-extrabold text-emerald-700' : 'font-bold text-slate-900'}>
                 {deliveryCharge === 0 ? (isMl ? 'FREE' : 'FREE') : formatBillMoney(deliveryCharge)}
               </span>

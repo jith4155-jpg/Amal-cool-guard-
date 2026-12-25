@@ -23,6 +23,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'libinvincent310@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
     function isOptString(data, field, maxLen) {
       return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -50,13 +56,84 @@ service cloud.firestore {
         isOptString(data, 'updatedAt', 100);
     }
 
+    function isValidDeliveryPartner(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'phone', 'vehicleType',
+          'profilePhotoUrl', 'dlNumber', 'dlPhotoUrl',
+          'aadhaarNumber', 'aadhaarPhotoUrl',
+          'panNumber', 'panPhotoUrl',
+          'bankAccountHolder', 'bankAccountNumber', 'bankIfsc', 'bankName',
+          'status', 'submittedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'riderId', 'preferredHubId', 'preferredHubName', 'hubId', 'hubName',
+          'email', 'fullName', 'phone', 'vehicleType',
+          'profilePhotoUrl', 'dlNumber', 'dlPhotoUrl',
+          'aadhaarNumber', 'aadhaarPhotoUrl',
+          'panNumber', 'panPhotoUrl',
+          'bankAccountHolder', 'bankAccountNumber', 'bankIfsc', 'bankName',
+          'status', 'rejectionReason', 'submittedAt', 'reviewedAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        isOptString(data, 'riderId', 32) &&
+        isOptString(data, 'preferredHubId', 40) &&
+        isOptString(data, 'preferredHubName', 100) &&
+        isOptString(data, 'hubId', 40) &&
+        isOptString(data, 'hubName', 100) &&
+        data.email is string && data.email.size() <= 200 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 &&
+        data.vehicleType is string && data.vehicleType.size() >= 2 && data.vehicleType.size() <= 40 &&
+        data.profilePhotoUrl is string && data.profilePhotoUrl.size() >= 1 && data.profilePhotoUrl.size() <= 220000 &&
+        data.dlNumber is string && data.dlNumber.size() >= 5 && data.dlNumber.size() <= 40 &&
+        data.dlPhotoUrl is string && data.dlPhotoUrl.size() >= 1 && data.dlPhotoUrl.size() <= 220000 &&
+        data.aadhaarNumber is string && data.aadhaarNumber.size() == 12 &&
+        data.aadhaarPhotoUrl is string && data.aadhaarPhotoUrl.size() >= 1 && data.aadhaarPhotoUrl.size() <= 220000 &&
+        data.panNumber is string && data.panNumber.size() == 10 &&
+        data.panPhotoUrl is string && data.panPhotoUrl.size() >= 1 && data.panPhotoUrl.size() <= 220000 &&
+        data.bankAccountHolder is string && data.bankAccountHolder.size() >= 2 && data.bankAccountHolder.size() <= 120 &&
+        data.bankAccountNumber is string && data.bankAccountNumber.size() >= 6 && data.bankAccountNumber.size() <= 30 &&
+        data.bankIfsc is string && data.bankIfsc.size() >= 8 && data.bankIfsc.size() <= 15 &&
+        data.bankName is string && data.bankName.size() >= 2 && data.bankName.size() <= 100 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'rejectionReason', 400) &&
+        data.submittedAt is string && data.submittedAt.size() <= 100 &&
+        isOptString(data, 'reviewedAt', 100) &&
+        data.updatedAt is string && data.updatedAt.size() <= 100;
+    }
+
+    function isValidDeliveryPartnerRef(data) {
+      return data.keys().hasAll([
+          'partnerId', 'fullName', 'phone', 'email', 'vehicleType', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'partnerId', 'riderId', 'preferredHubId', 'preferredHubName', 'hubId', 'hubName',
+          'fullName', 'phone', 'email', 'vehicleType',
+          'status', 'rejectionReason', 'avatarUrl', 'updatedAt'
+        ]) &&
+        data.partnerId is string && isValidId(data.partnerId) &&
+        isOptString(data, 'riderId', 32) &&
+        isOptString(data, 'preferredHubId', 40) &&
+        isOptString(data, 'preferredHubName', 100) &&
+        isOptString(data, 'hubId', 40) &&
+        isOptString(data, 'hubName', 100) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.vehicleType is string && data.vehicleType.size() >= 2 && data.vehicleType.size() <= 40 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'rejectionReason', 400) &&
+        isOptString(data, 'avatarUrl', 600) &&
+        data.updatedAt is string && data.updatedAt.size() <= 100;
+    }
+
     function isValidGroceryItem(data) {
       return data.keys().hasAll(['id', 'name', 'category', 'price']) &&
         data.keys().hasOnly([
           'id', 'name', 'malayalamName', 'category', 'description', 'unit',
           'unitOptions', 'baseRateUnit', 'baseRatePrice', 'baseRateMrp',
           'price', 'discountPrice', 'stock', 'imageUrl',
-          'deliveryEta', 'visible', 'sortOrder', 'createdAt', 'updatedAt'
+          'deliveryEta', 'visible', 'hubIds', 'sortOrder', 'createdAt', 'updatedAt'
         ]) &&
         data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
@@ -69,6 +146,7 @@ service cloud.firestore {
         isOptNumber(data, 'stock') &&
         isOptString(data, 'imageUrl', 950000) &&
         isOptBool(data, 'visible') &&
+        (!('hubIds' in data) || (data.hubIds is list && data.hubIds.size() <= 50)) &&
         (!('unitOptions' in data) || (data.unitOptions is list && data.unitOptions.size() <= 25));
     }
 
@@ -149,8 +227,8 @@ service cloud.firestore {
           'deliveryStatus', 'dispatchedAt', 'deliveredAt', 'status', 'createdAt',
           'shipmentStatus', 'currentLocation', 'lastTrackedAt',
           'isLocalGroceryOrder', 'orderType', 'groceryItemsSummary', 'bundleItemsSummary', 'quickListText', 'unitLabel',
-          'deliveryPartnerName', 'deliveryPartnerPhone', 'deliveryBoyStatus',
-          'pickupAddress', 'pickupLat', 'pickupLng', 'dropLat', 'dropLng', 'partnerLat', 'partnerLng', 'pickedUpAt'
+          'deliveryPartnerName', 'deliveryPartnerPhone', 'deliveryPartnerRiderId', 'hubId', 'hubName', 'deliveryBoyStatus',
+          'pickupAddress', 'pickupLat', 'pickupLng', 'dropLat', 'dropLng', 'partnerLat', 'partnerLng', 'pickedUpAt', 'deliveryDistanceKm'
         ]) &&
         data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 64 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -174,6 +252,9 @@ service cloud.firestore {
         isOptString(data, 'unitLabel', 80) &&
         isOptString(data, 'deliveryPartnerName', 120) &&
         isOptString(data, 'deliveryPartnerPhone', 30) &&
+        isOptString(data, 'deliveryPartnerRiderId', 32) &&
+        isOptString(data, 'hubId', 40) &&
+        isOptString(data, 'hubName', 100) &&
         isOptString(data, 'pickupAddress', 500) &&
         isOptNumber(data, 'pickupLat') &&
         isOptNumber(data, 'pickupLng') &&
@@ -181,6 +262,7 @@ service cloud.firestore {
         isOptNumber(data, 'dropLng') &&
         isOptNumber(data, 'partnerLat') &&
         isOptNumber(data, 'partnerLng') &&
+        isOptNumber(data, 'deliveryDistanceKm') &&
         isOptString(data, 'pickedUpAt', 100) &&
         (!('deliveryBoyStatus' in data) || data.deliveryBoyStatus == null || data.deliveryBoyStatus in ['unassigned', 'assigned', 'picked_up', 'out_for_delivery', 'delivered']) &&
         (!('quantity' in data) || data.quantity == null || (data.quantity is number && data.quantity >= 1));
@@ -270,7 +352,7 @@ service cloud.firestore {
           'enableLocationBar', 'enableLoginButton', 'enableWhatsAppWidget',
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
-          'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deliveryCards', 'deletedGroceryIds', 'deletedGroceryPackageIds',
+          'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deliveryCards', 'deliveryHubs', 'deletedGroceryIds', 'deletedGroceryPackageIds',
           'groceryDeliveryMode', 'groceryDeliveryFee', 'groceryFreeDeliveryMinOrder',
           'enableServicesTab', 'showServicesSection', 'servicesEnabled', 'serviceVisitingMode', 'serviceVisitingFee',
           'serviceCommissionType', 'serviceCommissionValue', 'pickupLat', 'pickupLng',
@@ -309,6 +391,7 @@ service cloud.firestore {
         isOptNumber(data, 'pickupLng') &&
         (!('localDeliveryBoys' in data) || (data.localDeliveryBoys is list && data.localDeliveryBoys.size() <= 30)) &&
         (!('deliveryCards' in data) || (data.deliveryCards is list && data.deliveryCards.size() <= 20)) &&
+        (!('deliveryHubs' in data) || (data.deliveryHubs is list && data.deliveryHubs.size() <= 50)) &&
         (!('localTechnicians' in data) || (data.localTechnicians is list && data.localTechnicians.size() <= 30)) &&
         (!('deletedGroceryIds' in data) || (data.deletedGroceryIds is list && data.deletedGroceryIds.size() <= 200)) &&
         (!('deletedGroceryPackageIds' in data) || (data.deletedGroceryPackageIds is list && data.deletedGroceryPackageIds.size() <= 200)) &&
@@ -591,6 +674,67 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(bookingId) && isValidServiceBooking(incoming());
       allow delete: if isValidId(bookingId);
+    }
+
+    // Strictly PII-isolated KYC records: ONLY verified Manager (isAdmin) can read, list, approve, reject, or delete.
+    // New partner registration (status == 'PENDING') and REJECTED resubmission are validated without exposing raw IDs/photos publicly.
+    match /delivery_partners/{partnerId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(partnerId) &&
+        isValidDeliveryPartner(incoming()) &&
+        incoming().uid == partnerId &&
+        incoming().status == 'PENDING' &&
+        incoming().email.size() >= 3;
+      allow update: if isValidId(partnerId) &&
+        isValidDeliveryPartner(incoming()) &&
+        incoming().uid == existing().uid &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'REJECTED' &&
+            incoming().status == 'PENDING' &&
+            incoming().phone == existing().phone &&
+            incoming().email == existing().email
+          )
+        );
+      allow delete: if isValidId(partnerId) && isAdmin();
+    }
+
+    // PII-free status & login lookup table keyed by ph_<10digits> or em_<sha256_48>.
+    // Public `get` by exact mobile/email key ONLY (NO public `list` enumeration!).
+    match /delivery_partner_refs/{refId} {
+      allow get: if isValidId(refId);
+      allow list: if isAdmin();
+      allow create: if isValidId(refId) &&
+        isValidDeliveryPartnerRef(incoming()) &&
+        incoming().status == 'PENDING' &&
+        existsAfter(/databases/$(database)/documents/delivery_partners/$(incoming().partnerId));
+      allow update: if isValidId(refId) &&
+        isValidDeliveryPartnerRef(incoming()) &&
+        incoming().partnerId == existing().partnerId &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'REJECTED' &&
+            incoming().status == 'PENDING' &&
+            incoming().phone == existing().phone &&
+            incoming().email == existing().email
+          )
+        );
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    // Transactional series/counter docs for unique Rider ID generation (e.g. A_L -> A01L0001..A01L0999 -> A02L0001)
+    match /rider_counters/{counterId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(counterId) &&
+        isAdmin() &&
+        incoming().keys().hasAll(['series', 'counter', 'updatedAt']) &&
+        incoming().keys().hasOnly(['series', 'counter', 'updatedAt']) &&
+        incoming().series is number && incoming().series >= 1 && incoming().series <= 99 &&
+        incoming().counter is number && incoming().counter >= 1 && incoming().counter <= 999 &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 100;
+      allow delete: if isAdmin();
     }
   }
 }

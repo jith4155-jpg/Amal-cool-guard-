@@ -53,6 +53,12 @@ import {
   downloadGroceryCustomerSlipPng,
 } from '../utils/downloadGroceryBill';
 import DeliveryCardsManager from './DeliveryCardsManager';
+import AdminPartnerApprovals from './AdminPartnerApprovals';
+import AdminDeliveryHubsManager from './AdminDeliveryHubsManager';
+import {
+  getEffectiveDeliveryHubs,
+  normalizeGroceryHubIds,
+} from '../utils/deliveryPartnerTypes';
 
 interface AdminGroceryTabProps {
   orders: any[];
@@ -86,7 +92,7 @@ export default function AdminGroceryTab({
   const [categoryFilter, setCategoryFilter] = useState<'all' | GroceryCategory>('all');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [subView, setSubView] = useState<
-    'orders' | 'catalog' | 'packages' | 'delivery' | 'riders' | 'cards'
+    'orders' | 'catalog' | 'packages' | 'delivery' | 'hubs' | 'approvals' | 'riders' | 'cards'
   >('orders');
   const [groceryPackages, setGroceryPackages] = useState<GroceryPackage[]>(() =>
     getLocalGroceryPackages()
@@ -142,6 +148,7 @@ export default function AdminGroceryTab({
     deliveryEta: string;
     imageUrl: string;
     visible: boolean;
+    hubIds: string[];
     unitOptions: GroceryUnitOption[];
   }>({
     name: '',
@@ -158,6 +165,7 @@ export default function AdminGroceryTab({
     deliveryEta: '30–45 Mins Local Delivery',
     imageUrl: '',
     visible: true,
+    hubIds: ['ALL'],
     unitOptions: [
       { label: '500g', price: 32, discountPrice: 28 },
       { label: '1kg', price: 62, discountPrice: 55 },
@@ -221,6 +229,7 @@ export default function AdminGroceryTab({
   const deliveryBoys: LocalDeliveryBoy[] = Array.isArray(paymentSettings.localDeliveryBoys)
     ? paymentSettings.localDeliveryBoys
     : [];
+  const effectiveHubs = getEffectiveDeliveryHubs(paymentSettings.deliveryHubs);
 
   const localGroceryOrders = orders.filter(
     o => Boolean(o.isLocalGroceryOrder) || o.orderType === 'grocery'
@@ -260,6 +269,7 @@ export default function AdminGroceryTab({
       deliveryEta: '30–45 Mins Local Delivery',
       imageUrl: '',
       visible: true,
+      hubIds: ['ALL'],
       unitOptions: [
         { label: '500g', price: 32, discountPrice: 28 },
         { label: '1kg', price: 62, discountPrice: 55 },
@@ -330,6 +340,10 @@ export default function AdminGroceryTab({
   const handleSaveGroceryItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!itemForm.name.trim()) return;
+    if (!Array.isArray(itemForm.hubIds) || itemForm.hubIds.length === 0) {
+      showToast('Select at least one District / Hub ID (or All Districts).', 'error');
+      return;
+    }
     setSavingItem(true);
 
     const itemId = editingItemId || `groc_${Date.now()}`;
@@ -362,6 +376,7 @@ export default function AdminGroceryTab({
       imageUrl: itemForm.imageUrl.trim() || getGroceryCategoryImage(itemForm.category),
       deliveryEta: itemForm.deliveryEta.trim() || '30–45 Mins Local Delivery',
       visible: itemForm.visible,
+      hubIds: normalizeGroceryHubIds(itemForm.hubIds),
       sortOrder: editingItemId
         ? groceryItems.find(i => i.id === editingItemId)?.sortOrder ?? groceryItems.length + 1
         : groceryItems.length + 1,
@@ -692,6 +707,14 @@ export default function AdminGroceryTab({
             label: `🎁 Combo Packs (${groceryPackages.length})`,
           },
           {
+            id: 'hubs' as const,
+            label: `📍 Districts / Hubs (${effectiveHubs.length})`,
+          },
+          {
+            id: 'approvals' as const,
+            label: `🛡️ KYC Approvals`,
+          },
+          {
             id: 'riders' as const,
             label: `🧑‍🚀 Riders (${deliveryBoys.length})`,
           },
@@ -879,6 +902,11 @@ export default function AdminGroceryTab({
                         items={billItems}
                         subtotal={billSubtotal}
                         deliveryCharge={billDelivery}
+                        deliveryDistanceKm={
+                          typeof order.deliveryDistanceKm === 'number' && order.deliveryDistanceKm > 0
+                            ? order.deliveryDistanceKm
+                            : undefined
+                        }
                         grandTotal={billTotal}
                         compact
                       />
@@ -1404,6 +1432,64 @@ export default function AdminGroceryTab({
               </div>
             </div>
 
+            {/* Required District / Hub ID Selector */}
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/45 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-extrabold text-[11px] text-emerald-950">
+                    📍 District / Hub ID Availability *
+                  </p>
+                  <p className="text-[10px] text-emerald-800/80">
+                    Choose &ldquo;All Districts&rdquo; or pick specific Kerala District Hub IDs where this product is sold.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setItemForm(prev => ({ ...prev, hubIds: ['ALL'] }))}
+                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black border cursor-pointer transition ${
+                    itemForm.hubIds.includes('ALL')
+                      ? 'bg-slate-900 text-amber-300 border-slate-900'
+                      : 'bg-white text-slate-700 border-gray-300 hover:border-slate-500'
+                  }`}
+                >
+                  {itemForm.hubIds.includes('ALL') ? '✓ All Districts (ALL)' : 'All Districts (ALL)'}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {effectiveHubs.map(hub => {
+                  const selected =
+                    !itemForm.hubIds.includes('ALL') && itemForm.hubIds.includes(hub.id);
+                  return (
+                    <button
+                      key={hub.id}
+                      type="button"
+                      onClick={() =>
+                        setItemForm(prev => {
+                          const current = prev.hubIds.includes('ALL') ? [] : [...prev.hubIds];
+                          const next = current.includes(hub.id)
+                            ? current.filter(id => id !== hub.id)
+                            : [...current, hub.id];
+                          return { ...prev, hubIds: next };
+                        })
+                      }
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                        selected
+                          ? 'bg-emerald-600 text-white border-emerald-700'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-400'
+                      }`}
+                    >
+                      <span className="font-mono font-black">{hub.id}</span> · {hub.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {itemForm.hubIds.length === 0 && (
+                <p className="text-[10.5px] font-bold text-rose-700">
+                  Please select &ldquo;All Districts&rdquo; or at least one district ID.
+                </p>
+              )}
+            </div>
+
             <div className="flex items-center gap-2">
               <button
                 type="submit"
@@ -1502,6 +1588,20 @@ export default function AdminGroceryTab({
                         .map(u => `${u.label}: ₹${u.discountPrice || u.price}`)
                         .join(' · ')}
                     </p>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {normalizeGroceryHubIds(item.hubIds).map(hid => (
+                        <span
+                          key={hid}
+                          className={`inline-block font-mono text-[9.5px] font-black px-1.5 py-0.5 rounded ${
+                            hid === 'ALL'
+                              ? 'bg-slate-800 text-amber-300'
+                              : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+                          }`}
+                        >
+                          {hid === 'ALL' ? 'ALL DISTRICTS' : hid}
+                        </span>
+                      ))}
+                    </div>
                     <div className="flex items-center gap-1 pt-1 flex-wrap">
                       <button
                         type="button"
@@ -1545,6 +1645,7 @@ export default function AdminGroceryTab({
                             deliveryEta: item.deliveryEta || '30–45 Mins Local Delivery',
                             imageUrl: item.imageUrl || '',
                             visible: item.visible !== false,
+                            hubIds: normalizeGroceryHubIds(item.hubIds),
                             unitOptions:
                               item.unitOptions && item.unitOptions.length > 0
                                 ? item.unitOptions
@@ -1756,7 +1857,25 @@ export default function AdminGroceryTab({
         />
       )}
 
-      {/* SUBVIEW 4: LOCAL DELIVERY BOYS */}
+      {/* SUBVIEW 3B: LOCATIONS / HUBS & BRAND IDs (NO /delivery URL) */}
+      {subView === 'hubs' && (
+        <AdminDeliveryHubsManager
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+          requestConfirm={requestConfirm}
+        />
+      )}
+
+      {/* SUBVIEW 4: DELIVERY PARTNER KYC APPROVALS (STRICT MANAGER GATE, NO /delivery URL) */}
+      {subView === 'approvals' && (
+        <AdminPartnerApprovals
+          showToast={showToast}
+          deliveryHubs={effectiveHubs}
+        />
+      )}
+
+      {/* SUBVIEW 5: LOCAL DELIVERY BOYS */}
       {subView === 'riders' && (
         <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-3 text-xs">
           <div>
@@ -1910,6 +2029,12 @@ export default function AdminGroceryTab({
                   items={billItems}
                   subtotal={billSubtotal}
                   deliveryCharge={billDelivery}
+                  deliveryDistanceKm={
+                    typeof selectedBillOrder.deliveryDistanceKm === 'number' &&
+                    selectedBillOrder.deliveryDistanceKm > 0
+                      ? selectedBillOrder.deliveryDistanceKm
+                      : undefined
+                  }
                   grandTotal={billTotal}
                 />
               </div>

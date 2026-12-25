@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { normalizeGroceryHubIds } from './utils/deliveryPartnerTypes';
 import { getAuth, GoogleAuthProvider, type User as FirebaseAuthUser } from 'firebase/auth';
 import {
   getFirestore,
@@ -456,6 +457,9 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     unitLabel: String(row.unitLabel ?? ''),
     deliveryPartnerName: String(row.deliveryPartnerName ?? ''),
     deliveryPartnerPhone: String(row.deliveryPartnerPhone ?? ''),
+    deliveryPartnerRiderId: String(row.deliveryPartnerRiderId ?? ''),
+    hubId: String(row.hubId ?? ''),
+    hubName: String(row.hubName ?? ''),
     deliveryBoyStatus: (row.deliveryBoyStatus ?? 'unassigned') as
       | 'unassigned'
       | 'assigned'
@@ -469,6 +473,10 @@ export function mapBookingFromDb(row: Record<string, any>, docId?: string) {
     dropLng: row.dropLng != null ? Number(row.dropLng) : undefined,
     partnerLat: row.partnerLat != null ? Number(row.partnerLat) : undefined,
     partnerLng: row.partnerLng != null ? Number(row.partnerLng) : undefined,
+    deliveryDistanceKm:
+      row.deliveryDistanceKm != null && Number.isFinite(Number(row.deliveryDistanceKm))
+        ? Number(row.deliveryDistanceKm)
+        : undefined,
     pickedUpAt: normalizeTimestampValue(row.pickedUpAt),
     status: String(row.status ?? 'pending_verification'),
     createdAt: normalizeTimestampValue(row.createdAt) || new Date().toISOString(),
@@ -764,6 +772,7 @@ export function mapGroceryItemFromDb(row: Record<string, any>, docId?: string): 
     imageUrl: String(row.imageUrl || '').trim() || getGroceryCategoryImage(category),
     deliveryEta: String(row.deliveryEta || '30–45 Mins Local Delivery'),
     visible: row.visible !== false,
+    hubIds: normalizeGroceryHubIds(row.hubIds),
     sortOrder: Number(row.sortOrder ?? 99),
     createdAt: normalizeTimestampValue(row.createdAt),
     updatedAt: normalizeTimestampValue(row.updatedAt),
@@ -804,6 +813,7 @@ export function mapGroceryItemToDb(item: GroceryItem) {
     imageUrl: String(item.imageUrl || getGroceryCategoryImage(category)).slice(0, 950000),
     deliveryEta: (String(item.deliveryEta || '30–45 Mins Local Delivery').trim() || '30–45 Mins Local Delivery').slice(0, 80),
     visible: item.visible !== false,
+    hubIds: normalizeGroceryHubIds(item.hubIds),
     sortOrder: Number(item.sortOrder ?? 99),
     createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 100),
     updatedAt: new Date().toISOString(),

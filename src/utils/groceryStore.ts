@@ -48,6 +48,7 @@ export interface GroceryItem {
   imageUrl: string;
   deliveryEta?: string;
   visible: boolean;
+  hubIds?: string[]; // ['ALL'] or district Hub IDs like ['ACG-WYD', 'ACG-EKM']
   sortOrder?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -227,6 +228,112 @@ export function getGroceryCategoryImage(category: GroceryCategory | string): str
     c => c.id.toLowerCase() === s || c.title.toLowerCase() === s
   );
   return found ? found.imageUrl : VEG_FRUITS_SVG;
+}
+
+export const MAX_GROCERY_DELIVERY_RADIUS_KM = 5;
+export const BASE_DELIVERY_FEE_UP_TO_2KM = 25;
+export const EXTRA_FEE_PER_KM = 10;
+
+export interface DistanceDeliveryCalculation {
+  distanceKm: number;
+  billableExtraKm: number;
+  deliveryFee: number;
+  isWithinRange: boolean;
+  maxRadiusKm: number;
+  formulaLabel: string;
+}
+
+export function calculateHaversineDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371; // Earth radius in km
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const rawKm = R * c;
+  return Math.max(0.1, Math.round(rawKm * 10) / 10);
+}
+
+/**
+ * Distance-based Grocery / Daily Mart Delivery Fee Rules:
+ * - Max delivery range: 5 km
+ * - 0 to 2 km: ₹25 fixed minimum charge
+ * - Above 2 km: +₹10 per extra km (3km=₹35, 4km=₹45, 5km=₹55)
+ */
+export function calculateDistanceBasedDeliveryFee(
+  distanceKm: number
+): DistanceDeliveryCalculation {
+  const safeKm = Number.isFinite(distanceKm) && distanceKm >= 0 ? distanceKm : 0;
+  const roundedKm = Math.round(safeKm * 10) / 10;
+  const isWithinRange = roundedKm <= MAX_GROCERY_DELIVERY_RADIUS_KM;
+  const billableExtraKm = roundedKm > 2 ? Math.ceil(roundedKm - 2) : 0;
+  const deliveryFee = BASE_DELIVERY_FEE_UP_TO_2KM + billableExtraKm * EXTRA_FEE_PER_KM;
+  const formulaLabel =
+    billableExtraKm > 0
+      ? `₹${BASE_DELIVERY_FEE_UP_TO_2KM} + ${billableExtraKm}×₹${EXTRA_FEE_PER_KM} = ₹${deliveryFee}`
+      : `Up to 2 km · ₹${BASE_DELIVERY_FEE_UP_TO_2KM}`;
+  return {
+    distanceKm: roundedKm,
+    billableExtraKm,
+    deliveryFee,
+    isWithinRange,
+    maxRadiusKm: MAX_GROCERY_DELIVERY_RADIUS_KM,
+    formulaLabel,
+  };
+}
+
+export function resolveOrderDeliveryDistanceAndFee(order: {
+  deliveryDistanceKm?: number;
+  deliveryCharge?: number;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropLat?: number;
+  dropLng?: number;
+}): { distanceKm: number; deliveryFee: number } {
+  let distanceKm =
+    typeof order.deliveryDistanceKm === 'number' &&
+    Number.isFinite(order.deliveryDistanceKm) &&
+    order.deliveryDistanceKm > 0
+      ? Math.round(order.deliveryDistanceKm * 10) / 10
+      : 0;
+
+  if (
+    distanceKm === 0 &&
+    typeof order.pickupLat === 'number' &&
+    typeof order.pickupLng === 'number' &&
+    typeof order.dropLat === 'number' &&
+    typeof order.dropLng === 'number' &&
+    Number.isFinite(order.pickupLat) &&
+    Number.isFinite(order.pickupLng) &&
+    Number.isFinite(order.dropLat) &&
+    Number.isFinite(order.dropLng)
+  ) {
+    distanceKm = calculateHaversineDistanceKm(
+      order.pickupLat,
+      order.pickupLng,
+      order.dropLat,
+      order.dropLng
+    );
+  }
+
+  const storedCharge =
+    typeof order.deliveryCharge === 'number' && Number.isFinite(order.deliveryCharge)
+      ? order.deliveryCharge
+      : 0;
+
+  if (storedCharge > 0) {
+    return { distanceKm, deliveryFee: Math.round(storedCharge) };
+  }
+
+  const calc = calculateDistanceBasedDeliveryFee(distanceKm > 0 ? distanceKm : 2);
+  return { distanceKm: distanceKm > 0 ? distanceKm : 2, deliveryFee: calc.deliveryFee };
 }
 
 export function calculateGroceryDeliveryFee(
@@ -791,10 +898,7 @@ export const STARTER_GROCERY_ITEMS: GroceryItem[] = [
   },
 ];
 
-export const DEFAULT_LOCAL_DELIVERY_BOYS: LocalDeliveryBoy[] = [
-  { id: 'dboy_1', name: 'Ramees K.', phone: '9847011223', vehicle: 'Bike Express' },
-  { id: 'dboy_2', name: 'Sajith V.', phone: '9895044556', vehicle: 'Scooter Express' },
-];
+export const DEFAULT_LOCAL_DELIVERY_BOYS: LocalDeliveryBoy[] = [];
 
 const GROCERY_STORAGE_KEY = 'amal_grocery_items_v1';
 const GROCERY_DELETED_KEY = 'amal_deleted_grocery_ids_v1';

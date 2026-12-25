@@ -71,7 +71,8 @@
         "dropLng": { "type": "number" },
         "partnerLat": { "type": "number" },
         "partnerLng": { "type": "number" },
-        "pickedUpAt": { "type": "string", "maxLength": 100 },
+        "deliveryDistanceKm": { "type": "number" },
+        "pickedUpAt": { "type": "string", "format": "date-time" },
         "status": {
           "type": "string",
           "enum": ["pending", "pending_verification", "confirmed", "rejected", "cancelled", "completed"]
@@ -96,6 +97,73 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "name"]
+    },
+    "deliveryPartner": {
+      "title": "DeliveryPartner",
+      "description": "Strictly PII-isolated KYC onboarding application and manager approval record for a Grocery delivery partner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 32 },
+        "preferredHubId": { "type": "string", "maxLength": 40 },
+        "preferredHubName": { "type": "string", "maxLength": 100 },
+        "hubId": { "type": "string", "maxLength": 40 },
+        "hubName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "vehicleType": { "type": "string", "maxLength": 40 },
+        "profilePhotoUrl": { "type": "string", "maxLength": 220000 },
+        "dlNumber": { "type": "string", "maxLength": 40 },
+        "dlPhotoUrl": { "type": "string", "maxLength": 220000 },
+        "aadhaarNumber": { "type": "string", "maxLength": 12 },
+        "aadhaarPhotoUrl": { "type": "string", "maxLength": 220000 },
+        "panNumber": { "type": "string", "maxLength": 10 },
+        "panPhotoUrl": { "type": "string", "maxLength": 220000 },
+        "bankAccountHolder": { "type": "string", "maxLength": 120 },
+        "bankAccountNumber": { "type": "string", "maxLength": 30 },
+        "bankIfsc": { "type": "string", "maxLength": 15 },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "phone", "vehicleType", "status", "submittedAt", "updatedAt"]
+    },
+    "deliveryPartnerRef": {
+      "title": "DeliveryPartnerRef",
+      "description": "PII-free status and login lookup record keyed by normalized phone (ph_<10digits>) or hashed email (em_<sha256_48>). Never holds raw Aadhaar/PAN/DL/bank details.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 32 },
+        "preferredHubId": { "type": "string", "maxLength": 40 },
+        "preferredHubName": { "type": "string", "maxLength": 100 },
+        "hubId": { "type": "string", "maxLength": 40 },
+        "hubName": { "type": "string", "maxLength": 100 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 200 },
+        "vehicleType": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "avatarUrl": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "fullName", "phone", "email", "vehicleType", "status", "updatedAt"]
+    },
+    "riderCounter": {
+      "title": "RiderCounter",
+      "description": "Admin-only transactional series/counter for unique Rider ID generation ([First][Series2Digits][Last][Counter4Digits]).",
+      "type": "object",
+      "properties": {
+        "series": { "type": "number" },
+        "counter": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["series", "counter", "updatedAt"]
     },
     "product": {
       "title": "Product",
@@ -398,6 +466,7 @@
         "imageUrl": { "type": "string", "maxLength": 950000 },
         "deliveryEta": { "type": "string", "maxLength": 80 },
         "visible": { "type": "boolean" },
+        "hubIds": { "type": "array" },
         "sortOrder": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -556,6 +625,18 @@
     "/service_bookings/{bookingId}": {
       "schema": "serviceBooking",
       "description": "Live Local Services & Repair enquiries synced between Customer, Admin Panel, and Technician Portal."
+    },
+    "/delivery_partners/{partnerId}": {
+      "schema": "deliveryPartner",
+      "description": "KYC onboarding applications and manager approval records for Delivery Partners (strict PII isolation: verified admin read/list/delete only)."
+    },
+    "/delivery_partner_refs/{refId}": {
+      "schema": "deliveryPartnerRef",
+      "description": "PII-free Mobile/Email login and approval status lookup records (exact get only; no public list)."
+    },
+    "/rider_counters/{counterId}": {
+      "schema": "riderCounter",
+      "description": "Transactional series and counter records for guaranteed unique Rider ID generation (verified admin only)."
     }
   }
 }
