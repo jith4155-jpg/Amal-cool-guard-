@@ -43,6 +43,7 @@ import AdminBrandDetailsBox from './AdminBrandDetailsBox';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import AdminDressUploaderApprovals from './AdminDressUploaderApprovals';
+import { normalizeHubId } from '../utils/deliveryPartnerTypes';
 import { hasCustomSeoDetails } from '../utils/seoManager';
 import { parseGatewayMetaFromSettings } from '../utils/paymentGateway';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -235,7 +236,53 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
         : 300
     ),
     localDeliveryBoys: Array.isArray(settings.localDeliveryBoys)
-      ? settings.localDeliveryBoys.slice(0, 30)
+      ? settings.localDeliveryBoys.slice(0, 100).map((b: any, i: number) => ({
+          id: String(b?.id || `dboy_${i + 1}`).slice(0, 64),
+          name: String(b?.name || '').trim().slice(0, 80),
+          phone: String(b?.phone || '').trim().slice(0, 30),
+          vehicle: String(b?.vehicle || 'Bike Express').trim().slice(0, 50),
+          ...(b?.hubId ? { hubId: normalizeHubId(b.hubId) } : {}),
+          ...(b?.hubName ? { hubName: String(b.hubName).trim().slice(0, 80) } : {}),
+          ...(b?.riderId ? { riderId: String(b.riderId).trim().slice(0, 32) } : {}),
+        }))
+      : [],
+    deliveryCards: Array.isArray(settings.deliveryCards)
+      ? settings.deliveryCards
+          .filter((c: any) => c && typeof c === 'object' && String(c.title || '').trim())
+          .slice(0, 20)
+          .map((c: any, i: number) => ({
+            id: String(c.id || `dcard_${i + 1}`).slice(0, 64),
+            badge: String(c.badge || '').trim().slice(0, 40),
+            title: String(c.title || '').trim().slice(0, 100),
+            subtitle: String(c.subtitle || '').trim().slice(0, 200),
+            highlight: String(c.highlight || '').trim().slice(0, 40),
+            theme:
+              c.theme === 'emerald' || c.theme === 'amber' || c.theme === 'slate' || c.theme === 'sky'
+                ? c.theme
+                : 'teal',
+            imageUrl: String(c.imageUrl || '').trim().slice(0, 2000),
+            visible: c.visible !== false,
+          }))
+      : [],
+    deliveryHubs: Array.isArray(settings.deliveryHubs)
+      ? settings.deliveryHubs
+          .filter((h: any) => h && typeof h === 'object' && normalizeHubId(h.id) && String(h.name || '').trim())
+          .slice(0, 300)
+          .map((h: any) => ({
+            id: normalizeHubId(h.id),
+            name: String(h.name || '').trim().slice(0, 80),
+            ...(h.district ? { district: String(h.district).trim().slice(0, 80) } : {}),
+            ...(h.parentDistrict ? { parentDistrict: String(h.parentDistrict).trim().slice(0, 80) } : {}),
+            ...(h.parentHubId ? { parentHubId: normalizeHubId(h.parentHubId) } : {}),
+            ...(h.customerCareId ? { customerCareId: String(h.customerCareId).trim().slice(0, 60) } : {}),
+            ...(h.radiusKm != null && Number.isFinite(Number(h.radiusKm))
+              ? { radiusKm: Math.max(1, Math.min(50, Number(h.radiusKm))) }
+              : {}),
+            ...(h.address ? { address: String(h.address).trim().slice(0, 300) } : {}),
+            ...(h.lat != null && Number.isFinite(Number(h.lat)) ? { lat: Number(h.lat) } : {}),
+            ...(h.lng != null && Number.isFinite(Number(h.lng)) ? { lng: Number(h.lng) } : {}),
+            active: h.active !== false,
+          }))
       : [],
     deletedGroceryIds: Array.isArray(settings.deletedGroceryIds)
       ? settings.deletedGroceryIds.slice(0, 200)
@@ -1151,7 +1198,12 @@ export default function AdminDashboard() {
             : fullPayload;
 
         if (snap.exists() && Object.keys(pendingPatch).length > 0) {
-          await setDoc(paymentDocRef, patchToFlush, { merge: true });
+          try {
+            await setDoc(paymentDocRef, patchToFlush, { merge: true });
+          } catch {
+            // If legacy remote fields blocked merge, overwrite cleanly with sanitized full payload
+            await setDoc(paymentDocRef, fullPayload);
+          }
         } else {
           await setDoc(paymentDocRef, patchToFlush);
         }
@@ -1213,7 +1265,16 @@ export default function AdminDashboard() {
       try {
         const paymentDocRef = doc(db, 'settings', 'payment');
         if (options.isMerge) {
-          await setDoc(paymentDocRef, payloadToWrite, { merge: true });
+          try {
+            await setDoc(paymentDocRef, payloadToWrite, { merge: true });
+          } catch (mergeErr) {
+            // Recover automatically if existing doc had stale/unlisted fields blocking merge rules
+            const currentFull = buildPaymentSettingsPayload(
+              latestPaymentSettingsRef.current || getPaymentSettings()
+            );
+            await setDoc(paymentDocRef, currentFull);
+            console.info('Recovered settings/payment sync via clean full write:', mergeErr);
+          }
         } else {
           await setDoc(paymentDocRef, payloadToWrite);
         }

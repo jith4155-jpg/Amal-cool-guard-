@@ -191,69 +191,90 @@ function normalizeTimestampValue(val: any): string | undefined {
   return undefined;
 }
 
-export function mapProductFromDb(row: Record<string, any>, docId?: string): Product {
+export function mapProductFromDb(row: Record<string, any> | null | undefined, docId?: string): Product {
+  const safeRow = row && typeof row === 'object' ? row : {};
   const validPlacement =
-    row.placement === 'banner' || row.placement === 'deals' || row.placement === 'spotlight'
-      ? row.placement
+    safeRow.placement === 'banner' || safeRow.placement === 'deals' || safeRow.placement === 'spotlight'
+      ? safeRow.placement
       : 'grid';
-  const rawVariants = Array.isArray(row.colorVariants) ? row.colorVariants : [];
+  const rawVariants = Array.isArray(safeRow.colorVariants) ? safeRow.colorVariants : [];
   const colorVariants: ProductColorVariant[] | undefined =
     rawVariants.length > 0
       ? rawVariants
-          .filter((v: any) => v && (v.colorName || v.imageUrl))
+          .filter((v: any) => v && typeof v === 'object' && (v.colorName || v.imageUrl))
           .slice(0, 15)
           .map((v: any, idx: number) => {
-            const p = Math.max(0, Number(v.price ?? row.price ?? 0));
-            const dp = Math.max(0, Number(v.discountPrice ?? p));
+            const p = Math.max(0, Number(v.price ?? safeRow.price ?? 0) || 0);
+            const dp = Math.max(0, Number(v.discountPrice ?? p) || 0);
             return {
               id: String(v.id || `var_${idx + 1}`).slice(0, 64),
               colorName: String(v.colorName || `Color ${idx + 1}`).trim().slice(0, 60),
               swatchHex: v.swatchHex ? String(v.swatchHex).trim().slice(0, 20) : '',
-              imageUrl: String(v.imageUrl || row.imageUrl || '').trim().slice(0, 950000),
+              imageUrl: String(v.imageUrl || safeRow.imageUrl || '').trim().slice(0, 950000),
               price: p,
               discountPrice: dp,
             };
           })
       : undefined;
-  const availableSizes = Array.isArray(row.availableSizes)
-    ? row.availableSizes.map((s: any) => String(s || '').trim()).filter(Boolean).slice(0, 15)
+  const availableSizes = Array.isArray(safeRow.availableSizes)
+    ? safeRow.availableSizes
+        .filter((s: any) => typeof s === 'string' || typeof s === 'number')
+        .map((s: any) => String(s || '').trim())
+        .filter(Boolean)
+        .slice(0, 15)
+    : undefined;
+  const galleryImages = Array.isArray(safeRow.galleryImages)
+    ? safeRow.galleryImages
+        .filter((g: any) => typeof g === 'string' && g.trim().length > 0)
+        .slice(0, 15)
+    : undefined;
+  const features = Array.isArray(safeRow.features)
+    ? safeRow.features
+        .filter((f: any) => typeof f === 'string' && f.trim().length > 0)
+        .slice(0, 20)
     : undefined;
 
   return {
-    id: String(docId || row.id || ''),
-    name: String(row.name || 'Amal Coolguard Vest'),
-    price: Number(row.price) || 2499,
-    discountPrice: Number(row.discountPrice ?? row.price) || 1999,
-    description: String(row.description || 'Cooling coat for heat protection.'),
-    imageUrl: String(row.imageUrl || ''),
-    galleryImages: Array.isArray(row.galleryImages) ? row.galleryImages : undefined,
-    category: String(row.category || 'Coats'),
-    tag: row.tag ? String(row.tag) : undefined,
+    id: String(docId || safeRow.id || ''),
+    name: String(safeRow.name || 'Amal Coolguard Vest'),
+    price: Number(safeRow.price) || 2499,
+    discountPrice: Number(safeRow.discountPrice ?? safeRow.price) || 1999,
+    description: String(safeRow.description || 'Cooling coat for heat protection.'),
+    imageUrl: typeof safeRow.imageUrl === 'string' ? safeRow.imageUrl : String(safeRow.imageUrl || ''),
+    galleryImages: galleryImages && galleryImages.length > 0 ? galleryImages : undefined,
+    category: String(safeRow.category || 'Coats'),
+    tag: safeRow.tag ? String(safeRow.tag) : undefined,
     placement: validPlacement,
-    drop1: typeof row.drop1 === 'boolean' ? row.drop1 : undefined,
-    drop2: typeof row.drop2 === 'boolean' ? row.drop2 : undefined,
-    drop3: typeof row.drop3 === 'boolean' ? row.drop3 : undefined,
-    enableCOD: row.enableCOD !== false,
-    enableUPI: row.enableUPI !== false,
-    enableCard: row.enableCard !== false,
-    sectionLabel: row.sectionLabel ? String(row.sectionLabel).trim() : '',
-    visible: row.visible !== false,
-    isLive: Boolean(row.isLive),
-    isDemo: Boolean(row.isDemo),
-    rating: Number(row.rating) || 4.8,
-    reviewsCount: Number(row.reviewsCount) || 1,
-    features: Array.isArray(row.features) ? row.features : undefined,
-    stock: typeof row.stock === 'number' ? row.stock : undefined,
-    gstPercent: Number(row.gstPercent ?? 0),
-    deliveryCharge: Number(row.deliveryCharge ?? 0),
-    estimatedDeliveryDays: String(row.estimatedDeliveryDays ?? ''),
+    drop1: typeof safeRow.drop1 === 'boolean' ? safeRow.drop1 : undefined,
+    drop2: typeof safeRow.drop2 === 'boolean' ? safeRow.drop2 : undefined,
+    drop3: typeof safeRow.drop3 === 'boolean' ? safeRow.drop3 : undefined,
+    enableCOD: safeRow.enableCOD !== false,
+    enableUPI: safeRow.enableUPI !== false,
+    enableCard: safeRow.enableCard !== false,
+    sectionLabel: safeRow.sectionLabel ? String(safeRow.sectionLabel).trim() : '',
+    visible: safeRow.visible !== false,
+    isLive: Boolean(safeRow.isLive),
+    isDemo: Boolean(safeRow.isDemo),
+    rating: Number(safeRow.rating) || 4.8,
+    reviewsCount: Number(safeRow.reviewsCount) || 1,
+    features,
+    stock: typeof safeRow.stock === 'number' && Number.isFinite(safeRow.stock) ? safeRow.stock : undefined,
+    gstPercent: Number(safeRow.gstPercent ?? 0) || 0,
+    deliveryCharge: Number(safeRow.deliveryCharge ?? 0) || 0,
+    estimatedDeliveryDays: String(safeRow.estimatedDeliveryDays ?? ''),
     colorVariants,
     availableSizes: availableSizes && availableSizes.length > 0 ? availableSizes : undefined,
-    fabricMaterial: row.fabricMaterial ? String(row.fabricMaterial).trim() : undefined,
-    apparelBrand: row.apparelBrand ? String(row.apparelBrand).trim() : undefined,
-    apparelFit: row.apparelFit ? String(row.apparelFit).trim() : undefined,
-    uploaderId: row.uploaderId ? String(row.uploaderId).trim().toUpperCase() : undefined,
-    uploaderName: row.uploaderName ? String(row.uploaderName).trim() : undefined,
+    fabricMaterial: safeRow.fabricMaterial ? String(safeRow.fabricMaterial).trim() : undefined,
+    apparelBrand: safeRow.apparelBrand ? String(safeRow.apparelBrand).trim() : undefined,
+    apparelFit: safeRow.apparelFit ? String(safeRow.apparelFit).trim() : undefined,
+    uploaderId:
+      typeof safeRow.uploaderId === 'string' && safeRow.uploaderId.trim()
+        ? safeRow.uploaderId.trim().toUpperCase()
+        : undefined,
+    uploaderName:
+      typeof safeRow.uploaderName === 'string' && safeRow.uploaderName.trim()
+        ? safeRow.uploaderName.trim()
+        : undefined,
   };
 }
 

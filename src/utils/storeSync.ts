@@ -2381,21 +2381,31 @@ function normalizePaymentSettingsObject(
       Array.isArray(src.localDeliveryBoys)
         ? src.localDeliveryBoys
             .filter((b: any) => b && b.name)
-            .slice(0, 30)
+            .slice(0, 100)
             .map((b: any, i: number) => ({
               id: String(b.id || `dboy_${i + 1}`).slice(0, 64),
               name: String(b.name || '').trim().slice(0, 80),
               phone: String(b.phone || '').trim().slice(0, 30),
               vehicle: String(b.vehicle || 'Bike Express').trim().slice(0, 50),
+              ...(b.hubId ? { hubId: normalizeHubId(b.hubId) } : {}),
+              ...(b.hubName ? { hubName: String(b.hubName).trim().slice(0, 80) } : {}),
+              ...(b.riderId ? { riderId: String(b.riderId).trim().slice(0, 32) } : {}),
             }))
         : DEFAULT_LOCAL_DELIVERY_BOYS,
     deliveryHubs: Array.isArray(src.deliveryHubs)
       ? src.deliveryHubs
           .filter((h: any) => h && typeof h === 'object' && normalizeHubId(h.id) && String(h.name || '').trim())
-          .slice(0, 50)
+          .slice(0, 300)
           .map((h: any) => ({
             id: normalizeHubId(h.id),
             name: String(h.name || '').trim().slice(0, 80),
+            ...(h.district ? { district: String(h.district).trim().slice(0, 80) } : {}),
+            ...(h.parentDistrict ? { parentDistrict: String(h.parentDistrict).trim().slice(0, 80) } : {}),
+            ...(h.parentHubId ? { parentHubId: normalizeHubId(h.parentHubId) } : {}),
+            ...(h.customerCareId ? { customerCareId: String(h.customerCareId).trim().slice(0, 60) } : {}),
+            ...(h.radiusKm != null && Number.isFinite(Number(h.radiusKm))
+              ? { radiusKm: Math.max(1, Math.min(50, Number(h.radiusKm))) }
+              : {}),
             ...(h.address ? { address: String(h.address).trim().slice(0, 300) } : {}),
             ...(h.lat != null && Number.isFinite(Number(h.lat)) ? { lat: Number(h.lat) } : {}),
             ...(h.lng != null && Number.isFinite(Number(h.lng)) ? { lng: Number(h.lng) } : {}),

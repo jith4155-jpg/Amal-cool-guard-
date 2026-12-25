@@ -1,10 +1,11 @@
 export type DeliveryPartnerStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface DeliveryHub {
-  id: string; // Brand/Hub ID, e.g. "ACG-TVM", "ACG-WYD", "ACG-EKM"
-  name: string; // Location display name, e.g. "Wayanad", "Ernakulam"
+  id: string; // Brand/Hub ID or Zone Code, e.g. "ACG-WYD", "ACG-WYD-MNG"
+  name: string; // Location / Town display name, e.g. "Wayanad", "Meenangadi"
   district?: string; // Canonical Kerala district name if district-level hub
-  parentDistrict?: string; // Parent Kerala district name for 5km sub-zones / branches
+  parentDistrict?: string; // Parent Kerala district name for sub-locations / zones
+  parentHubId?: string; // Parent district Brand/Hub ID e.g. "ACG-WYD"
   customerCareId?: string; // Zone/Hub Customer Care ID or helpline code
   radiusKm?: number; // Delivery radius in km (defaults to 5 km)
   address?: string;
@@ -122,15 +123,158 @@ export function normalizeGroceryHubIds(raw?: unknown): string[] {
   return cleaned;
 }
 
+export const DEFAULT_DISTRICT_NAMES_LOWER = new Set(
+  KERALA_DISTRICTS.map(d => String(d.district || d.name).trim().toLowerCase())
+);
+
+export function isDistrictBaseHub(hub: DeliveryHub): boolean {
+  if (!hub) return false;
+  if (hub.parentHubId || hub.parentDistrict) return false;
+  const distLower = String(hub.district || '').trim().toLowerCase();
+  const nameLower = String(hub.name || '').trim().toLowerCase();
+  return Boolean(
+    (distLower && DEFAULT_DISTRICT_NAMES_LOWER.has(distLower)) ||
+      DEFAULT_DISTRICT_NAMES_LOWER.has(nameLower)
+  );
+}
+
+export function resolveParentDistrictHub(
+  targetHubOrZone: DeliveryHub | string,
+  allHubs: DeliveryHub[]
+): DeliveryHub | null {
+  const districtHubs = allHubs.filter(isDistrictBaseHub);
+  if (typeof targetHubOrZone === 'string') {
+    const cleanId = normalizeHubId(targetHubOrZone);
+    if (!cleanId) return null;
+    const matched = allHubs.find(h => h.id === cleanId);
+    if (matched) return resolveParentDistrictHub(matched, allHubs);
+    return (
+      districtHubs.find(d => cleanId === d.id || cleanId.startsWith(`${d.id}-`)) || null
+    );
+  }
+  if (isDistrictBaseHub(targetHubOrZone)) return targetHubOrZone;
+  if (targetHubOrZone.parentHubId) {
+    const byId = districtHubs.find(d => d.id === normalizeHubId(targetHubOrZone.parentHubId));
+    if (byId) return byId;
+  }
+  if (targetHubOrZone.parentDistrict) {
+    const pLower = targetHubOrZone.parentDistrict.trim().toLowerCase();
+    const byName = districtHubs.find(
+      d => (d.district || d.name).trim().toLowerCase() === pLower
+    );
+    if (byName) return byName;
+  }
+  return (
+    districtHubs.find(d => targetHubOrZone.id.startsWith(`${d.id}-`)) || null
+  );
+}
+
+export function getZonesForDistrict(
+  districtHub: DeliveryHub,
+  allHubs: DeliveryHub[]
+): DeliveryHub[] {
+  const distNameLower = String(districtHub.district || districtHub.name).trim().toLowerCase();
+  const distId = normalizeHubId(districtHub.id);
+  return allHubs.filter(h => {
+    if (!h || h.id === distId || isDistrictBaseHub(h)) return false;
+    const hParentId = normalizeHubId(h.parentHubId || '');
+    const hParentDist = String(h.parentDistrict || '').trim().toLowerCase();
+    return (
+      (hParentId && hParentId === distId) ||
+      (hParentDist && hParentDist === distNameLower) ||
+      h.id.startsWith(`${distId}-`)
+    );
+  });
+}
+
+/**
+ * Generates a unique Zone Code under a parent District Hub ID.
+ * E.g. parent "ACG-WYD" + place "Meenangadi" -> "ACG-WYD-MNG" (falls back to ACG-WYD-Z01 on conflict).
+ */
+export function generateZoneCode(
+  parentHubId: string,
+  placeName: string,
+  existingHubs: DeliveryHub[],
+  excludeHubId?: string
+): string {
+  const parentClean = normalizeHubId(parentHubId) || 'ACG-ZONE';
+  const takenIds = new Set(
+    existingHubs
+      .filter(h => !excludeHubId || h.id !== excludeHubId)
+      .map(h => normalizeHubId(h.id))
+  );
+
+  const words = String(placeName || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let abbr = '';
+  if (words.length >= 2) {
+    const first = words[0].charAt(0);
+    const second = words[1].charAt(0);
+    const restConsonants = words[1].slice(1).replace(/[AEIOU]/g, '');
+    const third = restConsonants.charAt(0) || words[1].charAt(1) || words[0].charAt(1) || '1';
+    abbr = `${first}${second}${third}`.slice(0, 4);
+  } else if (words.length === 1) {
+    const w = words[0];
+    const first = w.charAt(0);
+    const consonants: string[] = [];
+    let prevChar = first;
+    for (let i = 1; i < w.length && consonants.length < 2; i++) {
+      const ch = w.charAt(i);
+      if (!'AEIOU'.includes(ch) && ch !== prevChar) {
+        consonants.push(ch);
+      }
+      prevChar = ch;
+    }
+    abbr = (first + consonants.join('') + w.slice(1)).replace(/[^A-Z0-9]/g, '').slice(0, 3);
+    if (abbr.length < 3) {
+      abbr = (w.replace(/[^A-Z0-9]/g, '') + 'ZN').slice(0, 3);
+    }
+  } else {
+    abbr = 'Z01';
+  }
+
+  const candidate = normalizeHubId(`${parentClean}-${abbr}`);
+  if (candidate && !takenIds.has(candidate)) {
+    return candidate;
+  }
+
+  for (let i = 1; i <= 99; i++) {
+    const seq = normalizeHubId(`${parentClean}-Z${String(i).padStart(2, '0')}`);
+    if (!takenIds.has(seq)) {
+      return seq;
+    }
+  }
+  return normalizeHubId(`${parentClean}-Z${Date.now().toString().slice(-3)}`);
+}
+
 export function isGroceryItemAvailableInHub(
   item: { hubIds?: string[] },
-  hubId?: string | null
+  hubId?: string | null,
+  allHubs?: DeliveryHub[] | null
 ): boolean {
   const assigned = normalizeGroceryHubIds(item.hubIds);
   if (assigned.includes('ALL')) return true;
   const cleanTarget = normalizeHubId(hubId || '');
   if (!cleanTarget) return true;
-  return assigned.includes(cleanTarget);
+  if (assigned.includes(cleanTarget)) return true;
+
+  // Allow items mapped to parent district (e.g. ACG-WYD) to show in child towns (e.g. ACG-WYD-MNG)
+  if (Array.isArray(allHubs) && allHubs.length > 0) {
+    const parent = resolveParentDistrictHub(cleanTarget, allHubs);
+    if (parent && assigned.includes(parent.id)) return true;
+  } else {
+    const parts = cleanTarget.split('-');
+    if (parts.length >= 3) {
+      const parentPrefix = `${parts[0]}-${parts[1]}`;
+      if (assigned.includes(parentPrefix)) return true;
+    }
+  }
+  return false;
 }
 
 export interface DeliveryPartnerKyc {

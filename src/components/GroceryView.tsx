@@ -326,12 +326,12 @@ export default function GroceryView() {
     setSelectedHubId(cleanId);
     const chosenHub = activeHubs.find(h => h.id === cleanId);
 
-    // Ensure cart never mixes products from two different districts
+    // Ensure cart never mixes products from two different districts/zones
     const incompatibleCount = cart.filter(entry => {
       if (entry.isPackage) return false;
       const matched = items.find(i => i.id === entry.itemId);
       if (!matched) return false;
-      return !isGroceryItemAvailableInHub(matched, cleanId);
+      return !isGroceryItemAvailableInHub(matched, cleanId, activeHubs);
     }).length;
 
     if (incompatibleCount > 0) {
@@ -339,7 +339,7 @@ export default function GroceryView() {
         if (entry.isPackage) return true;
         const matched = items.find(i => i.id === entry.itemId);
         if (!matched) return true;
-        return isGroceryItemAvailableInHub(matched, cleanId);
+        return isGroceryItemAvailableInHub(matched, cleanId, activeHubs);
       });
       setCart(saveGroceryCart(cleaned));
       setDistrictNotice(
@@ -363,9 +363,9 @@ export default function GroceryView() {
       items.filter(
         it =>
           it.visible !== false &&
-          isGroceryItemAvailableInHub(it, activeHub?.id)
+          isGroceryItemAvailableInHub(it, activeHub?.id, activeHubs)
       ),
-    [items, activeHub?.id]
+    [items, activeHub?.id, activeHubs]
   );
 
   const visiblePackages = useMemo(
@@ -1250,7 +1250,7 @@ export default function GroceryView() {
               >
                 {activeHubs.map(h => (
                   <option key={h.id} value={h.id}>
-                    {h.name} ({h.id})
+                    {h.parentDistrict ? `↳ ${h.name}, ${h.parentDistrict}` : h.name} ({h.id})
                   </option>
                 ))}
               </select>
@@ -2335,7 +2335,7 @@ export default function GroceryView() {
                       >
                         {activeHubs.map(h => (
                           <option key={h.id} value={h.id}>
-                            {h.name} ({h.id})
+                            {h.parentDistrict ? `↳ ${h.name}, ${h.parentDistrict}` : h.name} ({h.id})
                           </option>
                         ))}
                       </select>

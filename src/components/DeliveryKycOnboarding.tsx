@@ -41,7 +41,7 @@ function PhotoUploadField({
   hint,
   value,
   uploading,
-  capture,
+  capture = 'environment',
   onPickFile,
 }: PhotoFieldProps) {
   return (
@@ -64,22 +64,47 @@ function PhotoUploadField({
             📷
           </div>
         )}
-        <div className="flex-1 min-w-0 space-y-1">
-          <label className="inline-flex items-center justify-center h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
-            {uploading ? 'Compressing...' : value ? 'Replace Photo' : 'Upload / Take Photo'}
-            <input
-              type="file"
-              accept="image/*"
-              {...(capture ? { capture } : {})}
-              disabled={uploading}
-              onChange={e => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) onPickFile(file);
-              }}
-              className="hidden"
-            />
-          </label>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          {uploading ? (
+            <div className="inline-flex items-center justify-center h-9 px-3.5 rounded-xl bg-slate-800 text-white text-xs font-bold">
+              Compressing...
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-[#007f66] hover:bg-[#006b56] text-white text-xs font-bold cursor-pointer active:scale-[0.98] transition">
+                <span>🖼️</span>
+                <span>{value ? 'Gallery (Replace)' : 'Gallery'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) onPickFile(file);
+                  }}
+                  className="hidden"
+                />
+              </label>
+
+              <label className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer active:scale-[0.98] transition">
+                <span>📷</span>
+                <span>{value ? 'Camera (Retake)' : 'Take Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture={capture}
+                  disabled={uploading}
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) onPickFile(file);
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          )}
           {hint && <p className="text-[10.5px] text-slate-500">{hint}</p>}
         </div>
       </div>
@@ -693,7 +718,7 @@ export default function DeliveryKycOnboarding({
                     <option value="">Select Hub (Manager can assign)</option>
                     {hubs.map(h => (
                       <option key={h.id} value={h.id}>
-                        {h.id} — {h.name}
+                        {h.id} — {h.name}{h.parentDistrict ? ` (${h.parentDistrict} Zone)` : ''}
                       </option>
                     ))}
                   </select>

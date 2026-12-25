@@ -29,6 +29,9 @@ interface LocationPickerModalProps {
   onClose: () => void;
   onSaved?: (loc: SavedDeliveryLocation) => void;
   title?: string;
+  initialLat?: number;
+  initialLng?: number;
+  skipCustomerStorage?: boolean;
 }
 
 interface LatLngPoint {
@@ -56,11 +59,22 @@ interface InnerMapsContentProps {
   onSaved?: (loc: SavedDeliveryLocation) => void;
   title: string;
   hasMapsKey: boolean;
+  initialLat?: number;
+  initialLng?: number;
+  skipCustomerStorage?: boolean;
 }
 
-function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsContentProps) {
+function LocationPickerBody({
+  onClose,
+  onSaved,
+  title,
+  hasMapsKey,
+  initialLat,
+  initialLng,
+  skipCustomerStorage = false,
+}: InnerMapsContentProps) {
   const placesLib = useMapsLibrary('places');
-  const initialSaved = getSavedDeliveryLocation();
+  const initialSaved = skipCustomerStorage ? null : getSavedDeliveryLocation();
 
   type PlacesLib = NonNullable<typeof placesLib>;
   type PlaceSuggestionItem = Awaited<
@@ -68,11 +82,14 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
   >['suggestions'][number];
   type PlaceSessionToken = InstanceType<PlacesLib['AutocompleteSessionToken']>;
 
-  const [pinPos, setPinPos] = useState<LatLngPoint>(() =>
-    initialSaved?.lat != null && initialSaved?.lng != null
+  const [pinPos, setPinPos] = useState<LatLngPoint>(() => {
+    if (initialLat != null && initialLng != null && Number.isFinite(initialLat) && Number.isFinite(initialLng)) {
+      return { lat: initialLat, lng: initialLng };
+    }
+    return initialSaved?.lat != null && initialSaved?.lng != null
       ? { lat: initialSaved.lat, lng: initialSaved.lng }
-      : DEFAULT_KERALA_CENTER
-  );
+      : DEFAULT_KERALA_CENTER;
+  });
   const [cameraTarget, setCameraTarget] = useState<LatLngPoint | null>(null);
 
   const [searchText, setSearchText] = useState('');
@@ -330,21 +347,27 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
     const cleanFull = addressInput.trim();
     const cleanPin = pincodeInput.trim() || extractIndianPincode(cleanFull);
 
-    if (!cleanFull && !cleanPin) {
+    if (!skipCustomerStorage && !cleanFull && !cleanPin) {
       setErrorMessage('Please detect GPS, pick a map pin, or enter your delivery address.');
       return;
     }
+
+    const fallbackLabel =
+      cleanFull ||
+      (skipCustomerStorage
+        ? `Coordinates (${pinPos.lat.toFixed(5)}, ${pinPos.lng.toFixed(5)})`
+        : DEFAULT_LOCATION_LABEL);
 
     const shortLabel = formatShortLocationLabel(
       cityMeta,
       stateMeta,
       cleanPin,
-      cleanFull || DEFAULT_LOCATION_LABEL
+      fallbackLabel
     );
 
-    const saved = saveDeliveryLocation({
+    const locObj: SavedDeliveryLocation = {
       displayName: shortLabel,
-      fullAddress: cleanFull || shortLabel,
+      fullAddress: cleanFull || (skipCustomerStorage ? '' : shortLabel),
       pincode: cleanPin,
       city: cityMeta || undefined,
       state: stateMeta || undefined,
@@ -353,7 +376,9 @@ function LocationPickerBody({ onClose, onSaved, title, hasMapsKey }: InnerMapsCo
       placeId: placeIdMeta || undefined,
       source: locationSource,
       updatedAt: new Date().toISOString(),
-    });
+    };
+
+    const saved = skipCustomerStorage ? locObj : saveDeliveryLocation(locObj);
 
     if (onSaved) {
       onSaved(saved);
@@ -601,6 +626,9 @@ export default function LocationPickerModal({
   onClose,
   onSaved,
   title = 'Choose Delivery Location',
+  initialLat,
+  initialLng,
+  skipCustomerStorage = false,
 }: LocationPickerModalProps) {
   if (!isOpen) return null;
 
@@ -611,6 +639,9 @@ export default function LocationPickerModal({
         onSaved={onSaved}
         title={title}
         hasMapsKey={false}
+        initialLat={initialLat}
+        initialLng={initialLng}
+        skipCustomerStorage={skipCustomerStorage}
       />
     );
   }
@@ -627,6 +658,9 @@ export default function LocationPickerModal({
         onSaved={onSaved}
         title={title}
         hasMapsKey={true}
+        initialLat={initialLat}
+        initialLng={initialLng}
+        skipCustomerStorage={skipCustomerStorage}
       />
     </APIProvider>
   );

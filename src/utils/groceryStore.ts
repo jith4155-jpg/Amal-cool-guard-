@@ -83,6 +83,9 @@ export interface LocalDeliveryBoy {
   name: string;
   phone: string;
   vehicle?: string;
+  hubId?: string;
+  hubName?: string;
+  riderId?: string;
 }
 
 export interface GroceryCartEntry {

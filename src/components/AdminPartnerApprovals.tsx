@@ -20,12 +20,18 @@ import {
   nextRiderSeriesAndCounter,
   normalizePartnerEmail,
   normalizePartnerPhone,
+  resolveParentDistrictHub,
   safeAvatarUrl,
   type DeliveryHub,
   type DeliveryPartnerKyc,
   type DeliveryPartnerRef,
   type DeliveryPartnerStatus,
 } from '../utils/deliveryPartnerTypes';
+import {
+  transferPartnerToZone,
+  updatePartnerMobileNumber,
+} from '../utils/deliveryPartnerAdminActions';
+import DistrictZoneSelector from './DistrictZoneSelector';
 
 interface AdminPartnerApprovalsProps {
   showToast: (text: string, type?: 'success' | 'error') => void;
@@ -53,6 +59,9 @@ export default function AdminPartnerApprovals({
   const [rejectionReason, setRejectionReason] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [revealIds, setRevealIds] = useState(false);
+  const [editingPhonePartner, setEditingPhonePartner] = useState<DeliveryPartnerKyc | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
 
   useEffect(() => {
     if (!isManagerAuthed) {
@@ -257,58 +266,54 @@ export default function AdminPartnerApprovals({
    * Immediately updates delivery_partner_refs so the partner's live feed switches hubs.
    */
   const handleTransferHub = async (partner: DeliveryPartnerKyc, nextHubId: string) => {
-    const hub = deliveryHubs.find(h => h.id === nextHubId);
-    if (!hub) {
-      showToast('Select a valid Location / Hub to transfer.', 'error');
-      return;
-    }
     setUpdatingId(partner.uid);
     try {
-      const nowIso = new Date().toISOString();
-      const phone10 = normalizePartnerPhone(partner.phone);
-      const emailNorm = normalizePartnerEmail(partner.email);
-      const batch = writeBatch(db);
-
-      batch.update(doc(db, 'delivery_partners', partner.uid), {
-        hubId: hub.id,
-        hubName: hub.name,
-        updatedAt: nowIso,
+      const res = await transferPartnerToZone({
+        partner,
+        nextHubId,
+        deliveryHubs,
       });
-
-      const refPayload: DeliveryPartnerRef = {
-        partnerId: partner.uid,
-        ...(partner.riderId ? { riderId: partner.riderId } : {}),
-        preferredHubId: partner.preferredHubId || '',
-        preferredHubName: partner.preferredHubName || '',
-        hubId: hub.id,
-        hubName: hub.name,
-        fullName: partner.fullName.trim().slice(0, 120),
-        phone: phone10 || partner.phone,
-        email: emailNorm || 'pending@partner.local',
-        vehicleType: partner.vehicleType.trim().slice(0, 40),
-        status: partner.status,
-        rejectionReason: partner.rejectionReason || '',
-        avatarUrl: safeAvatarUrl(partner.profilePhotoUrl),
-        updatedAt: nowIso,
-      };
-
-      if (phone10.length >= 8) {
-        batch.set(doc(db, 'delivery_partner_refs', makePhoneRefId(phone10)), refPayload);
-      }
-      if (isValidPartnerEmail(emailNorm)) {
-        const emailRefId = await makeEmailRefId(emailNorm);
-        batch.set(doc(db, 'delivery_partner_refs', emailRefId), refPayload);
-      }
-
-      await batch.commit();
       setSelectedPartner(prev =>
-        prev && prev.uid === partner.uid ? { ...prev, hubId: hub.id, hubName: hub.name } : prev
+        prev && prev.uid === partner.uid
+          ? { ...prev, hubId: res.hubId, hubName: res.hubName }
+          : prev
       );
-      showToast(`Transferred ${partner.fullName} to ${hub.id} (${hub.name}).`);
-    } catch {
-      showToast('Failed to transfer partner hub.', 'error');
+      showToast(`Transferred ${partner.fullName} to ${res.hubId} (${res.hubName}).`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to transfer partner zone.', 'error');
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleSaveEditedPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPhonePartner) return;
+    setSavingPhone(true);
+    try {
+      const res = await updatePartnerMobileNumber({
+        partner: editingPhonePartner,
+        newPhoneRaw: phoneDraft,
+        existingPartners: applications,
+      });
+      if (!res.changed) {
+        showToast('Mobile number is unchanged.');
+        setEditingPhonePartner(null);
+        return;
+      }
+      setSelectedPartner(prev =>
+        prev && prev.uid === editingPhonePartner.uid
+          ? { ...prev, phone: res.newPhone }
+          : prev
+      );
+      showToast(
+        `Updated mobile for ${editingPhonePartner.fullName} to ${res.newPhone}.`
+      );
+      setEditingPhonePartner(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update mobile number.', 'error');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -436,7 +441,11 @@ export default function AdminPartnerApprovals({
                       )}
                       {hubBadge && (
                         <span className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          {partner.hubId ? 'HUB' : 'REQ'}: {hubBadge}{hubLabel ? ` · ${hubLabel}` : ''}
+                          {partner.hubId ? 'ZONE' : 'REQ'}: {hubBadge}{hubLabel ? ` · ${hubLabel}` : ''}
+                          {(() => {
+                            const pDist = resolveParentDistrictHub(hubBadge, deliveryHubs);
+                            return pDist && pDist.id !== hubBadge ? ` (${pDist.name})` : '';
+                          })()}
                         </span>
                       )}
                     </div>
@@ -446,7 +455,7 @@ export default function AdminPartnerApprovals({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-gray-100">
                   <button
                     type="button"
                     onClick={() => {
@@ -456,9 +465,19 @@ export default function AdminPartnerApprovals({
                       setRejectionReason(partner.rejectionReason || '');
                       setRevealIds(false);
                     }}
-                    className="flex-1 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer"
+                    className="flex-1 h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
                   >
-                    {partner.status === 'APPROVED' ? 'Manage Hub / KYC' : 'Inspect KYC & Assign Hub'}
+                    {partner.status === 'APPROVED' ? 'Transfer Zone / KYC' : 'Assign Zone & Approve'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPhonePartner(partner);
+                      setPhoneDraft(normalizePartnerPhone(partner.phone));
+                    }}
+                    className="h-8 px-2.5 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                  >
+                    📱 Edit Mobile
                   </button>
                   {partner.status !== 'APPROVED' && (
                     <button
@@ -599,11 +618,23 @@ export default function AdminPartnerApprovals({
               </div>
             </div>
 
-            {/* Location / Hub Assignment or Transfer */}
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2">
-              <p className="font-black text-[11px] uppercase tracking-wider text-emerald-900">
-                📍 Assign / Transfer Location Hub
-              </p>
+            {/* Location / District & Zone Code Assignment or Transfer */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-black text-[11px] uppercase tracking-wider text-emerald-900">
+                  📍 Assign / Transfer District &amp; Zone Code
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPhonePartner(selectedPartner);
+                    setPhoneDraft(normalizePartnerPhone(selectedPartner.phone));
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 border border-emerald-300 text-emerald-900 font-bold text-[10.5px] cursor-pointer"
+                >
+                  📱 Edit Mobile ({selectedPartner.phone})
+                </button>
+              </div>
               {selectedPartner.preferredHubId && (
                 <p className="text-[11px] text-emerald-800 font-semibold">
                   Partner requested: <strong>{selectedPartner.preferredHubId}</strong>
@@ -612,22 +643,15 @@ export default function AdminPartnerApprovals({
               )}
               {deliveryHubs.length === 0 ? (
                 <p className="text-[11px] text-amber-800 font-semibold">
-                  No Locations/Hubs configured yet. Add hubs under the <strong>📍 Hubs</strong> tab to enable location-scoped order routing.
+                  No Locations/Hubs configured yet. Add hubs under the <strong>📍 Districts / Hubs</strong> tab.
                 </p>
               ) : (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <select
-                    value={selectedHubDraft}
-                    onChange={e => setSelectedHubDraft(e.target.value)}
-                    className="flex-1 h-9 px-3 rounded-lg border border-emerald-300 bg-white font-bold text-xs"
-                  >
-                    <option value="">— Select Hub / Location —</option>
-                    {deliveryHubs.map(h => (
-                      <option key={h.id} value={h.id}>
-                        {h.id} — {h.name}{h.active === false ? ' (Paused)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                <div className="space-y-2.5">
+                  <DistrictZoneSelector
+                    deliveryHubs={deliveryHubs}
+                    selectedHubId={selectedHubDraft}
+                    onChangeHubId={setSelectedHubDraft}
+                  />
                   {selectedPartner.status === 'APPROVED' && (
                     <button
                       type="button"
@@ -637,9 +661,9 @@ export default function AdminPartnerApprovals({
                         selectedHubDraft === selectedPartner.hubId
                       }
                       onClick={() => handleTransferHub(selectedPartner, selectedHubDraft)}
-                      className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer"
+                      className="w-full h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer"
                     >
-                      Transfer Hub Now
+                      Transfer Rider to Selected Zone / District Now
                     </button>
                   )}
                 </div>
@@ -683,6 +707,72 @@ export default function AdminPartnerApprovals({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Edit Mobile Number Modal */}
+      {editingPhonePartner && (
+        <div
+          className="fixed inset-0 z-[245] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={() => !savingPhone && setEditingPhonePartner(null)}
+        >
+          <form
+            onSubmit={handleSaveEditedPhone}
+            onClick={e => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-sm p-4 sm:p-5 space-y-3.5 shadow-2xl border border-gray-200"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-gray-200 pb-2.5">
+              <div>
+                <h4 className="font-black text-sm text-gray-900">Edit Partner Mobile Number</h4>
+                <p className="text-[11px] text-gray-500">
+                  Partner: <strong>{editingPhonePartner.fullName}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPhonePartner(null)}
+                className="w-7 h-7 rounded-full bg-gray-100 font-bold text-gray-700 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="font-bold text-gray-700 text-[11px]">
+                New 10-Digit Mobile Number *
+              </span>
+              <input
+                type="tel"
+                required
+                maxLength={10}
+                value={phoneDraft}
+                onChange={e => setPhoneDraft(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                placeholder="10-digit mobile number"
+                className="w-full h-10 px-3 rounded-xl border border-gray-300 bg-gray-50 focus:bg-white font-mono font-bold text-sm"
+              />
+            </label>
+
+            <p className="text-[11px] text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-2 font-semibold">
+              Prevents duplicate numbers across all partners. Login access switches immediately to the updated number.
+            </p>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={savingPhone}
+                onClick={() => setEditingPhonePartner(null)}
+                className="flex-1 h-9 rounded-xl bg-gray-100 font-bold text-gray-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPhone || phoneDraft.length !== 10}
+                className="flex-[1.5] h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold cursor-pointer"
+              >
+                {savingPhone ? 'Updating...' : '✓ Save Mobile Number'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

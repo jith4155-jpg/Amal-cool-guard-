@@ -34,12 +34,14 @@ import {
   DRESS_UPLOADER_SESSION_KEY,
   formatUploaderId,
   getUploaderIdParts,
+  isValidUploaderRefKey,
   makeUploaderCodeRefId,
   makeUploaderPhoneRefId,
   nextUploaderSeriesAndCounter,
   normalizeUploaderId,
   normalizeUploaderPhone,
   resolveUploaderRefId,
+  sanitizeUploaderRef,
   type DressUploaderRecord,
   type DressUploaderRef,
 } from '../utils/dressUploaderTypes';
@@ -72,7 +74,14 @@ export default function DressUploadPortal() {
   // Uploader Auth & Approval Gate state
   const [activeRefKey, setActiveRefKey] = useState<string>(() => {
     try {
-      return localStorage.getItem(DRESS_UPLOADER_SESSION_KEY) || '';
+      const raw = (localStorage.getItem(DRESS_UPLOADER_SESSION_KEY) || '').trim();
+      if (isValidUploaderRefKey(raw) && isValidFirestoreDocId(raw)) {
+        return raw;
+      }
+      if (raw) {
+        localStorage.removeItem(DRESS_UPLOADER_SESSION_KEY);
+      }
+      return '';
     } catch {
       return '';
     }
@@ -80,11 +89,14 @@ export default function DressUploadPortal() {
   const [activeUploader, setActiveUploader] = useState<DressUploaderRef | null>(null);
   const [checkingSession, setCheckingSession] = useState<boolean>(() => {
     try {
-      return Boolean(localStorage.getItem(DRESS_UPLOADER_SESSION_KEY));
+      const raw = (localStorage.getItem(DRESS_UPLOADER_SESSION_KEY) || '').trim();
+      return Boolean(isValidUploaderRefKey(raw) && isValidFirestoreDocId(raw));
     } catch {
       return false;
     }
   });
+  const [portalError, setPortalError] = useState<string>('');
+  const [retryNonce, setRetryNonce] = useState<number>(0);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [loginInput, setLoginInput] = useState('');
   const [regName, setRegName] = useState('');
@@ -149,44 +161,89 @@ export default function DressUploadPortal() {
       setActiveUploader(null);
       setCheckingSession(false);
       setProducts([]);
+      setPortalError('');
+      return;
+    }
+
+    if (!isValidUploaderRefKey(activeRefKey) || !isValidFirestoreDocId(activeRefKey)) {
+      persistSessionKey('');
+      setActiveUploader(null);
+      setCheckingSession(false);
+      setProducts([]);
+      setPortalError('');
       return;
     }
 
     setCheckingSession(true);
-    const unsub = onSnapshot(
-      doc(db, 'dress_uploader_refs', activeRefKey),
-      snap => {
-        if (!snap.exists()) {
-          persistSessionKey('');
-          setActiveUploader(null);
-          setProducts([]);
-          setAuthError(
-            isMl
-              ? 'ഈ അക്കൗണ്ട് കണ്ടെത്താനായില്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
-              : 'Account not found. Please log in or register again.'
+    setPortalError('');
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = onSnapshot(
+        doc(db, 'dress_uploader_refs', activeRefKey),
+        snap => {
+          try {
+            if (!snap.exists()) {
+              persistSessionKey('');
+              setActiveUploader(null);
+              setProducts([]);
+              setPortalError('');
+              setAuthError(
+                isMl
+                  ? 'ഈ അക്കൗണ്ട് കണ്ടെത്താനായില്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+                  : 'Account not found. Please log in or register again.'
+              );
+            } else {
+              const cleanRef = sanitizeUploaderRef(snap.data(), activeRefKey);
+              if (!cleanRef) {
+                persistSessionKey('');
+                setActiveUploader(null);
+                setProducts([]);
+                setPortalError(
+                  isMl
+                    ? 'അക്കൗണ്ട് വിവരങ്ങൾ ശരിയല്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+                    : 'Your saved uploader profile data is incomplete. Please log in again.'
+                );
+              } else {
+                setActiveUploader(cleanRef);
+                setAuthError('');
+                setPortalError('');
+              }
+            }
+          } catch (mapErr: any) {
+            setPortalError(
+              mapErr?.message ||
+                (isMl
+                  ? 'അക്കൗണ്ട് വിവരങ്ങൾ വായിക്കാൻ കഴിഞ്ഞില്ല.'
+                  : 'Could not read your uploader profile.')
+            );
+          } finally {
+            setCheckingSession(false);
+          }
+        },
+        err => {
+          setCheckingSession(false);
+          setPortalError(
+            err?.message ||
+              (isMl
+                ? 'അക്കൗണ്ട് വിവരങ്ങൾ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.'
+                : 'Could not verify your uploader account status. Please reload or log in again.')
           );
-        } else {
-          const data = snap.data() as DressUploaderRef;
-          setActiveUploader({
-            ...data,
-            uploaderId: normalizeUploaderId(data.uploaderId),
-          });
-          setAuthError('');
         }
-        setCheckingSession(false);
-      },
-      () => {
-        setCheckingSession(false);
-        setAuthError(
-          isMl
-            ? 'അക്കൗണ്ട് വിവരങ്ങൾ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.'
-            : 'Could not verify your account status. Please try again.'
-        );
-      }
-    );
+      );
+    } catch (initErr: any) {
+      setCheckingSession(false);
+      setPortalError(
+        initErr?.message ||
+          (isMl
+            ? 'സെഷൻ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+            : 'Unable to connect to your uploader session.')
+      );
+    }
 
-    return () => unsub();
-  }, [activeRefKey]);
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [activeRefKey, retryNonce]);
 
   const activeUploaderId =
     activeUploader?.status === 'APPROVED'
@@ -202,41 +259,86 @@ export default function DressUploadPortal() {
     }
 
     setLoadingList(true);
-    const unsubProducts = onSnapshot(
-      query(
-        collection(db, 'products'),
-        where('uploaderId', '==', activeUploaderId),
-        limit(120)
-      ),
-      snap => {
-        const ownItems = snap.docs
-          .map(d => mapProductFromDb(d.data(), d.id))
-          .filter(p => normalizeUploaderId(p.uploaderId) === activeUploaderId);
-        setProducts(ownItems);
-        setLoadingList(false);
-      },
-      err => {
-        console.warn('DressUploadPortal products sync warning:', err);
-        setProducts([]);
-        setLoadingList(false);
-      }
-    );
+    let unsubProducts: (() => void) | undefined;
+    let unsubCategories: (() => void) | undefined;
 
-    const unsubCategories = onSnapshot(
-      query(collection(db, 'categories'), limit(60)),
-      snap => {
-        setCategories(snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)));
-      },
-      () => {
-        // Keep built-in dress categories gracefully
-      }
-    );
+    try {
+      unsubProducts = onSnapshot(
+        query(
+          collection(db, 'products'),
+          where('uploaderId', '==', activeUploaderId),
+          limit(120)
+        ),
+        snap => {
+          try {
+            const ownItems: Product[] = [];
+            for (const d of snap.docs) {
+              try {
+                const mapped = mapProductFromDb(d.data() || {}, d.id);
+                if (
+                  mapped &&
+                  mapped.id &&
+                  mapped.uploaderId &&
+                  normalizeUploaderId(mapped.uploaderId) === activeUploaderId
+                ) {
+                  ownItems.push(mapped);
+                }
+              } catch (docErr) {
+                console.warn('Skipping malformed dress doc:', d.id, docErr);
+              }
+            }
+            setProducts(ownItems);
+          } catch (snapErr) {
+            console.warn('DressUploadPortal products mapping warning:', snapErr);
+            setProducts([]);
+          } finally {
+            setLoadingList(false);
+          }
+        },
+        err => {
+          console.warn('DressUploadPortal products sync warning:', err);
+          setProducts([]);
+          setLoadingList(false);
+          setFeedback({
+            type: 'error',
+            text:
+              err?.message ||
+              (isMl
+                ? 'ഡ്രസ്സുകളുടെ ലിസ്റ്റ് ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല.'
+                : 'Could not load your uploaded dresses right now. Please tap Reload / Retry.'),
+          });
+        }
+      );
+
+      unsubCategories = onSnapshot(
+        query(collection(db, 'categories'), limit(60)),
+        snap => {
+          const nextCats: CategoryItem[] = [];
+          for (const d of snap.docs) {
+            try {
+              const mapped = mapCategoryFromDb(d.data() || {}, d.id);
+              if (mapped && mapped.name) nextCats.push(mapped);
+            } catch {
+              // ignore malformed category row
+            }
+          }
+          setCategories(nextCats);
+        },
+        () => {
+          // Keep built-in dress categories gracefully
+        }
+      );
+    } catch (queryErr: any) {
+      console.warn('DressUploadPortal query setup warning:', queryErr);
+      setProducts([]);
+      setLoadingList(false);
+    }
 
     return () => {
-      unsubProducts();
-      unsubCategories();
+      if (unsubProducts) unsubProducts();
+      if (unsubCategories) unsubCategories();
     };
-  }, [activeUploaderId]);
+  }, [activeUploaderId, retryNonce]);
 
   const showFeedback = (text: string, type: 'success' | 'error' = 'success') => {
     setFeedback({ text, type });
@@ -269,7 +371,15 @@ export default function DressUploadPortal() {
     setActiveTab('upload');
     setFeedback(null);
     setAuthError('');
+    setPortalError('');
+    setAuthBusy(false);
     setCopiedId(false);
+  };
+
+  const handleRetryPortal = () => {
+    setPortalError('');
+    setAuthError('');
+    setRetryNonce(n => n + 1);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -415,11 +525,22 @@ export default function DressUploadPortal() {
 
   const handleResubmitForApproval = async () => {
     if (!activeUploader) return;
+    const cleanId = normalizeUploaderId(activeUploader.uploaderId);
+    if (!cleanId || !isValidFirestoreDocId(cleanId)) {
+      setAuthError(
+        isMl
+          ? 'അക്കൗണ്ട് ID കണ്ടെത്താനായില്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+          : 'Uploader ID is missing or invalid. Please go back to login.'
+      );
+      return;
+    }
+
     setResubmitting(true);
     try {
       const nowIso = new Date().toISOString();
-      const cleanId = normalizeUploaderId(activeUploader.uploaderId);
       const cleanPhone = normalizeUploaderPhone(activeUploader.phone);
+      const cleanFullName =
+        String(activeUploader.fullName || 'Dress Uploader').trim() || 'Dress Uploader';
       const batch = writeBatch(db);
 
       batch.update(doc(db, 'dress_uploaders', cleanId), {
@@ -430,7 +551,7 @@ export default function DressUploadPortal() {
 
       const refPayload: DressUploaderRef = {
         uploaderId: cleanId,
-        fullName: activeUploader.fullName,
+        fullName: cleanFullName,
         phone: cleanPhone,
         status: 'PENDING',
         rejectionReason: '',
@@ -483,15 +604,23 @@ export default function DressUploadPortal() {
 
   // Strict privacy filter: ONLY dresses uploaded by the logged-in activeUploaderId
   const uploadedDresses = useMemo(() => {
-    if (!activeUploaderId) return [];
+    if (!activeUploaderId || !Array.isArray(products) || products.length === 0) return [];
     return products
       .filter(
-        p => p && p.id && normalizeUploaderId(p.uploaderId) === activeUploaderId
+        p =>
+          Boolean(
+            p &&
+              typeof p.id === 'string' &&
+              p.id &&
+              typeof p.uploaderId === 'string' &&
+              p.uploaderId.trim() &&
+              normalizeUploaderId(p.uploaderId) === activeUploaderId
+          )
       )
       .slice()
       .sort((a, b) => {
-        const aTs = Number(String(a.id).replace(/\D/g, '').slice(-13) || 0);
-        const bTs = Number(String(b.id).replace(/\D/g, '').slice(-13) || 0);
+        const aTs = Number(String(a.id || '').replace(/\D/g, '').slice(-13) || 0);
+        const bTs = Number(String(b.id || '').replace(/\D/g, '').slice(-13) || 0);
         return bTs - aTs;
       });
   }, [products, activeUploaderId]);
@@ -582,7 +711,13 @@ export default function DressUploadPortal() {
   };
 
   const handleStartEdit = (prod: Product) => {
-    if (!activeUploaderId || normalizeUploaderId(prod.uploaderId) !== activeUploaderId) {
+    if (
+      !prod ||
+      !prod.id ||
+      !activeUploaderId ||
+      !prod.uploaderId ||
+      normalizeUploaderId(prod.uploaderId) !== activeUploaderId
+    ) {
       showFeedback(
         isMl ? 'നിങ്ങൾക്ക് സ്വന്തം ഡ്രസ്സുകൾ മാത്രമേ തിരുത്താനാകൂ.' : 'You can only edit your own uploaded dresses.',
         'error'
@@ -593,27 +728,30 @@ export default function DressUploadPortal() {
     setEditingId(prod.id);
     const gallery =
       Array.isArray(prod.galleryImages) && prod.galleryImages.length > 0
-        ? prod.galleryImages.filter(Boolean)
-        : prod.imageUrl
+        ? prod.galleryImages.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+        : typeof prod.imageUrl === 'string' && prod.imageUrl.trim()
           ? [prod.imageUrl]
           : [];
     setPhotos(gallery.slice(0, MAX_PHOTOS));
-    setTitle(prod.name || '');
-    setCategory(prod.category || "Women's Wear");
+    setTitle(typeof prod.name === 'string' ? prod.name : '');
+    setCategory(typeof prod.category === 'string' && prod.category ? prod.category : "Women's Wear");
     setSelectedSizes(
       Array.isArray(prod.availableSizes) && prod.availableSizes.length > 0
-        ? prod.availableSizes
+        ? prod.availableSizes.filter((s): s is string => typeof s === 'string' && Boolean(s.trim()))
         : []
     );
     const sale = Number(prod.discountPrice || prod.price || 0);
     const mrp = Number(prod.price || sale || 0);
     setSellingPrice(sale > 0 ? String(sale) : '');
     setMrpPrice(mrp > 0 ? String(mrp) : '');
-    const colorFeature = (prod.features || []).find(f => /^color\s*:/i.test(f));
-    setColorText(colorFeature ? colorFeature.replace(/^color\s*:\s*/i, '').trim() : '');
-    setFabricText(prod.fabricMaterial || '');
-    setDescription(prod.description || '');
-    const qty = typeof prod.stock === 'number' ? prod.stock : 10;
+    const safeFeatures = Array.isArray(prod.features) ? prod.features : [];
+    const colorFeature = safeFeatures.find(f => typeof f === 'string' && /^color\s*:/i.test(f));
+    setColorText(
+      typeof colorFeature === 'string' ? colorFeature.replace(/^color\s*:\s*/i, '').trim() : ''
+    );
+    setFabricText(typeof prod.fabricMaterial === 'string' ? prod.fabricMaterial : '');
+    setDescription(typeof prod.description === 'string' ? prod.description : '');
+    const qty = typeof prod.stock === 'number' && Number.isFinite(prod.stock) ? prod.stock : 10;
     setInStock(qty > 0);
     setStockQty(String(qty > 0 ? qty : 10));
     setActiveTab('upload');
@@ -808,10 +946,16 @@ export default function DressUploadPortal() {
   };
 
   const renderDressCard = (item: Product) => {
+    if (!item || !item.id) return null;
+    const itemName = String(item.name || 'Untitled Dress');
+    const itemCat = String(item.category || "Women's Wear");
+    const safeSizes = Array.isArray(item.availableSizes)
+      ? item.availableSizes.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
     const sale = Number(item.discountPrice || item.price || 0);
     const mrp = Number(item.price || sale || 0);
     const offPct = mrp > sale && sale > 0 ? Math.round(((mrp - sale) / mrp) * 100) : 0;
-    const stockVal = typeof item.stock === 'number' ? item.stock : 10;
+    const stockVal = typeof item.stock === 'number' && Number.isFinite(item.stock) ? item.stock : 10;
     const available = stockVal > 0;
 
     return (
@@ -820,10 +964,10 @@ export default function DressUploadPortal() {
         className="bg-white rounded-2xl border border-rose-100 p-3 flex gap-3 items-start shadow-2xs"
       >
         <div className="w-20 h-24 rounded-xl overflow-hidden bg-rose-50 border border-rose-100 shrink-0 relative">
-          {item.imageUrl ? (
+          {typeof item.imageUrl === 'string' && item.imageUrl ? (
             <img
               src={item.imageUrl}
-              alt={item.name}
+              alt={itemName}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -841,13 +985,13 @@ export default function DressUploadPortal() {
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-start justify-between gap-2">
             <h3 className="font-extrabold text-sm text-slate-900 leading-snug line-clamp-2">
-              {item.name}
+              {itemName}
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
             <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 font-bold border border-rose-100">
-              {item.category}
+              {itemCat}
             </span>
             <span
               className={`px-2 py-0.5 rounded-md font-bold ${
@@ -877,9 +1021,9 @@ export default function DressUploadPortal() {
             )}
           </div>
 
-          {Array.isArray(item.availableSizes) && item.availableSizes.length > 0 && (
+          {safeSizes.length > 0 && (
             <p className="text-[11px] font-semibold text-slate-600 truncate">
-              {isMl ? 'സൈസ്:' : 'Sizes:'} {item.availableSizes.join(', ')}
+              {isMl ? 'സൈസ്:' : 'Sizes:'} {safeSizes.join(', ')}
             </p>
           )}
 
@@ -933,6 +1077,49 @@ export default function DressUploadPortal() {
       </div>
     </header>
   );
+
+  // GATE 0: Recoverable Database / Runtime / Session Error Card
+  if (portalError) {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-8">
+          <div className="bg-white rounded-3xl border border-rose-200 p-6 shadow-md text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-600 text-2xl flex items-center justify-center mx-auto">
+              ⚠️
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-black text-slate-900">
+                {isMl ? 'സ്റ്റുഡിയോ തുറക്കാൻ കഴിഞ്ഞില്ല' : 'Unable to verify uploader account'}
+              </h2>
+              <div
+                role="alert"
+                className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-800 break-words text-left"
+              >
+                {portalError}
+              </div>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleRetryPortal}
+                className="w-full h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer transition"
+              >
+                ↻ {isMl ? 'വീണ്ടും ശ്രമിക്കുക' : 'Reload / Retry'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full h-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold cursor-pointer transition"
+              >
+                ← {isMl ? 'രജിസ്ട്രേഷൻ / ലോഗിൻ പേജിലേക്ക്' : 'Back to Registration / Login'}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   // GATE 1: Loading saved session
   if (checkingSession) {
@@ -1222,7 +1409,49 @@ export default function DressUploadPortal() {
     );
   }
 
-  // APPROVED STUDIO: Only accessible when status === 'APPROVED'
+  // Guard: If account status or uploaderId is unexpectedly invalid, never render partial studio UI
+  if (activeUploader.status !== 'APPROVED' || !activeUploaderId) {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-8">
+          <div className="bg-white rounded-3xl border border-rose-200 p-6 shadow-md text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 text-2xl flex items-center justify-center mx-auto">
+              ⚠️
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-black text-slate-900">
+                {isMl ? 'അക്കൗണ്ട് നില ശരിയല്ല' : 'Account session needs refresh'}
+              </h2>
+              <p className="text-xs text-slate-600">
+                {isMl
+                  ? 'ദയവായി റീലോഡ് ചെയ്യുക അല്ലെങ്കിൽ വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+                  : 'Your uploader ID or approval status could not be verified. Please retry or return to login.'}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleRetryPortal}
+                className="w-full h-11 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer transition"
+              >
+                ↻ {isMl ? 'വീണ്ടും ശ്രമിക്കുക' : 'Reload / Retry'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full h-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold cursor-pointer transition"
+              >
+                ← {isMl ? 'രജിസ്ട്രേഷൻ / ലോഗിൻ പേജിലേക്ക്' : 'Back to Registration / Login'}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // APPROVED STUDIO: Only accessible when status === 'APPROVED' && activeUploaderId
   return (
     <div
       ref={formTopRef}
@@ -1377,14 +1606,17 @@ export default function DressUploadPortal() {
 
                 {photos.length > 0 ? (
                   <div className="grid grid-cols-3 gap-2 pt-1">
-                    {photos.map((url, idx) => (
-                      <div
-                        key={`${idx}_${url.slice(-12)}`}
-                        className={`relative aspect-[3/4] rounded-2xl overflow-hidden border-2 bg-rose-50 ${
-                          idx === 0 ? 'border-rose-500' : 'border-rose-100'
-                        }`}
-                      >
-                        <img src={url} alt={`Dress photo ${idx + 1}`} className="w-full h-full object-cover" />
+                    {photos.map((url, idx) => {
+                      const safeUrl = typeof url === 'string' ? url : '';
+                      if (!safeUrl) return null;
+                      return (
+                        <div
+                          key={`${idx}_${safeUrl.slice(-12)}`}
+                          className={`relative aspect-[3/4] rounded-2xl overflow-hidden border-2 bg-rose-50 ${
+                            idx === 0 ? 'border-rose-500' : 'border-rose-100'
+                          }`}
+                        >
+                          <img src={safeUrl} alt={`Dress photo ${idx + 1}`} className="w-full h-full object-cover" />
                         <button
                           type="button"
                           onClick={() => handleRemovePhoto(idx)}
@@ -1407,7 +1639,8 @@ export default function DressUploadPortal() {
                           </button>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="rounded-2xl border-2 border-dashed border-rose-200 bg-rose-50/40 py-6 text-center text-xs font-bold text-rose-400">

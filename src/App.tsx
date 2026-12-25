@@ -15,6 +15,7 @@ import OrdersView from './components/OrdersView';
 import PromoterPortal from './components/PromoterPortal';
 import DeliveryPartnerPortal from './components/DeliveryPartnerPortal';
 import DressUploadPortal from './components/DressUploadPortal';
+import DressUploadErrorBoundary from './components/DressUploadErrorBoundary';
 import ManagerGroceryPortal from './components/ManagerGroceryPortal';
 import LocalServicesView from './components/LocalServicesView';
 import Layout from './components/Layout';
@@ -203,7 +204,22 @@ export default function App() {
               {/* Standalone Grocery-Only Delivery Partner Portal (separate direct link only) */}
               <Route path="/delivery" element={<DeliveryPartnerPortal />} />
               {/* Standalone Dress Upload Studio (separate direct link only, hidden from all menus) */}
-              <Route path="/dress-upload" element={<DressUploadPortal />} />
+              <Route
+                path="/dress-upload"
+                element={
+                  <DressUploadErrorBoundary>
+                    <DressUploadPortal />
+                  </DressUploadErrorBoundary>
+                }
+              />
+              <Route
+                path="/dress-upload/*"
+                element={
+                  <DressUploadErrorBoundary>
+                    <DressUploadPortal />
+                  </DressUploadErrorBoundary>
+                }
+              />
               {/* Standalone Manager Grocery Portal (separate direct link only, hidden from all menus) */}
               <Route path="/manager" element={<ManagerGroceryPortal />} />
               {/* Disabled Portals Redirect Safely to Storefront */}

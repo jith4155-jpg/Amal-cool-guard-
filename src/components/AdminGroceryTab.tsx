@@ -55,6 +55,7 @@ import {
 import DeliveryCardsManager from './DeliveryCardsManager';
 import AdminPartnerApprovals from './AdminPartnerApprovals';
 import AdminDeliveryHubsManager from './AdminDeliveryHubsManager';
+import AdminRidersManager from './AdminRidersManager';
 import {
   getEffectiveDeliveryHubs,
   normalizeGroceryHubIds,
@@ -180,10 +181,6 @@ export default function AdminGroceryTab({
   const [newVariantMrp, setNewVariantMrp] = useState('');
   const [newVariantPrice, setNewVariantPrice] = useState('');
 
-  // Local Delivery Boys management state
-  const [newRiderName, setNewRiderName] = useState('');
-  const [newRiderPhone, setNewRiderPhone] = useState('');
-  const [newRiderVehicle, setNewRiderVehicle] = useState('Bike Express');
   const [assigningOrderKey, setAssigningOrderKey] = useState<string | null>(null);
   const [selectedRiderDraft, setSelectedRiderDraft] = useState<Record<string, string>>({});
 
@@ -544,32 +541,6 @@ export default function AdminGroceryTab({
     }
   };
 
-  const handleAddDeliveryBoy = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRiderName.trim() || !newRiderPhone.trim()) return;
-    const rider: LocalDeliveryBoy = {
-      id: `dboy_${Date.now()}`,
-      name: newRiderName.trim().slice(0, 80),
-      phone: newRiderPhone.trim().slice(0, 30),
-      vehicle: newRiderVehicle.trim().slice(0, 50) || 'Bike Express',
-    };
-    const nextRiders = [...deliveryBoys, rider].slice(0, 30);
-    await savePaymentSettingsDirect(
-      prev => ({ ...prev, localDeliveryBoys: nextRiders }),
-      `✓ Added local delivery partner "${rider.name}"!`
-    );
-    setNewRiderName('');
-    setNewRiderPhone('');
-  };
-
-  const handleRemoveDeliveryBoy = async (riderId: string) => {
-    const nextRiders = deliveryBoys.filter(b => b.id !== riderId);
-    await savePaymentSettingsDirect(
-      prev => ({ ...prev, localDeliveryBoys: nextRiders }),
-      '✓ Removed delivery partner.'
-    );
-  };
-
   const handleAssignDeliveryBoy = async (
     order: any,
     riderId: string,
@@ -817,7 +788,7 @@ export default function AdminGroceryTab({
               <option value="ALL">All Districts / Zones</option>
               {effectiveHubs.map(h => (
                 <option key={h.id} value={h.id.toUpperCase()}>
-                  {h.id} — {h.name}
+                  {h.id} — {h.name}{h.parentDistrict ? ` (${h.parentDistrict} Zone)` : ''}
                 </option>
               ))}
             </select>
@@ -1981,73 +1952,14 @@ export default function AdminGroceryTab({
         />
       )}
 
-      {/* SUBVIEW 5: LOCAL DELIVERY BOYS */}
+      {/* SUBVIEW 5: DELIVERY RIDERS (KYC FLEET + LOCAL QUICK DISPATCH) */}
       {subView === 'riders' && (
-        <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-3 text-xs">
-          <div>
-            <h3 className="font-extrabold text-xs sm:text-sm text-gray-900">
-              🧑‍🚀 Local Delivery Riders
-            </h3>
-            <p className="text-[11px] text-gray-500 mt-0.5">
-              Add local delivery boys to assign 30–45 minute grocery orders.
-            </p>
-          </div>
-
-          <form onSubmit={handleAddDeliveryBoy} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <input
-              type="text"
-              required
-              placeholder="Rider Name"
-              value={newRiderName}
-              onChange={e => setNewRiderName(e.target.value)}
-              className="p-2 rounded-lg border bg-gray-50"
-            />
-            <input
-              type="tel"
-              required
-              placeholder="Mobile Number"
-              value={newRiderPhone}
-              onChange={e => setNewRiderPhone(e.target.value)}
-              className="p-2 rounded-lg border bg-gray-50"
-            />
-            <input
-              type="text"
-              placeholder="Vehicle (e.g. Bike Express)"
-              value={newRiderVehicle}
-              onChange={e => setNewRiderVehicle(e.target.value)}
-              className="p-2 rounded-lg border bg-gray-50"
-            />
-            <button
-              type="submit"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg px-3 py-2 cursor-pointer"
-            >
-              + Add Rider
-            </button>
-          </form>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {deliveryBoys.map(rider => (
-              <div
-                key={rider.id}
-                className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="font-extrabold text-xs text-gray-900 truncate">{rider.name}</p>
-                  <p className="text-[10.5px] text-emerald-800 font-bold truncate">
-                    📞 {rider.phone} · {rider.vehicle || 'Bike'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveDeliveryBoy(rider.id)}
-                  className="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer shrink-0"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <AdminRidersManager
+          deliveryHubs={effectiveHubs}
+          paymentSettings={paymentSettings}
+          savePaymentSettingsDirect={savePaymentSettingsDirect}
+          showToast={showToast}
+        />
       )}
 
       {/* SUBVIEW 6: DYNAMIC SWIPEABLE BANNER CARDS (no /delivery link exposed) */}

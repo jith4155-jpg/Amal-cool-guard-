@@ -315,7 +315,7 @@ export default function Layout() {
               >
                 {activeHubs.map(hub => (
                   <option key={hub.id} value={hub.id}>
-                    {hub.name} ({hub.id})
+                    {hub.parentDistrict ? `↳ ${hub.name}, ${hub.parentDistrict}` : hub.name} ({hub.id})
                   </option>
                 ))}
               </select>
