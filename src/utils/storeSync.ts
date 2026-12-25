@@ -22,6 +22,14 @@ import {
   type LocalTechnician,
   type ServiceSettlementRecord,
 } from './serviceStore';
+import { getEffectiveDeliveryHubs } from './deliveryPartnerTypes';
+import {
+  DEFAULT_SERVICE_AREA_SCOPE,
+  isLocationAllowedForScope,
+  sanitizeServiceAreaScope,
+  type ServiceAreaScope,
+} from './serviceAreaVisibility';
+import type { SavedDeliveryLocation } from './locationSync';
 
 export * from './liveTypes';
 export type { ProductReview, LocalDeliveryBoy, LocalTechnician, ServiceSettlementRecord };
@@ -122,6 +130,7 @@ export interface StorePaymentSettings {
   groceryDeliveryMode?: GroceryDeliveryMode;
   groceryDeliveryFee?: number;
   groceryFreeDeliveryMinOrder?: number;
+  groceryServiceScope?: ServiceAreaScope;
   enableServicesTab?: boolean;
   showServicesSection?: boolean;
   servicesEnabled?: boolean;
@@ -134,6 +143,7 @@ export interface StorePaymentSettings {
   localTechnicians?: LocalTechnician[];
   deletedServiceIds?: string[];
   serviceSettlementHistory?: ServiceSettlementRecord[];
+  servicesServiceScope?: ServiceAreaScope;
   enablePaymentGateway?: boolean;
   paymentGatewayName?: string;
   paymentGatewayMode?: 'test' | 'live';
@@ -370,6 +380,36 @@ export function resolveServicesSectionVisible(
 export const isGrocerySectionEnabled = resolveGrocerySectionVisible;
 export const isServicesSectionEnabled = resolveServicesSectionVisible;
 
+export function isGroceryVisibleForLocation(
+  settings?: Partial<StorePaymentSettings> | null,
+  savedLocation?: SavedDeliveryLocation | null,
+  explicitSelectedHubId?: string | null
+): boolean {
+  if (!resolveGrocerySectionVisible(settings)) return false;
+  const hubs = getEffectiveDeliveryHubs(settings?.deliveryHubs);
+  return isLocationAllowedForScope(
+    settings?.groceryServiceScope,
+    savedLocation,
+    explicitSelectedHubId,
+    hubs
+  );
+}
+
+export function isServicesVisibleForLocation(
+  settings?: Partial<StorePaymentSettings> | null,
+  savedLocation?: SavedDeliveryLocation | null,
+  explicitSelectedHubId?: string | null
+): boolean {
+  if (!resolveServicesSectionVisible(settings)) return false;
+  const hubs = getEffectiveDeliveryHubs(settings?.deliveryHubs);
+  return isLocationAllowedForScope(
+    settings?.servicesServiceScope,
+    savedLocation,
+    explicitSelectedHubId,
+    hubs
+  );
+}
+
 export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   enableCOD: true,
   enableUPI: true,
@@ -414,6 +454,7 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   groceryDeliveryMode: 'free',
   groceryDeliveryFee: 25,
   groceryFreeDeliveryMinOrder: 300,
+  groceryServiceScope: { ...DEFAULT_SERVICE_AREA_SCOPE },
   enableServicesTab: true,
   showServicesSection: true,
   servicesEnabled: true,
@@ -426,6 +467,7 @@ export const DEFAULT_PAYMENT_SETTINGS: StorePaymentSettings = {
   localTechnicians: DEFAULT_LOCAL_TECHNICIANS,
   deletedServiceIds: [],
   serviceSettlementHistory: [],
+  servicesServiceScope: { ...DEFAULT_SERVICE_AREA_SCOPE },
   enablePaymentGateway: false,
   paymentGatewayName: 'Razorpay / Custom Gateway',
   paymentGatewayMode: 'test',
@@ -2457,12 +2499,14 @@ function normalizePaymentSettingsObject(
       300,
       0
     ),
+    groceryServiceScope: sanitizeServiceAreaScope(src.groceryServiceScope),
     serviceVisitingMode: src.serviceVisitingMode === 'fixed' ? 'fixed' : 'free',
     serviceVisitingFee: safeFiniteNumber(src.serviceVisitingFee ?? 50, 50, 0),
     serviceCommissionType: src.serviceCommissionType === 'fixed' ? 'fixed' : 'percent',
     serviceCommissionValue: safeFiniteNumber(src.serviceCommissionValue ?? 10, 10, 0),
     pickupLat: Number.isFinite(Number(src.pickupLat)) ? Number(src.pickupLat) : 11.2588,
     pickupLng: Number.isFinite(Number(src.pickupLng)) ? Number(src.pickupLng) : 75.7804,
+    servicesServiceScope: sanitizeServiceAreaScope(src.servicesServiceScope),
     enablePaymentGateway:
       typeof src.enablePaymentGateway === 'boolean'
         ? src.enablePaymentGateway

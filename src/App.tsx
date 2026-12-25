@@ -28,12 +28,14 @@ import { applySeoMetadataToHead } from './utils/seoManager';
 import {
   getPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isGrocerySectionEnabled,
-  isServicesSectionEnabled,
+  isGroceryVisibleForLocation,
+  isServicesVisibleForLocation,
   mergeRemotePaymentSettings,
   shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from './utils/storeSync';
+import { getSavedDeliveryLocation } from './utils/locationSync';
+import { getSelectedCustomerHubId } from './utils/deliveryPartnerTypes';
 
 function SeoHeadSync() {
   const location = useLocation();
@@ -126,11 +128,15 @@ function RoleQueryHashRedirect() {
     }
 
     const settings = getPaymentSettings();
+    const savedLoc = getSavedDeliveryLocation();
+    const selectedHubId = getSelectedCustomerHubId();
+    const groceryVisible = isGroceryVisibleForLocation(settings, savedLoc, selectedHubId);
+    const servicesVisible = isServicesVisibleForLocation(settings, savedLoc, selectedHubId);
     const isBlockedDest =
-      (dest === '/grocery' && !isGrocerySectionEnabled(settings)) ||
-      (dest === '/bundles' && (!isGrocerySectionEnabled(settings) || settings.enableBundleBuilder === false)) ||
-      (dest === '/quick-list' && (!isGrocerySectionEnabled(settings) || settings.enableQuickList === false)) ||
-      (dest === '/services' && !isServicesSectionEnabled(settings)) ||
+      (dest === '/grocery' && !groceryVisible) ||
+      (dest === '/bundles' && (!groceryVisible || settings.enableBundleBuilder === false)) ||
+      (dest === '/quick-list' && (!groceryVisible || settings.enableQuickList === false)) ||
+      (dest === '/services' && !servicesVisible) ||
       (dest === '/live' && (settings.enableStorefrontButtons === false || settings.enableLiveShowcase === false)) ||
       (dest === '/login' && settings.enableLoginButton === false);
 

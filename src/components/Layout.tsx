@@ -8,8 +8,8 @@ import {
   getPaymentSettings,
   hasCachedPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isGrocerySectionEnabled,
-  isServicesSectionEnabled,
+  isGroceryVisibleForLocation,
+  isServicesVisibleForLocation,
   markRemotePaymentSettingsConfirmed,
   mergeRemotePaymentSettings,
   shouldSkipRemotePaymentSnapshot,
@@ -22,6 +22,16 @@ import {
   getSelectedCustomerHubId,
   setSelectedCustomerHubId,
 } from '../utils/deliveryPartnerTypes';
+import {
+  formatShortLocationLabel,
+  getSavedDeliveryLocation,
+  isPlaceholderLocation,
+  reverseLookupFromNominatim,
+  saveDeliveryLocation,
+  type SavedDeliveryLocation,
+} from '../utils/locationSync';
+import { inferKeralaDistrictHubFromLocation } from '../utils/serviceAreaVisibility';
+import LocationPickerModal from './LocationPickerModal';
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -37,6 +47,10 @@ export default function Layout() {
   const [selectedHubId, setSelectedHubId] = useState<string>(() =>
     getSelectedCustomerHubId()
   );
+  const [savedLocation, setSavedLocation] = useState<SavedDeliveryLocation | null>(() =>
+    getSavedDeliveryLocation()
+  );
+  const [showLayoutLocationPicker, setShowLayoutLocationPicker] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -45,6 +59,7 @@ export default function Layout() {
       setIsLiveActive(getLiveConfig().active);
       setPaymentSettings(getPaymentSettings());
       setSelectedHubId(getSelectedCustomerHubId());
+      setSavedLocation(getSavedDeliveryLocation());
       if (hasConfirmedRemotePaymentSettings()) {
         setRemoteReady(true);
       }
@@ -116,6 +131,87 @@ export default function Layout() {
       window.removeEventListener('storage', syncLocal);
     };
   }, []);
+
+  // Automatically detect phone GPS once when location-scoped visibility is enabled
+  useEffect(() => {
+    if (!remoteReady) return;
+    const hasRestrictedSection =
+      paymentSettings.groceryServiceScope?.mode === 'restricted' ||
+      paymentSettings.servicesServiceScope?.mode === 'restricted';
+    if (!hasRestrictedSection) return;
+    if (savedLocation?.lat != null && savedLocation?.lng != null) return;
+    if (typeof window === 'undefined' || typeof navigator === 'undefined' || !navigator.geolocation) {
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('amal_auto_gps_attempted_v1') === '1') return;
+      sessionStorage.setItem('amal_auto_gps_attempted_v1', '1');
+    } catch {
+      // ignore sessionStorage issues
+    }
+
+    let active = true;
+    navigator.geolocation.getCurrentPosition(
+      async pos => {
+        if (!active) return;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        let fullAddress = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        let city = '';
+        let state = '';
+        let pincode = '';
+        try {
+          const osm = await reverseLookupFromNominatim(lat, lng);
+          if (osm) {
+            if (osm.fullAddress) fullAddress = osm.fullAddress;
+            city = osm.city || '';
+            state = osm.state || '';
+            pincode = osm.pincode || '';
+          }
+        } catch {
+          // coordinate-based matching works even if reverse lookup is unavailable
+        }
+        if (!active) return;
+        const saved = saveDeliveryLocation({
+          displayName: formatShortLocationLabel(city, state, pincode, fullAddress),
+          fullAddress,
+          pincode,
+          city: city || undefined,
+          state: state || undefined,
+          lat,
+          lng,
+          source: 'gps',
+          updatedAt: new Date().toISOString(),
+        });
+        setSavedLocation(saved);
+        const hubsPool = getEffectiveDeliveryHubs(paymentSettings.deliveryHubs);
+        const inferredHub = inferKeralaDistrictHubFromLocation(saved, hubsPool);
+        if (inferredHub) {
+          const nextHubId = setSelectedCustomerHubId(inferredHub.id);
+          setSelectedHubId(nextHubId);
+        }
+      },
+      () => {
+        // Silent fallback when user declines browser GPS
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 8000,
+        maximumAge: 180000,
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [
+    remoteReady,
+    paymentSettings.groceryServiceScope?.mode,
+    paymentSettings.servicesServiceScope?.mode,
+    paymentSettings.deliveryHubs,
+    savedLocation?.lat,
+    savedLocation?.lng,
+  ]);
 
   const tabs = [
     {
@@ -220,8 +316,12 @@ export default function Layout() {
     remoteReady &&
     paymentSettings.enableStorefrontButtons !== false &&
     paymentSettings.enableLiveShowcase !== false;
-  const showGroceryTab = remoteReady && isGrocerySectionEnabled(paymentSettings);
-  const showServicesTab = remoteReady && isServicesSectionEnabled(paymentSettings);
+  const showGroceryTab =
+    remoteReady &&
+    isGroceryVisibleForLocation(paymentSettings, savedLocation, selectedHubId);
+  const showServicesTab =
+    remoteReady &&
+    isServicesVisibleForLocation(paymentSettings, savedLocation, selectedHubId);
   const showBundlesRoute =
     remoteReady && showGroceryTab && paymentSettings.enableBundleBuilder !== false;
   const showQuickListRoute =
@@ -279,11 +379,12 @@ export default function Layout() {
   const activeHubs = getEffectiveDeliveryHubs(paymentSettings.deliveryHubs).filter(
     h => h.active !== false
   );
-  const currentHub =
-    activeHubs.find(h => h.id === selectedHubId) ||
-    activeHubs.find(h => h.district === 'Wayanad') ||
-    activeHubs[0];
+  const currentHub = selectedHubId
+    ? activeHubs.find(h => h.id === selectedHubId) || null
+    : null;
   const hideGlobalDistrictBar = location.pathname === '/grocery';
+  const hasSavedAreaLabel =
+    savedLocation?.displayName && !isPlaceholderLocation(savedLocation.displayName);
 
   return (
     <div className="flex flex-col min-h-screen w-full max-w-full overflow-x-clip">
@@ -297,7 +398,7 @@ export default function Layout() {
         >
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 text-[11px] min-w-0">
             <label className="flex items-center gap-1.5 min-w-0 flex-1 max-w-xs cursor-pointer">
-              <span className="shrink-0" aria-hidden="true">📍</span>
+              <span className="shrink-0" aria-hidden="true">🏬</span>
               <span
                 className="hidden sm:inline font-bold shrink-0"
                 style={{ color: 'var(--text-muted)' }}
@@ -311,8 +412,9 @@ export default function Layout() {
                   const nextId = setSelectedCustomerHubId(e.target.value);
                   setSelectedHubId(nextId);
                 }}
-                className="h-7 px-2 rounded-lg border border-emerald-300 bg-emerald-50/70 text-emerald-950 font-extrabold text-[11px] outline-none focus:ring-2 focus:ring-emerald-500 min-w-0 flex-1 max-w-[200px]"
+                className="h-7 px-2 rounded-lg border border-emerald-300 bg-emerald-50/70 text-emerald-950 font-extrabold text-[11px] outline-none focus:ring-2 focus:ring-emerald-500 min-w-0 flex-1 max-w-[185px]"
               >
+                <option value="">Auto / All Kerala</option>
                 {activeHubs.map(hub => (
                   <option key={hub.id} value={hub.id}>
                     {hub.parentDistrict ? `↳ ${hub.name}, ${hub.parentDistrict}` : hub.name} ({hub.id})
@@ -320,13 +422,37 @@ export default function Layout() {
                 ))}
               </select>
             </label>
-            {currentHub && (
-              <span className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 text-amber-300 shrink-0 whitespace-nowrap">
-                {currentHub.id}
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowLayoutLocationPicker(true)}
+                className="h-7 px-2 rounded-lg border border-sky-200 bg-sky-50/80 text-sky-900 font-bold text-[10.5px] flex items-center gap-1 max-w-[155px] sm:max-w-[220px] truncate cursor-pointer hover:bg-sky-100"
+                title="Pin your location on Google Maps"
+              >
+                <span aria-hidden="true">📍</span>
+                <span className="truncate">
+                  {hasSavedAreaLabel ? savedLocation!.displayName : 'Pin Area / GPS'}
+                </span>
+              </button>
+              {currentHub && (
+                <span className="hidden sm:inline-block font-mono text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 text-amber-300 shrink-0 whitespace-nowrap">
+                  {currentHub.id}
+                </span>
+              )}
+            </div>
           </div>
         </div>
+      )}
+
+      {showLayoutLocationPicker && (
+        <LocationPickerModal
+          isOpen={showLayoutLocationPicker}
+          onClose={() => setShowLayoutLocationPicker(false)}
+          onSaved={loc => {
+            setSavedLocation(loc);
+            setSelectedHubId(getSelectedCustomerHubId());
+          }}
+        />
       )}
 
       <div className="flex-grow w-full min-w-0 max-w-full safe-bottom-space">

@@ -60,6 +60,8 @@ import {
   getEffectiveDeliveryHubs,
   normalizeGroceryHubIds,
 } from '../utils/deliveryPartnerTypes';
+import { summarizeServiceAreaScope } from '../utils/serviceAreaVisibility';
+import AdminServiceAreaManager from './AdminServiceAreaManager';
 
 interface AdminGroceryTabProps {
   orders: any[];
@@ -93,7 +95,7 @@ export default function AdminGroceryTab({
   const [categoryFilter, setCategoryFilter] = useState<'all' | GroceryCategory>('all');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [subView, setSubView] = useState<
-    'orders' | 'catalog' | 'packages' | 'delivery' | 'hubs' | 'approvals' | 'riders' | 'cards'
+    'orders' | 'catalog' | 'packages' | 'delivery' | 'hubs' | 'areas' | 'approvals' | 'riders' | 'cards'
   >('orders');
   const [groceryPackages, setGroceryPackages] = useState<GroceryPackage[]>(() =>
     getLocalGroceryPackages()
@@ -665,6 +667,15 @@ export default function AdminGroceryTab({
               <span>{activeDeliveryPreview.summaryLabel}</span>
               <span className="underline ml-0.5">Change</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setSubView('areas')}
+              className="inline-flex items-center gap-1 text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer"
+            >
+              <span>📍 Visible In:</span>
+              <span>{summarizeServiceAreaScope(paymentSettings.groceryServiceScope)}</span>
+              <span className="underline ml-0.5">Configure</span>
+            </button>
           </div>
         </div>
 
@@ -704,7 +715,11 @@ export default function AdminGroceryTab({
           },
           {
             id: 'hubs' as const,
-            label: `📍 Districts / Hubs (${effectiveHubs.length})`,
+            label: `🏬 Districts / Hubs (${effectiveHubs.length})`,
+          },
+          {
+            id: 'areas' as const,
+            label: `📍 Visibility Areas`,
           },
           {
             id: 'approvals' as const,
@@ -803,7 +818,7 @@ export default function AdminGroceryTab({
                   : 'No orders match the selected District / Status filter'}
               </p>
               <p className="text-[11px] text-gray-500">
-                Orders placed from the Grocery / Daily Mart section appear here scoped by District / 5km Zone Hub ID.
+                Orders placed from the Grocery / Daily Mart section appear here scoped by District / Zone Hub ID.
               </p>
             </div>
           ) : (
@@ -1941,6 +1956,23 @@ export default function AdminGroceryTab({
           savePaymentSettingsDirect={savePaymentSettingsDirect}
           showToast={showToast}
           requestConfirm={requestConfirm}
+        />
+      )}
+
+      {/* SUBVIEW 3C: GROCERY VISIBILITY AREAS (SEPARATE FROM TECHNICIAN SERVICES) */}
+      {subView === 'areas' && (
+        <AdminServiceAreaManager
+          sectionTitle="Grocery & Daily Mart"
+          sectionSubtitle="Choose whether Grocery / Daily Mart appears across ALL Kerala districts or only in selected districts & Google Maps places."
+          accentColor="emerald"
+          scope={paymentSettings.groceryServiceScope}
+          onSaveScope={async (nextScope, msg) => {
+            await savePaymentSettingsDirect(
+              prev => ({ ...prev, groceryServiceScope: nextScope }),
+              msg
+            );
+          }}
+          showToast={showToast}
         />
       )}
 

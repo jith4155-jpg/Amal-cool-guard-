@@ -20,6 +20,8 @@ import {
   saveDeliveryLocation,
   triggerGmpQuotaExceeded,
 } from '../utils/locationSync';
+import { setSelectedCustomerHubId } from '../utils/deliveryPartnerTypes';
+import { inferKeralaDistrictHubFromLocation } from '../utils/serviceAreaVisibility';
 
 const GOOGLE_MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
 const DEFAULT_KERALA_CENTER = { lat: 11.2588, lng: 75.7804 };
@@ -379,6 +381,12 @@ function LocationPickerBody({
     };
 
     const saved = skipCustomerStorage ? locObj : saveDeliveryLocation(locObj);
+    if (!skipCustomerStorage) {
+      const matchedHub = inferKeralaDistrictHubFromLocation(saved);
+      if (matchedHub) {
+        setSelectedCustomerHubId(matchedHub.id);
+      }
+    }
 
     if (onSaved) {
       onSaved(saved);

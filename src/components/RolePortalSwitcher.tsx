@@ -1,4 +1,11 @@
 import { Link } from 'react-router-dom';
+import {
+  getPaymentSettings,
+  isGroceryVisibleForLocation,
+  isServicesVisibleForLocation,
+} from '../utils/storeSync';
+import { getSavedDeliveryLocation } from '../utils/locationSync';
+import { getSelectedCustomerHubId } from '../utils/deliveryPartnerTypes';
 
 export type PortalRole = 'customer' | 'technician' | 'delivery' | 'admin';
 
@@ -16,6 +23,11 @@ export default function RolePortalSwitcher({
   variant = 'store',
 }: RolePortalSwitcherProps) {
   const adminPath = '/admin';
+  const settings = getPaymentSettings();
+  const savedLoc = getSavedDeliveryLocation();
+  const hubId = getSelectedCustomerHubId();
+  const showGrocery = isGroceryVisibleForLocation(settings, savedLoc, hubId);
+  const showServices = isServicesVisibleForLocation(settings, savedLoc, hubId);
 
   const roles: Array<{
     id: PortalRole;
@@ -95,32 +107,40 @@ export default function RolePortalSwitcher({
             >
               {isMl ? 'സ്റ്റോർ' : 'Store'}
             </Link>
-            <span className="opacity-35" aria-hidden="true">
-              ·
-            </span>
-            <Link
-              to="/grocery"
-              className={`whitespace-nowrap hover:underline ${
-                location.pathname === '/grocery'
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'opacity-70 hover:opacity-100'
-              }`}
-            >
-              {isMl ? 'ഡെയ്‌ലി മാർട്ട്' : 'Daily Mart'}
-            </Link>
-            <span className="opacity-35" aria-hidden="true">
-              ·
-            </span>
-            <Link
-              to="/services"
-              className={`whitespace-nowrap hover:underline ${
-                location.pathname === '/services'
-                  ? 'text-sky-600 dark:text-sky-400'
-                  : 'opacity-70 hover:opacity-100'
-              }`}
-            >
-              {isMl ? 'ലോക്കൽ സർവീസുകൾ' : 'Local Services'}
-            </Link>
+            {showGrocery && (
+              <>
+                <span className="opacity-35" aria-hidden="true">
+                  ·
+                </span>
+                <Link
+                  to="/grocery"
+                  className={`whitespace-nowrap hover:underline ${
+                    location.pathname === '/grocery'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {isMl ? 'ഡെയ്‌ലി മാർട്ട്' : 'Daily Mart'}
+                </Link>
+              </>
+            )}
+            {showServices && (
+              <>
+                <span className="opacity-35" aria-hidden="true">
+                  ·
+                </span>
+                <Link
+                  to="/services"
+                  className={`whitespace-nowrap hover:underline ${
+                    location.pathname === '/services'
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {isMl ? 'ലോക്കൽ സർവീസുകൾ' : 'Local Services'}
+                </Link>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -5,12 +5,14 @@ import {
   getLocalOrders,
   getPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isGrocerySectionEnabled,
+  isGroceryVisibleForLocation,
   markRemotePaymentSettingsConfirmed,
   mergeRemotePaymentSettings,
   shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
+import { getSavedDeliveryLocation } from '../utils/locationSync';
+import { getSelectedCustomerHubId } from '../utils/deliveryPartnerTypes';
 import { addDoc, collection, doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
@@ -90,7 +92,11 @@ export default function QuickListView() {
   }, []);
 
   const isQuickListEnabled =
-    isGrocerySectionEnabled(paymentSettings) && paymentSettings.enableQuickList !== false;
+    isGroceryVisibleForLocation(
+      paymentSettings,
+      getSavedDeliveryLocation(),
+      getSelectedCustomerHubId()
+    ) && paymentSettings.enableQuickList !== false;
 
   useEffect(() => {
     if (remoteReady && !isQuickListEnabled) {

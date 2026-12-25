@@ -41,6 +41,7 @@ const GROCERY_ALLOWED_SETTING_KEYS: Array<keyof StorePaymentSettings> = [
   'groceryDeliveryMode',
   'groceryDeliveryFee',
   'groceryFreeDeliveryMinOrder',
+  'groceryServiceScope',
 ];
 
 interface ConfirmConfig {
@@ -222,7 +223,7 @@ export default function ManagerGroceryPortal() {
               Grocery / Daily Mart Operations
             </p>
             <p className="text-xs text-slate-600 pt-1 leading-relaxed">
-              Sign in with the verified Manager Google account to manage Grocery items, District &amp; 5 km Zone Hub IDs, Delivery Partner KYC approvals, and live Cash Memo billing.
+              Sign in with the verified Manager Google account to manage Grocery items, District &amp; Zone Hub IDs, Delivery Partner KYC approvals, and live Cash Memo billing.
             </p>
           </div>
 

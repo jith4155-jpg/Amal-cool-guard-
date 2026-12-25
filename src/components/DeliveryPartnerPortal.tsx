@@ -18,7 +18,6 @@ import {
   type DeliveryPartnerRef,
 } from '../utils/deliveryPartnerTypes';
 import {
-  MAX_GROCERY_DELIVERY_RADIUS_KM,
   resolveOrderDeliveryDistanceAndFee,
 } from '../utils/groceryStore';
 import {
@@ -563,7 +562,7 @@ export default function DeliveryPartnerPortal() {
     [orders]
   );
 
-  // Incoming unassigned orders within 5 km — STRICTLY scoped to THIS partner's assigned District/Hub Brand ID
+  // Incoming unassigned orders — STRICTLY scoped to THIS partner's assigned District/Hub Brand ID
   const broadcastOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const myHubId = String(activeRider?.hubId || '').trim().toUpperCase();
@@ -579,8 +578,6 @@ export default function DeliveryPartnerPortal() {
         // District hubs exist, order belongs to a specific district, partner not assigned yet -> hide
         return false;
       }
-      const { distanceKm } = resolveOrderDeliveryDistanceAndFee(o);
-      if (distanceKm > MAX_GROCERY_DELIVERY_RADIUS_KM) return false;
       if (!q) return true;
       return (
         String(o.orderId || '').toLowerCase().includes(q) ||
@@ -677,7 +674,7 @@ export default function DeliveryPartnerPortal() {
     }
     showNotice(
       next
-        ? `ONLINE · Waiting for Grocery orders (${MAX_GROCERY_DELIVERY_RADIUS_KM} km)`
+        ? 'ONLINE · Waiting for District Grocery orders'
         : 'You are now OFFLINE'
     );
   };
@@ -1090,7 +1087,7 @@ export default function DeliveryPartnerPortal() {
                       Listening for Daily Mart Orders
                     </p>
                     <p className="text-[11px] font-semibold text-slate-600">
-                      New grocery bookings within {MAX_GROCERY_DELIVERY_RADIUS_KM} km will appear right here.
+                      New grocery bookings in your assigned district will appear right here.
                     </p>
                   </div>
                 ) : (
@@ -1123,7 +1120,7 @@ export default function DeliveryPartnerPortal() {
                     : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                {isOnline ? `ONLINE · ${MAX_GROCERY_DELIVERY_RADIUS_KM} km` : 'OFFLINE'}
+                {isOnline ? 'ONLINE · District Hub' : 'OFFLINE'}
               </span>
             </div>
 
@@ -1247,10 +1244,10 @@ export default function DeliveryPartnerPortal() {
 
             <div className="bg-white rounded-2xl border border-slate-200 p-4 text-xs space-y-1">
               <p className="font-black text-slate-900">
-                Delivery Fee Rates (Max {MAX_GROCERY_DELIVERY_RADIUS_KM} km)
+                Delivery Fee Rates (All-District Coverage)
               </p>
               <p className="text-slate-600 font-semibold">
-                Up to 2 km: ₹25 · 3 km: ₹35 · 4 km: ₹45 · 5 km: ₹55 (+₹10 per extra km)
+                Up to 2 km: ₹25 · +₹10 per extra km (no distance cap within assigned district)
               </p>
             </div>
           </div>
@@ -1448,7 +1445,7 @@ export default function DeliveryPartnerPortal() {
                   Duty Status: <span className={isOnline ? 'text-[#007f66]' : 'text-slate-600'}>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
                 </p>
                 <p className="font-semibold text-[#007f66]">
-                  Service Range: Max {MAX_GROCERY_DELIVERY_RADIUS_KM} km
+                  Service Range: Full Assigned District / Hub
                 </p>
                 <p className="text-slate-600">
                   Only Daily Mart Grocery orders are shown in this dispatch view.

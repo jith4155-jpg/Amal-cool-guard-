@@ -385,10 +385,10 @@ service cloud.firestore {
           'enableHeroBanner', 'enableValueDeals', 'enableSpotlight', 'enableSuggestedGrid',
           'enableStorefrontButtons', 'enableOrderNowButton', 'enableLiveShowcase', 'enableCardActionButtons',
           'enableGroceryTab', 'showGrocerySection', 'groceryEnabled', 'enableBundleBuilder', 'enableQuickList', 'bundleDiscountType', 'bundleDiscountValue', 'bundleMinItems', 'localDeliveryBoys', 'deliveryCards', 'deliveryHubs', 'deletedGroceryIds', 'deletedGroceryPackageIds',
-          'groceryDeliveryMode', 'groceryDeliveryFee', 'groceryFreeDeliveryMinOrder',
+          'groceryDeliveryMode', 'groceryDeliveryFee', 'groceryFreeDeliveryMinOrder', 'groceryServiceScope',
           'enableServicesTab', 'showServicesSection', 'servicesEnabled', 'serviceVisitingMode', 'serviceVisitingFee',
           'serviceCommissionType', 'serviceCommissionValue', 'pickupLat', 'pickupLng',
-          'localTechnicians', 'deletedServiceIds', 'serviceSettlementHistory',
+          'localTechnicians', 'deletedServiceIds', 'serviceSettlementHistory', 'servicesServiceScope',
           'enablePaymentGateway', 'paymentGatewayName', 'paymentGatewayMode', 'paymentGatewayCode',
           'sectionTitleBanner', 'sectionTitleDeals', 'sectionTitleSpotlight', 'sectionTitleGrid',
           'sectionTitlesCustomized', 'drop1Color', 'drop2Color', 'drop3Color',
@@ -429,6 +429,8 @@ service cloud.firestore {
         (!('deletedGroceryPackageIds' in data) || (data.deletedGroceryPackageIds is list && data.deletedGroceryPackageIds.size() <= 200)) &&
         (!('deletedServiceIds' in data) || (data.deletedServiceIds is list && data.deletedServiceIds.size() <= 200)) &&
         (!('serviceSettlementHistory' in data) || (data.serviceSettlementHistory is list && data.serviceSettlementHistory.size() <= 60)) &&
+        (!('groceryServiceScope' in data) || data.groceryServiceScope == null || (data.groceryServiceScope is map && data.groceryServiceScope.mode in ['all', 'restricted'] && data.groceryServiceScope.districtIds is list && data.groceryServiceScope.districtIds.size() <= 30 && data.groceryServiceScope.places is list && data.groceryServiceScope.places.size() <= 120)) &&
+        (!('servicesServiceScope' in data) || data.servicesServiceScope == null || (data.servicesServiceScope is map && data.servicesServiceScope.mode in ['all', 'restricted'] && data.servicesServiceScope.districtIds is list && data.servicesServiceScope.districtIds.size() <= 30 && data.servicesServiceScope.places is list && data.servicesServiceScope.places.size() <= 120)) &&
         isOptString(data, 'merchantUpiId', 120) &&
         isOptString(data, 'whatsappNumber', 30) &&
         isOptBool(data, 'enablePaymentGateway') &&

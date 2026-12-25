@@ -16,12 +16,14 @@ import {
 import {
   getPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isGrocerySectionEnabled,
+  isGroceryVisibleForLocation,
   markRemotePaymentSettingsConfirmed,
   mergeRemotePaymentSettings,
   shouldSkipRemotePaymentSnapshot,
   type StorePaymentSettings,
 } from '../utils/storeSync';
+import { getSavedDeliveryLocation } from '../utils/locationSync';
+import { getSelectedCustomerHubId } from '../utils/deliveryPartnerTypes';
 
 export default function BundleBuilderView() {
   const navigate = useNavigate();
@@ -170,7 +172,11 @@ export default function BundleBuilderView() {
   };
 
   const isEnabled =
-    isGrocerySectionEnabled(paymentSettings) && paymentSettings.enableBundleBuilder !== false;
+    isGroceryVisibleForLocation(
+      paymentSettings,
+      getSavedDeliveryLocation(),
+      getSelectedCustomerHubId()
+    ) && paymentSettings.enableBundleBuilder !== false;
 
   useEffect(() => {
     if (remoteReady && !isEnabled) {

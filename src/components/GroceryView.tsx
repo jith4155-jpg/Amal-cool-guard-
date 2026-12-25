@@ -19,7 +19,6 @@ import GroceryBillReceipt, { type GroceryBillLineItem } from './GroceryBillRecei
 import {
   GROCERY_CATEGORIES,
   GROCERY_EXPRESS_HERO_IMAGE,
-  MAX_GROCERY_DELIVERY_RADIUS_KM,
   calculateDistanceBasedDeliveryFee,
   calculateHaversineDistanceKm,
   calculateProportionalPrice,
@@ -49,7 +48,7 @@ import {
   getLocalOrders,
   getPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isGrocerySectionEnabled,
+  isGroceryVisibleForLocation,
   markRemotePaymentSettingsConfirmed,
   mergeRemotePaymentSettings,
   saveAllOrders,
@@ -72,6 +71,7 @@ import {
   isGroceryItemAvailableInHub,
   setSelectedCustomerHubId,
 } from '../utils/deliveryPartnerTypes';
+import { inferKeralaDistrictHubFromLocation } from '../utils/serviceAreaVisibility';
 
 const ORDERED_CATEGORY_IDS: GroceryCategory[] = [
   'Rice, Grains & Staples',
@@ -184,6 +184,7 @@ export default function GroceryView() {
       setPackages(getLocalGroceryPackages());
       setPaymentSettings(getPaymentSettings());
       setSelectedHubId(getSelectedCustomerHubId());
+      setSavedLocation(getSavedDeliveryLocation());
       if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
@@ -298,7 +299,11 @@ export default function GroceryView() {
     );
   }, []);
 
-  const isGroceryEnabled = isGrocerySectionEnabled(paymentSettings);
+  const isGroceryEnabled = isGroceryVisibleForLocation(
+    paymentSettings,
+    savedLocation,
+    selectedHubId
+  );
 
   useEffect(() => {
     if (remoteReady && !isGroceryEnabled) {
@@ -314,12 +319,14 @@ export default function GroceryView() {
 
   const activeHub = useMemo(() => {
     if (activeHubs.length === 0) return null;
-    return (
-      activeHubs.find(h => h.id === selectedHubId) ||
-      activeHubs.find(h => h.district === 'Wayanad') ||
-      activeHubs[0]
-    );
-  }, [activeHubs, selectedHubId]);
+    if (selectedHubId) {
+      const explicit = activeHubs.find(h => h.id === selectedHubId);
+      if (explicit) return explicit;
+    }
+    const inferred = inferKeralaDistrictHubFromLocation(savedLocation, activeHubs);
+    if (inferred) return inferred;
+    return activeHubs.find(h => h.district === 'Wayanad') || activeHubs[0];
+  }, [activeHubs, selectedHubId, savedLocation]);
 
   const handleDistrictChange = (nextHubId: string) => {
     const cleanId = setSelectedCustomerHubId(nextHubId);
@@ -752,21 +759,15 @@ export default function GroceryView() {
       amountToFree: 0,
       distanceKm: calc.distanceKm,
       billableExtraKm: calc.billableExtraKm,
-      isWithinRange: calc.isWithinRange,
-      maxRadiusKm: calc.maxRadiusKm,
+      isWithinRange: true,
       summaryLabel: `${calc.distanceKm} km · ₹${calc.deliveryFee}`,
     };
   }, [effectiveDistanceKm, cartSummary.totalAmount]);
 
   const deliveryPolicyLabel = useMemo(() => {
-    if (!deliveryInfo.isWithinRange) {
-      return isMl
-        ? `പരിധിക്ക് പുറത്ത് (${deliveryInfo.distanceKm} km · മാക്സ് ${MAX_GROCERY_DELIVERY_RADIUS_KM} km)`
-        : `Outside ${MAX_GROCERY_DELIVERY_RADIUS_KM} km range (${deliveryInfo.distanceKm} km)`;
-    }
     return isMl
-      ? `ഡെലിവറി (${deliveryInfo.distanceKm} km): ₹${deliveryInfo.configuredFee} · മാക്സ് 5 km`
-      : `Delivery (${deliveryInfo.distanceKm} km): ₹${deliveryInfo.configuredFee} · Max 5 km`;
+      ? `ഡെലിവറി (${deliveryInfo.distanceKm} km): ₹${deliveryInfo.configuredFee} · ജില്ലയിലുടനീളം`
+      : `Delivery (${deliveryInfo.distanceKm} km): ₹${deliveryInfo.configuredFee} · District-wide`;
   }, [deliveryInfo, isMl]);
 
   const grandTotal = cartSummary.totalAmount + deliveryInfo.deliveryFee;
@@ -905,15 +906,6 @@ export default function GroceryView() {
           )
         : manualDistanceKm;
     const latestDeliveryCalc = calculateDistanceBasedDeliveryFee(latestDistKm);
-    if (!latestDeliveryCalc.isWithinRange) {
-      setCheckoutError(
-        isMl
-          ? `ക്ഷമിക്കണം, ഡെലിവറി ${MAX_GROCERY_DELIVERY_RADIUS_KM} km പരിധിക്കുള്ളിൽ മാത്രമേ ലഭ്യമാകൂ (നിങ്ങളുടെ ദൂരം: ${latestDeliveryCalc.distanceKm} km).`
-          : `Sorry, Daily Mart delivery is only available within ${MAX_GROCERY_DELIVERY_RADIUS_KM} km (your distance: ${latestDeliveryCalc.distanceKm} km).`
-      );
-      setSubmittingOrder(false);
-      return;
-    }
     const finalPayableTotal = cartSummary.totalAmount + latestDeliveryCalc.deliveryFee;
 
     const bookingPayload = {
@@ -1101,14 +1093,6 @@ export default function GroceryView() {
           )
         : manualDistanceKm;
     const latestDeliveryCalc = calculateDistanceBasedDeliveryFee(latestDistKm);
-    if (!latestDeliveryCalc.isWithinRange) {
-      setCheckoutError(
-        isMl
-          ? `ക്ഷമിക്കണം, ഡെലിവറി ${MAX_GROCERY_DELIVERY_RADIUS_KM} km പരിധിക്കുള്ളിൽ മാത്രമേ ലഭ്യമാകൂ (നിങ്ങളുടെ ദൂരം: ${latestDeliveryCalc.distanceKm} km).`
-          : `Sorry, Daily Mart delivery is only available within ${MAX_GROCERY_DELIVERY_RADIUS_KM} km (your distance: ${latestDeliveryCalc.distanceKm} km).`
-      );
-      return;
-    }
     const payableGrandTotal = cartSummary.totalAmount + latestDeliveryCalc.deliveryFee;
 
     const freshGatewayMeta = parseGatewayMetaFromSettings(freshSettings);
@@ -1887,13 +1871,6 @@ export default function GroceryView() {
                     ₹{deliveryInfo.deliveryFee}
                   </span>
                 </div>
-                {!deliveryInfo.isWithinRange && (
-                  <p className="text-[10.5px] font-sans font-bold text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg">
-                    {isMl
-                      ? `മാക്സ് ${MAX_GROCERY_DELIVERY_RADIUS_KM} km പരിധിക്ക് പുറത്താണ് (${deliveryInfo.distanceKm} km).`
-                      : `Outside ${MAX_GROCERY_DELIVERY_RADIUS_KM} km delivery range (${deliveryInfo.distanceKm} km).`}
-                  </p>
-                )}
                 <div className="flex justify-between items-center border-t-2 border-dashed border-slate-900 pt-2 mt-1 text-slate-900">
                   <span className="font-display font-black uppercase tracking-wider text-xs sm:text-sm">
                     {isMl ? 'ആകെ തുക' : 'GRAND TOTAL'}
@@ -2148,17 +2125,13 @@ export default function GroceryView() {
                   = <span className="underline">₹{grandTotal}</span>
                 </p>
                 <p className="text-[10.5px] text-emerald-100 font-semibold truncate">
-                  {!deliveryInfo.isWithinRange
+                  {showLiveBill
                     ? isMl
-                      ? `മാക്സ് ${MAX_GROCERY_DELIVERY_RADIUS_KM} km പരിധിക്ക് പുറത്ത് (${deliveryInfo.distanceKm} km)`
-                      : `Outside ${MAX_GROCERY_DELIVERY_RADIUS_KM} km limit (${deliveryInfo.distanceKm} km)`
-                    : showLiveBill
-                      ? isMl
-                        ? 'ബിൽ മറയ്ക്കാൻ ടാപ്പ് ചെയ്യുക ▼'
-                        : 'Tap to hide live bill ▼'
-                      : isMl
-                        ? 'ബിൽ വിവരങ്ങൾ കാണാൻ ടാപ്പ് ചെയ്യുക ▲'
-                        : 'Tap to view itemized bill ▲'}
+                      ? 'ബിൽ മറയ്ക്കാൻ ടാപ്പ് ചെയ്യുക ▼'
+                      : 'Tap to hide live bill ▼'
+                    : isMl
+                      ? 'ബിൽ വിവരങ്ങൾ കാണാൻ ടാപ്പ് ചെയ്യുക ▲'
+                      : 'Tap to view itemized bill ▲'}
                 </p>
               </button>
               <button
@@ -2342,13 +2315,13 @@ export default function GroceryView() {
                     </label>
                   )}
 
-                  {/* Distance & 5 km Delivery Fee Calculator */}
+                  {/* District Delivery Distance & Fee Calculator (All-District Delivery) */}
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2 text-[11px]">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-extrabold text-emerald-950">
                         {isMl
-                          ? `ഡെലിവറി ദൂരം (മാക്സ് ${MAX_GROCERY_DELIVERY_RADIUS_KM} km)`
-                          : `Delivery Distance (Max ${MAX_GROCERY_DELIVERY_RADIUS_KM} km)`}
+                          ? 'ജില്ലാ ഡെലിവറി ദൂരവും ചാർജും'
+                          : 'District Delivery Distance & Fee'}
                       </span>
                       <button
                         type="button"
@@ -2366,12 +2339,14 @@ export default function GroceryView() {
                     </div>
 
                     {!hasGpsDistance ? (
-                      <div className="grid grid-cols-4 gap-1.5">
+                      <div className="grid grid-cols-3 gap-1.5">
                         {[
                           { km: 2, label: '0–2 km', fee: 25 },
                           { km: 3, label: '3 km', fee: 35 },
                           { km: 4, label: '4 km', fee: 45 },
                           { km: 5, label: '5 km', fee: 55 },
+                          { km: 10, label: '10 km', fee: 105 },
+                          { km: 15, label: '15 km', fee: 155 },
                         ].map(opt => (
                           <button
                             key={opt.km}
@@ -2389,25 +2364,17 @@ export default function GroceryView() {
                         ))}
                       </div>
                     ) : (
-                      <p
-                        className={`font-bold ${
-                          deliveryInfo.isWithinRange ? 'text-emerald-900' : 'text-red-700'
-                        }`}
-                      >
-                        {deliveryInfo.isWithinRange
-                          ? isMl
-                            ? `കണക്കാക്കിയ ദൂരം: ${deliveryInfo.distanceKm} km → ഡെലിവറി ചാർജ് ₹${deliveryInfo.configuredFee}`
-                            : `Auto-measured distance: ${deliveryInfo.distanceKm} km → Delivery fee ₹${deliveryInfo.configuredFee}`
-                          : isMl
-                            ? `നിങ്ങളുടെ ലൊക്കേഷൻ ${deliveryInfo.distanceKm} km ദൂരെയാണ്. ${MAX_GROCERY_DELIVERY_RADIUS_KM} km പരിധിക്കുള്ളിൽ മാത്രമേ ഡെലിവറി ലഭ്യമാകൂ.`
-                            : `Your pinned location is ${deliveryInfo.distanceKm} km away. Delivery is available only within ${MAX_GROCERY_DELIVERY_RADIUS_KM} km.`}
+                      <p className="font-bold text-emerald-900">
+                        {isMl
+                          ? `തിരഞ്ഞെടുത്ത ജില്ലാ ഹബ്ബിൽ നിന്നുള്ള ദൂരം: ${deliveryInfo.distanceKm} km → ഡെലിവറി ചാർജ് ₹${deliveryInfo.configuredFee}`
+                          : `Distance from selected district hub: ${deliveryInfo.distanceKm} km → Delivery fee ₹${deliveryInfo.configuredFee}`}
                       </p>
                     )}
 
                     <p className="text-[10px] text-emerald-800/85 font-semibold">
                       {isMl
-                        ? 'നിരക്ക്: 2 km വരെ ₹25 · അധികമുള്ള ഓരോ km-നും +₹10 (3km: ₹35, 4km: ₹45, 5km: ₹55)'
-                        : 'Rate: ₹25 up to 2 km · +₹10 per extra km (3 km: ₹35, 4 km: ₹45, 5 km: ₹55)'}
+                        ? 'നിരക്ക്: 2 km വരെ ₹25 · അധികമുള്ള ഓരോ km-നും +₹10 (ജില്ലയ്ക്കുള്ളിൽ എത്ര ദൂരത്തേക്കും ബുക്ക് ചെയ്യാം)'
+                        : 'Rate: ₹25 up to 2 km · +₹10 per extra km (Available across the entire selected district)'}
                     </p>
                   </div>
                 </div>
@@ -2529,7 +2496,6 @@ export default function GroceryView() {
                     disabled={
                       submittingOrder ||
                       processingGateway ||
-                      !deliveryInfo.isWithinRange ||
                       (!codAllowed && !onlineAllowed) ||
                       (checkoutForm.paymentMethod === 'ONLINE' && !gatewayMeta.hasApiKey)
                     }

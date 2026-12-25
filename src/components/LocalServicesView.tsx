@@ -35,7 +35,7 @@ import {
 import {
   getPaymentSettings,
   hasConfirmedRemotePaymentSettings,
-  isServicesSectionEnabled,
+  isServicesVisibleForLocation,
   markRemotePaymentSettingsConfirmed,
   mergeRemotePaymentSettings,
   shouldSkipRemotePaymentSnapshot,
@@ -47,6 +47,7 @@ import {
   saveDeliveryLocation,
   type SavedDeliveryLocation,
 } from '../utils/locationSync';
+import { getSelectedCustomerHubId } from '../utils/deliveryPartnerTypes';
 
 const PREFERRED_TIME_OPTIONS = [
   { value: 'Earliest Today (Within 2 Hours)', ml: 'ഇന്ന് ഉടൻ (2 മണിക്കൂറിനുള്ളിൽ)' },
@@ -177,6 +178,7 @@ export default function LocalServicesView() {
       setServices(getLocalServiceItems());
       setPaymentSettings(getPaymentSettings());
       setAllBookings(getLocalServiceBookings());
+      setSavedLocation(getSavedDeliveryLocation());
       if (hasConfirmedRemotePaymentSettings()) setRemoteReady(true);
     };
     window.addEventListener('amal_store_updated', syncLocal);
@@ -429,7 +431,11 @@ export default function LocalServicesView() {
     }
   };
 
-  const isServicesEnabled = isServicesSectionEnabled(paymentSettings);
+  const isServicesEnabled = isServicesVisibleForLocation(
+    paymentSettings,
+    savedLocation,
+    getSelectedCustomerHubId()
+  );
 
   useEffect(() => {
     if (remoteReady && !isServicesEnabled) {

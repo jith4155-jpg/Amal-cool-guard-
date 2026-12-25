@@ -44,6 +44,7 @@ import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
 import AdminDressUploaderApprovals from './AdminDressUploaderApprovals';
 import { normalizeHubId } from '../utils/deliveryPartnerTypes';
+import { sanitizeServiceAreaScope } from '../utils/serviceAreaVisibility';
 import { hasCustomSeoDetails } from '../utils/seoManager';
 import { parseGatewayMetaFromSettings } from '../utils/paymentGateway';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -235,6 +236,7 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
         ? Number(settings.groceryFreeDeliveryMinOrder)
         : 300
     ),
+    groceryServiceScope: sanitizeServiceAreaScope(settings.groceryServiceScope),
     localDeliveryBoys: Array.isArray(settings.localDeliveryBoys)
       ? settings.localDeliveryBoys.slice(0, 100).map((b: any, i: number) => ({
           id: String(b?.id || `dboy_${i + 1}`).slice(0, 64),
@@ -327,6 +329,7 @@ function buildPaymentSettingsPayload(settings: StorePaymentSettings) {
     serviceSettlementHistory: Array.isArray(settings.serviceSettlementHistory)
       ? settings.serviceSettlementHistory.slice(0, 50)
       : [],
+    servicesServiceScope: sanitizeServiceAreaScope(settings.servicesServiceScope),
     enablePaymentGateway: Boolean(settings.enablePaymentGateway),
     paymentGatewayName: String(settings.paymentGatewayName || 'Razorpay / Custom Gateway').slice(0, 100),
     paymentGatewayMode: settings.paymentGatewayMode === 'live' ? 'live' : 'test',

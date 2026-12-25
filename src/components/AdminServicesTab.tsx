@@ -40,6 +40,8 @@ import {
   type ServiceSettlementRecord,
 } from '../utils/serviceStore';
 import { isServicesSectionEnabled, type StorePaymentSettings } from '../utils/storeSync';
+import { summarizeServiceAreaScope } from '../utils/serviceAreaVisibility';
+import AdminServiceAreaManager from './AdminServiceAreaManager';
 
 interface AdminServicesTabProps {
   paymentSettings: StorePaymentSettings;
@@ -65,7 +67,7 @@ export default function AdminServicesTab({
   showToast,
   requestConfirm,
 }: AdminServicesTabProps) {
-  const [subView, setSubView] = useState<'bookings' | 'catalog' | 'ledger' | 'settings'>(
+  const [subView, setSubView] = useState<'bookings' | 'catalog' | 'ledger' | 'settings' | 'areas'>(
     'bookings'
   );
   const [serviceItems, setServiceItems] = useState<ServiceItem[]>(() => getLocalServiceItems());
@@ -560,8 +562,19 @@ export default function AdminServicesTab({
             Local Services &amp; Repair Control
           </h2>
           <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
-            Manage repair/service rates, visiting charge, technician roster, and bookings.
+            Manage repair/service rates, visiting charge, technician roster, active districts/places &amp; bookings.
           </p>
+          <div className="pt-1 flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setSubView('areas')}
+              className="inline-flex items-center gap-1 text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 cursor-pointer"
+            >
+              <span>📍 Visible In:</span>
+              <span>{summarizeServiceAreaScope(paymentSettings.servicesServiceScope)}</span>
+              <span className="underline ml-0.5">Configure</span>
+            </button>
+          </div>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
@@ -644,6 +657,17 @@ export default function AdminServicesTab({
           }`}
         >
           Rates &amp; Techs ({visitingPreview.isFree ? 'FREE' : `₹${visitingPreview.fee}`})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('areas')}
+          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition ${
+            subView === 'areas'
+              ? 'bg-sky-600 text-white shadow-xs'
+              : 'bg-white border border-gray-200 text-gray-700 hover:bg-sky-50'
+          }`}
+        >
+          📍 Service Areas
         </button>
       </div>
 
@@ -1515,6 +1539,22 @@ export default function AdminServicesTab({
             </div>
           </div>
         </div>
+      )}
+
+      {subView === 'areas' && (
+        <AdminServiceAreaManager
+          sectionTitle="Technician & Local Services"
+          sectionSubtitle="Choose whether Technician / Local Services appear across ALL Kerala districts or only in selected districts & Google Maps places."
+          accentColor="sky"
+          scope={paymentSettings.servicesServiceScope}
+          onSaveScope={async (nextScope, msg) => {
+            await savePaymentSettingsDirect(
+              prev => ({ ...prev, servicesServiceScope: nextScope }),
+              msg
+            );
+          }}
+          showToast={showToast}
+        />
       )}
     </div>
   );

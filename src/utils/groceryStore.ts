@@ -233,7 +233,6 @@ export function getGroceryCategoryImage(category: GroceryCategory | string): str
   return found ? found.imageUrl : VEG_FRUITS_SVG;
 }
 
-export const MAX_GROCERY_DELIVERY_RADIUS_KM = 5;
 export const BASE_DELIVERY_FEE_UP_TO_2KM = 25;
 export const EXTRA_FEE_PER_KM = 10;
 
@@ -242,7 +241,6 @@ export interface DistanceDeliveryCalculation {
   billableExtraKm: number;
   deliveryFee: number;
   isWithinRange: boolean;
-  maxRadiusKm: number;
   formulaLabel: string;
 }
 
@@ -265,17 +263,16 @@ export function calculateHaversineDistanceKm(
 }
 
 /**
- * Distance-based Grocery / Daily Mart Delivery Fee Rules:
- * - Max delivery range: 5 km
+ * Distance-based Grocery / Daily Mart Delivery Fee Rules (All-District Coverage):
+ * - No distance cap within the selected district
  * - 0 to 2 km: ₹25 fixed minimum charge
- * - Above 2 km: +₹10 per extra km (3km=₹35, 4km=₹45, 5km=₹55)
+ * - Above 2 km: +₹10 per extra km
  */
 export function calculateDistanceBasedDeliveryFee(
   distanceKm: number
 ): DistanceDeliveryCalculation {
   const safeKm = Number.isFinite(distanceKm) && distanceKm >= 0 ? distanceKm : 0;
   const roundedKm = Math.round(safeKm * 10) / 10;
-  const isWithinRange = roundedKm <= MAX_GROCERY_DELIVERY_RADIUS_KM;
   const billableExtraKm = roundedKm > 2 ? Math.ceil(roundedKm - 2) : 0;
   const deliveryFee = BASE_DELIVERY_FEE_UP_TO_2KM + billableExtraKm * EXTRA_FEE_PER_KM;
   const formulaLabel =
@@ -286,8 +283,7 @@ export function calculateDistanceBasedDeliveryFee(
     distanceKm: roundedKm,
     billableExtraKm,
     deliveryFee,
-    isWithinRange,
-    maxRadiusKm: MAX_GROCERY_DELIVERY_RADIUS_KM,
+    isWithinRange: true,
     formulaLabel,
   };
 }
