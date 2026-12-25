@@ -42,6 +42,8 @@ export interface Product {
   fabricMaterial?: string;
   apparelBrand?: string;
   apparelFit?: string;
+  uploaderId?: string;
+  uploaderName?: string;
 }
 
 export interface ProductReview {

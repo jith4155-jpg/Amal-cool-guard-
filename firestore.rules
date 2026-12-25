@@ -181,6 +181,7 @@ service cloud.firestore {
           'category', 'tag', 'placement', 'drop1', 'drop2', 'drop3', 'enableCOD', 'enableUPI', 'enableCard', 'sectionLabel', 'visible', 'isLive', 'isDemo', 'rating', 'reviewsCount',
           'features', 'stock', 'gstPercent', 'deliveryCharge', 'estimatedDeliveryDays',
           'colorVariants', 'availableSizes', 'fabricMaterial', 'apparelBrand', 'apparelFit',
+          'uploaderId', 'uploaderName',
           'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
@@ -188,6 +189,8 @@ service cloud.firestore {
         isOptNumber(data, 'discountPrice') &&
         isOptString(data, 'description', 2000) &&
         isOptString(data, 'imageUrl', 950000) &&
+        isOptString(data, 'uploaderId', 32) &&
+        isOptString(data, 'uploaderName', 120) &&
         (!('placement' in data) || data.placement == null || data.placement in ['grid', 'banner', 'deals', 'spotlight']) &&
         isOptBool(data, 'enableCOD') &&
         isOptBool(data, 'enableUPI') &&
@@ -198,6 +201,35 @@ service cloud.firestore {
         (!('features' in data) || (data.features is list && data.features.size() <= 20 && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() <= 200)))) &&
         (!('availableSizes' in data) || (data.availableSizes is list && data.availableSizes.size() <= 15 && (data.availableSizes.size() == 0 || (data.availableSizes[0] is string && data.availableSizes[0].size() <= 30)))) &&
         (!('colorVariants' in data) || (data.colorVariants is list && data.colorVariants.size() <= 15 && (data.colorVariants.size() == 0 || (data.colorVariants[0] is map && data.colorVariants[0].keys().hasOnly(['id', 'colorName', 'swatchHex', 'imageUrl', 'price', 'discountPrice']) && data.colorVariants[0].colorName is string && data.colorVariants[0].colorName.size() <= 60 && data.colorVariants[0].imageUrl is string && data.colorVariants[0].imageUrl.size() <= 950000 && data.colorVariants[0].price is number && data.colorVariants[0].discountPrice is number))));
+    }
+
+    function isValidDressUploader(data) {
+      return data.keys().hasAll(['uploaderId', 'fullName', 'phone', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uploaderId', 'fullName', 'phone', 'status', 'rejectionReason',
+          'createdAt', 'reviewedAt', 'updatedAt'
+        ]) &&
+        data.uploaderId is string && isValidId(data.uploaderId) && data.uploaderId.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() == 10 && data.phone.matches('^[0-9]{10}$') &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'rejectionReason', 400) &&
+        data.createdAt is string && data.createdAt.size() <= 100 &&
+        isOptString(data, 'reviewedAt', 100) &&
+        data.updatedAt is string && data.updatedAt.size() <= 100;
+    }
+
+    function isValidDressUploaderRef(data) {
+      return data.keys().hasAll(['uploaderId', 'fullName', 'phone', 'status', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uploaderId', 'fullName', 'phone', 'status', 'rejectionReason', 'updatedAt'
+        ]) &&
+        data.uploaderId is string && isValidId(data.uploaderId) && data.uploaderId.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() == 10 && data.phone.matches('^[0-9]{10}$') &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'rejectionReason', 400) &&
+        data.updatedAt is string && data.updatedAt.size() <= 100;
     }
 
     function isValidCategory(data) {
@@ -734,6 +766,71 @@ service cloud.firestore {
         incoming().series is number && incoming().series >= 1 && incoming().series <= 99 &&
         incoming().counter is number && incoming().counter >= 1 && incoming().counter <= 999 &&
         incoming().updatedAt is string && incoming().updatedAt.size() <= 100;
+      allow delete: if isAdmin();
+    }
+
+    // Standalone Dress Uploader registry (Manager reads/approves/rejects/deletes; self-registration starts PENDING only).
+    match /dress_uploaders/{uploaderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(uploaderId) &&
+        isValidDressUploader(incoming()) &&
+        incoming().uploaderId == uploaderId &&
+        incoming().status == 'PENDING';
+      allow update: if isValidId(uploaderId) &&
+        isValidDressUploader(incoming()) &&
+        incoming().uploaderId == existing().uploaderId &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'REJECTED' &&
+            incoming().status == 'PENDING' &&
+            incoming().phone == existing().phone
+          )
+        );
+      allow delete: if isValidId(uploaderId) && isAdmin();
+    }
+
+    // Exact-key lookup docs for Dress Uploader login (ph_<10digits> or id_<UPLOADER_ID>; no public list enumeration).
+    match /dress_uploader_refs/{refId} {
+      allow get: if isValidId(refId);
+      allow list: if isAdmin();
+      allow create: if isValidId(refId) &&
+        isValidDressUploaderRef(incoming()) &&
+        incoming().status == 'PENDING' &&
+        existsAfter(/databases/$(database)/documents/dress_uploaders/$(incoming().uploaderId));
+      allow update: if isValidId(refId) &&
+        isValidDressUploaderRef(incoming()) &&
+        incoming().uploaderId == existing().uploaderId &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'REJECTED' &&
+            incoming().status == 'PENDING' &&
+            incoming().phone == existing().phone
+          )
+        );
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    // Forward-only transactional counters for Dress Uploader IDs ([First][Series2Digits][Last][Counter4Digits]).
+    match /dress_uploader_counters/{counterId} {
+      allow get: if isValidId(counterId);
+      allow list: if isAdmin();
+      allow create: if isValidId(counterId) &&
+        incoming().keys().hasAll(['series', 'counter', 'updatedAt']) &&
+        incoming().keys().hasOnly(['series', 'counter', 'updatedAt']) &&
+        incoming().series == 1 &&
+        incoming().counter == 1 &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 100;
+      allow update: if isValidId(counterId) &&
+        incoming().keys().hasAll(['series', 'counter', 'updatedAt']) &&
+        incoming().keys().hasOnly(['series', 'counter', 'updatedAt']) &&
+        incoming().updatedAt is string && incoming().updatedAt.size() <= 100 &&
+        (
+          isAdmin() ||
+          (incoming().series == existing().series && incoming().counter == existing().counter + 1 && incoming().counter <= 999) ||
+          (existing().counter == 999 && incoming().series == existing().series + 1 && incoming().counter == 1 && incoming().series <= 99)
+        );
       allow delete: if isAdmin();
     }
   }

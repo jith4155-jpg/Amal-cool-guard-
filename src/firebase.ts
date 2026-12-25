@@ -252,6 +252,8 @@ export function mapProductFromDb(row: Record<string, any>, docId?: string): Prod
     fabricMaterial: row.fabricMaterial ? String(row.fabricMaterial).trim() : undefined,
     apparelBrand: row.apparelBrand ? String(row.apparelBrand).trim() : undefined,
     apparelFit: row.apparelFit ? String(row.apparelFit).trim() : undefined,
+    uploaderId: row.uploaderId ? String(row.uploaderId).trim().toUpperCase() : undefined,
+    uploaderName: row.uploaderName ? String(row.uploaderName).trim() : undefined,
   };
 }
 
@@ -315,6 +317,8 @@ export function mapProductToDb(prod: Product) {
     fabricMaterial: String(prod.fabricMaterial || '').trim().slice(0, 120),
     apparelBrand: String(prod.apparelBrand || '').trim().slice(0, 120),
     apparelFit: String(prod.apparelFit || '').trim().slice(0, 80),
+    uploaderId: String(prod.uploaderId || '').trim().toUpperCase().slice(0, 32),
+    uploaderName: String(prod.uploaderName || '').trim().slice(0, 120),
     updatedAt: new Date().toISOString(),
   };
 }

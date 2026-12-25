@@ -165,6 +165,47 @@
       },
       "required": ["series", "counter", "updatedAt"]
     },
+    "dressUploader": {
+      "title": "DressUploader",
+      "description": "Standalone Dress Upload Studio account requiring Manager approval before uploading dresses.",
+      "type": "object",
+      "properties": {
+        "uploaderId": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploaderId", "fullName", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "dressUploaderRef": {
+      "title": "DressUploaderRef",
+      "description": "Exact-key login and approval status lookup record keyed by ph_<10digits> or id_<UPLOADER_ID>.",
+      "type": "object",
+      "properties": {
+        "uploaderId": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploaderId", "fullName", "phone", "status", "updatedAt"]
+    },
+    "dressUploaderCounter": {
+      "title": "DressUploaderCounter",
+      "description": "Forward-only transactional counter for unique Dress Uploader IDs ([First][Series2Digits][Last][Counter4Digits]).",
+      "type": "object",
+      "properties": {
+        "series": { "type": "number" },
+        "counter": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["series", "counter", "updatedAt"]
+    },
     "product": {
       "title": "Product",
       "description": "A product or multi-photo showcase card available for booking in the storefront.",
@@ -201,6 +242,8 @@
         "fabricMaterial": { "type": "string", "maxLength": 120 },
         "apparelBrand": { "type": "string", "maxLength": 120 },
         "apparelFit": { "type": "string", "maxLength": 80 },
+        "uploaderId": { "type": "string", "maxLength": 32 },
+        "uploaderName": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -637,6 +680,18 @@
     "/rider_counters/{counterId}": {
       "schema": "riderCounter",
       "description": "Transactional series and counter records for guaranteed unique Rider ID generation (verified admin only)."
+    },
+    "/dress_uploaders/{uploaderId}": {
+      "schema": "dressUploader",
+      "description": "Dress Uploader registrations managed by verified admin for approval and rejection."
+    },
+    "/dress_uploader_refs/{refId}": {
+      "schema": "dressUploaderRef",
+      "description": "Exact-key mobile/ID login lookup records for Dress Uploaders (no public list enumeration)."
+    },
+    "/dress_uploader_counters/{counterId}": {
+      "schema": "dressUploaderCounter",
+      "description": "Forward-only transactional counters for unique Dress Uploader ID generation."
     }
   }
 }

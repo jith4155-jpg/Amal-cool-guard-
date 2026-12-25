@@ -3,10 +3,14 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -18,16 +22,27 @@ import {
   uploadDataUrlToStorage,
 } from '../firebase';
 import {
-  addCatalogProduct,
-  clearCatalogDirty,
   compressImageToTargetKB,
-  deleteCatalogProduct,
-  getCatalogProducts,
   getImageExtensionFromDataUrl,
-  mergeRemoteCatalogProducts,
-  updateCatalogProduct,
 } from '../utils/storeSync';
-import { getCategoryAutoImage, slugifyCategoryId, type CategoryItem } from '../utils/categoryArt';
+import {
+  getCategoryAutoImage,
+  slugifyCategoryId,
+  type CategoryItem,
+} from '../utils/categoryArt';
+import {
+  DRESS_UPLOADER_SESSION_KEY,
+  formatUploaderId,
+  getUploaderIdParts,
+  makeUploaderCodeRefId,
+  makeUploaderPhoneRefId,
+  nextUploaderSeriesAndCounter,
+  normalizeUploaderId,
+  normalizeUploaderPhone,
+  resolveUploaderRefId,
+  type DressUploaderRecord,
+  type DressUploaderRef,
+} from '../utils/dressUploaderTypes';
 import type { Product } from '../data/mockProducts';
 
 const DEFAULT_DRESS_CATEGORIES = [
@@ -54,8 +69,34 @@ export default function DressUploadPortal() {
   const [lang, setLang] = useState<'en' | 'ml'>('en');
   const isMl = lang === 'ml';
 
+  // Uploader Auth & Approval Gate state
+  const [activeRefKey, setActiveRefKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(DRESS_UPLOADER_SESSION_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [activeUploader, setActiveUploader] = useState<DressUploaderRef | null>(null);
+  const [checkingSession, setCheckingSession] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem(DRESS_UPLOADER_SESSION_KEY));
+    } catch {
+      return false;
+    }
+  });
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginInput, setLoginInput] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [copiedId, setCopiedId] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
+
+  // Studio state (strictly isolated to the approved uploaderId)
   const [activeTab, setActiveTab] = useState<'upload' | 'list'>('upload');
-  const [products, setProducts] = useState<Product[]>(() => getCatalogProducts());
+  const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
 
@@ -89,21 +130,94 @@ export default function DressUploadPortal() {
     };
   }, []);
 
-  // Live products sync (bounded read query for quota efficiency)
+  const persistSessionKey = (refKey: string) => {
+    try {
+      if (refKey) {
+        localStorage.setItem(DRESS_UPLOADER_SESSION_KEY, refKey);
+      } else {
+        localStorage.removeItem(DRESS_UPLOADER_SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setActiveRefKey(refKey);
+  };
+
+  // Live listener on the uploader's exact lookup doc so Manager Approval unlocks instantly
   useEffect(() => {
-    const unsubProducts = onSnapshot(
-      query(collection(db, 'products'), limit(120)),
+    if (!activeRefKey) {
+      setActiveUploader(null);
+      setCheckingSession(false);
+      setProducts([]);
+      return;
+    }
+
+    setCheckingSession(true);
+    const unsub = onSnapshot(
+      doc(db, 'dress_uploader_refs', activeRefKey),
       snap => {
-        const remote = snap.docs.map(d => mapProductFromDb(d.data(), d.id));
-        const merged = mergeRemoteCatalogProducts(remote, {
-          authoritative: !snap.metadata.fromCache,
-        });
-        setProducts(merged);
+        if (!snap.exists()) {
+          persistSessionKey('');
+          setActiveUploader(null);
+          setProducts([]);
+          setAuthError(
+            isMl
+              ? 'ഈ അക്കൗണ്ട് കണ്ടെത്താനായില്ല. വീണ്ടും ലോഗിൻ ചെയ്യുക.'
+              : 'Account not found. Please log in or register again.'
+          );
+        } else {
+          const data = snap.data() as DressUploaderRef;
+          setActiveUploader({
+            ...data,
+            uploaderId: normalizeUploaderId(data.uploaderId),
+          });
+          setAuthError('');
+        }
+        setCheckingSession(false);
+      },
+      () => {
+        setCheckingSession(false);
+        setAuthError(
+          isMl
+            ? 'അക്കൗണ്ട് വിവരങ്ങൾ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.'
+            : 'Could not verify your account status. Please try again.'
+        );
+      }
+    );
+
+    return () => unsub();
+  }, [activeRefKey]);
+
+  const activeUploaderId =
+    activeUploader?.status === 'APPROVED'
+      ? normalizeUploaderId(activeUploader.uploaderId)
+      : '';
+
+  // Attach strict per-uploader Firestore query ONLY once Manager approves this uploader
+  useEffect(() => {
+    if (!activeUploaderId) {
+      setProducts([]);
+      setLoadingList(false);
+      return;
+    }
+
+    setLoadingList(true);
+    const unsubProducts = onSnapshot(
+      query(
+        collection(db, 'products'),
+        where('uploaderId', '==', activeUploaderId),
+        limit(120)
+      ),
+      snap => {
+        const ownItems = snap.docs
+          .map(d => mapProductFromDb(d.data(), d.id))
+          .filter(p => normalizeUploaderId(p.uploaderId) === activeUploaderId);
+        setProducts(ownItems);
         setLoadingList(false);
       },
       err => {
         console.warn('DressUploadPortal products sync warning:', err);
-        setProducts(getCatalogProducts());
+        setProducts([]);
         setLoadingList(false);
       }
     );
@@ -114,7 +228,7 @@ export default function DressUploadPortal() {
         setCategories(snap.docs.map(d => mapCategoryFromDb(d.data(), d.id)));
       },
       () => {
-        // Keep default dress categories gracefully if offline
+        // Keep built-in dress categories gracefully
       }
     );
 
@@ -122,13 +236,231 @@ export default function DressUploadPortal() {
       unsubProducts();
       unsubCategories();
     };
-  }, []);
+  }, [activeUploaderId]);
 
   const showFeedback = (text: string, type: 'success' | 'error' = 'success') => {
     setFeedback({ text, type });
     window.setTimeout(() => {
       setFeedback(prev => (prev?.text === text ? null : prev));
     }, 4500);
+  };
+
+  const resetForm = () => {
+    setEditingId(null);
+    setPhotos([]);
+    setTitle('');
+    setCategory("Women's Wear");
+    setSelectedSizes(['M', 'L', 'XL']);
+    setSellingPrice('');
+    setMrpPrice('');
+    setColorText('');
+    setFabricText('');
+    setDescription('');
+    setInStock(true);
+    setStockQty('10');
+  };
+
+  const handleLogout = () => {
+    persistSessionKey('');
+    setActiveUploader(null);
+    setProducts([]);
+    setCategories([]);
+    resetForm();
+    setActiveTab('upload');
+    setFeedback(null);
+    setAuthError('');
+    setCopiedId(false);
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    const refId = resolveUploaderRefId(loginInput);
+    if (!refId) {
+      setAuthError(
+        isMl
+          ? 'ശരിയായ 10-അക്ക മൊബൈൽ നമ്പർ അല്ലെങ്കിൽ Uploader ID Code നൽകുക.'
+          : 'Please enter a valid 10-digit Mobile Number or Uploader ID Code (e.g. A01L0001).'
+      );
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      const snap = await getDoc(doc(db, 'dress_uploader_refs', refId));
+      if (!snap.exists()) {
+        setAuthError(
+          isMl
+            ? 'ഈ നമ്പർ / ID കോഡ് രജിസ്റ്റർ ചെയ്തിട്ടില്ല. "പുതിയ രജിസ്ട്രേഷൻ" ഉപയോഗിക്കുക.'
+            : 'No account found with this Mobile Number or ID Code. Please register as a new uploader.'
+        );
+        return;
+      }
+      persistSessionKey(refId);
+      setLoginInput('');
+    } catch {
+      setAuthError(
+        isMl
+          ? 'ലോഗിൻ ചെയ്യാൻ കഴിഞ്ഞില്ല. ഇന്റർനെറ്റ് പരിശോധിക്കുക.'
+          : 'Could not log in right now. Please check your connection and try again.'
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+
+    const cleanName = regName.trim().slice(0, 120);
+    const phone10 = normalizeUploaderPhone(regPhone);
+
+    if (cleanName.length < 2) {
+      setAuthError(
+        isMl ? 'ദയവായി നിങ്ങളുടെ മുഴുവൻ പേര് നൽകുക.' : 'Please enter your full name.'
+      );
+      return;
+    }
+    if (phone10.length !== 10) {
+      setAuthError(
+        isMl
+          ? 'ദയവായി ശരിയായ 10-അക്ക മൊബൈൽ നമ്പർ നൽകുക.'
+          : 'Please enter a valid 10-digit mobile number.'
+      );
+      return;
+    }
+
+    setAuthBusy(true);
+    const phoneRefKey = makeUploaderPhoneRefId(phone10);
+
+    try {
+      // If mobile number is already registered, route directly to their existing status / ID screen
+      const existingPhoneSnap = await getDoc(doc(db, 'dress_uploader_refs', phoneRefKey));
+      if (existingPhoneSnap.exists()) {
+        persistSessionKey(phoneRefKey);
+        setRegName('');
+        setRegPhone('');
+        return;
+      }
+
+      const { first, last, counterKey } = getUploaderIdParts(cleanName);
+      const counterRef = doc(db, 'dress_uploader_counters', counterKey);
+      const phoneRef = doc(db, 'dress_uploader_refs', phoneRefKey);
+
+      await runTransaction(db, async tx => {
+        // 1. All reads first
+        const phoneSnap = await tx.get(phoneRef);
+        if (phoneSnap.exists()) {
+          return;
+        }
+
+        const counterSnap = await tx.get(counterRef);
+        const prevSeries = counterSnap.exists() ? Number(counterSnap.data().series) : 1;
+        const prevCounter = counterSnap.exists() ? Number(counterSnap.data().counter) : 0;
+        const next = nextUploaderSeriesAndCounter(prevSeries, prevCounter);
+        const generatedId = formatUploaderId(first, last, next.series, next.counter);
+
+        const codeRef = doc(db, 'dress_uploader_refs', makeUploaderCodeRefId(generatedId));
+        const codeSnap = await tx.get(codeRef);
+        if (codeSnap.exists()) {
+          throw new Error('ID collision detected. Please tap Register again.');
+        }
+
+        const nowIso = new Date().toISOString();
+        const uploaderRecord: DressUploaderRecord = {
+          uploaderId: generatedId,
+          fullName: cleanName,
+          phone: phone10,
+          status: 'PENDING',
+          rejectionReason: '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const refRecord: DressUploaderRef = {
+          uploaderId: generatedId,
+          fullName: cleanName,
+          phone: phone10,
+          status: 'PENDING',
+          rejectionReason: '',
+          updatedAt: nowIso,
+        };
+
+        // 2. Atomic writes
+        tx.set(counterRef, {
+          series: next.series,
+          counter: next.counter,
+          updatedAt: nowIso,
+        });
+        tx.set(doc(db, 'dress_uploaders', generatedId), uploaderRecord);
+        tx.set(phoneRef, refRecord);
+        tx.set(codeRef, refRecord);
+      });
+
+      persistSessionKey(phoneRefKey);
+      setRegName('');
+      setRegPhone('');
+    } catch (err: any) {
+      setAuthError(
+        err?.message && /collision/i.test(err.message)
+          ? err.message
+          : isMl
+            ? 'രജിസ്റ്റർ ചെയ്യാൻ കഴിഞ്ഞില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.'
+            : 'Could not complete registration. Please check your connection and try again.'
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResubmitForApproval = async () => {
+    if (!activeUploader) return;
+    setResubmitting(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const cleanId = normalizeUploaderId(activeUploader.uploaderId);
+      const cleanPhone = normalizeUploaderPhone(activeUploader.phone);
+      const batch = writeBatch(db);
+
+      batch.update(doc(db, 'dress_uploaders', cleanId), {
+        status: 'PENDING',
+        rejectionReason: '',
+        updatedAt: nowIso,
+      });
+
+      const refPayload: DressUploaderRef = {
+        uploaderId: cleanId,
+        fullName: activeUploader.fullName,
+        phone: cleanPhone,
+        status: 'PENDING',
+        rejectionReason: '',
+        updatedAt: nowIso,
+      };
+      if (cleanPhone.length === 10) {
+        batch.set(doc(db, 'dress_uploader_refs', makeUploaderPhoneRefId(cleanPhone)), refPayload);
+      }
+      batch.set(doc(db, 'dress_uploader_refs', makeUploaderCodeRefId(cleanId)), refPayload);
+
+      await batch.commit();
+    } catch {
+      setAuthError(
+        isMl
+          ? 'വീണ്ടും അയക്കാൻ കഴിഞ്ഞില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.'
+          : 'Could not re-submit right now. Please try again.'
+      );
+    } finally {
+      setResubmitting(false);
+    }
+  };
+
+  const handleCopyId = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      // clipboard unavailable
+    }
   };
 
   // Merge built-in dress categories with any existing apparel categories from DB
@@ -149,25 +481,20 @@ export default function DressUploadPortal() {
     return result;
   }, [categories]);
 
-  // Show dresses uploaded through /dress-upload or belonging to clothing/apparel categories
+  // Strict privacy filter: ONLY dresses uploaded by the logged-in activeUploaderId
   const uploadedDresses = useMemo(() => {
+    if (!activeUploaderId) return [];
     return products
       .filter(
-        p =>
-          p &&
-          p.id &&
-          (p.sectionLabel === 'dress_upload' ||
-            DRESS_CATEGORY_REGEX.test(p.category || '') ||
-            (Array.isArray(p.availableSizes) && p.availableSizes.length > 0))
+        p => p && p.id && normalizeUploaderId(p.uploaderId) === activeUploaderId
       )
       .slice()
       .sort((a, b) => {
-        // Keep newest timestamp-suffixed IDs on top
         const aTs = Number(String(a.id).replace(/\D/g, '').slice(-13) || 0);
         const bTs = Number(String(b.id).replace(/\D/g, '').slice(-13) || 0);
         return bTs - aTs;
       });
-  }, [products]);
+  }, [products, activeUploaderId]);
 
   const parsedSale = Math.max(0, Number(sellingPrice) || 0);
   const parsedMrp = Math.max(0, Number(mrpPrice) || 0);
@@ -207,7 +534,7 @@ export default function DressUploadPortal() {
       for (const file of picked) {
         const compressed = await compressImageToTargetKB(file, 65);
         const ext = getImageExtensionFromDataUrl(compressed.dataUrl);
-        const storagePath = `dress_uploads/dress_${Date.now()}_${Math.random()
+        const storagePath = `dress_uploads/${activeUploaderId || 'staff'}/dress_${Date.now()}_${Math.random()
           .toString(36)
           .slice(2, 7)}.${ext}`;
         const cloudUrl = await uploadDataUrlToStorage(compressed.dataUrl, storagePath);
@@ -254,22 +581,15 @@ export default function DressUploadPortal() {
     setPhotos(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const resetForm = () => {
-    setEditingId(null);
-    setPhotos([]);
-    setTitle('');
-    setCategory("Women's Wear");
-    setSelectedSizes(['M', 'L', 'XL']);
-    setSellingPrice('');
-    setMrpPrice('');
-    setColorText('');
-    setFabricText('');
-    setDescription('');
-    setInStock(true);
-    setStockQty('10');
-  };
-
   const handleStartEdit = (prod: Product) => {
+    if (!activeUploaderId || normalizeUploaderId(prod.uploaderId) !== activeUploaderId) {
+      showFeedback(
+        isMl ? 'നിങ്ങൾക്ക് സ്വന്തം ഡ്രസ്സുകൾ മാത്രമേ തിരുത്താനാകൂ.' : 'You can only edit your own uploaded dresses.',
+        'error'
+      );
+      return;
+    }
+
     setEditingId(prod.id);
     const gallery =
       Array.isArray(prod.galleryImages) && prod.galleryImages.length > 0
@@ -325,13 +645,23 @@ export default function DressUploadPortal() {
     try {
       await setDoc(doc(db, 'categories', catId), mapCategoryToDb(newCat), { merge: true });
     } catch {
-      // Category creation is non-blocking if offline
+      // Category creation is non-blocking
     }
   };
 
   const handleSaveDress = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+
+    if (!activeUploader || activeUploader.status !== 'APPROVED' || !activeUploaderId) {
+      showFeedback(
+        isMl
+          ? 'ഡ്രസ്സ് അപ്‌ലോഡ് ചെയ്യാൻ മാനേജർ അംഗീകാരം ആവശ്യമാണ്.'
+          : 'Manager approval is required before uploading dresses.',
+        'error'
+      );
+      return;
+    }
 
     const cleanTitle = title.trim().slice(0, 200);
     if (cleanTitle.length < 2) {
@@ -375,6 +705,14 @@ export default function DressUploadPortal() {
     const docId = editingId || `dress_${Date.now()}`;
     const existing = products.find(p => p.id === docId);
 
+    if (editingId && (!existing || normalizeUploaderId(existing.uploaderId) !== activeUploaderId)) {
+      showFeedback(
+        isMl ? 'നിങ്ങൾക്ക് സ്വന്തം ഡ്രസ്സുകൾ മാത്രമേ തിരുത്താനാകൂ.' : 'You can only edit your own uploaded dresses.',
+        'error'
+      );
+      return;
+    }
+
     const dressProduct: Product = {
       id: docId,
       name: cleanTitle,
@@ -406,19 +744,14 @@ export default function DressUploadPortal() {
       availableSizes: selectedSizes.slice(0, 15),
       fabricMaterial: cleanFabric || undefined,
       colorVariants: existing?.colorVariants || [],
+      uploaderId: activeUploaderId,
+      uploaderName: activeUploader.fullName,
     };
 
     setSaving(true);
     try {
       await ensureCategoryExistsInDb(cleanCategory);
       await setDoc(doc(db, 'products', docId), mapProductToDb(dressProduct), { merge: true });
-      clearCatalogDirty();
-
-      const nextProducts = editingId
-        ? updateCatalogProduct(dressProduct)
-        : addCatalogProduct(dressProduct);
-      clearCatalogDirty();
-      setProducts(nextProducts);
 
       const msg = editingId
         ? isMl
@@ -446,12 +779,18 @@ export default function DressUploadPortal() {
   const handleConfirmDelete = async () => {
     if (!confirmDeleteItem) return;
     const target = confirmDeleteItem;
+    if (!activeUploaderId || normalizeUploaderId(target.uploaderId) !== activeUploaderId) {
+      setConfirmDeleteItem(null);
+      showFeedback(
+        isMl ? 'നിങ്ങൾക്ക് സ്വന്തം ഡ്രസ്സുകൾ മാത്രമേ നീക്കം ചെയ്യാനാകൂ.' : 'You can only delete your own uploaded dresses.',
+        'error'
+      );
+      return;
+    }
+
     setDeletingId(target.id);
     try {
       await deleteDoc(doc(db, 'products', target.id));
-      const nextProducts = deleteCatalogProduct(target.id);
-      clearCatalogDirty();
-      setProducts(nextProducts);
       if (editingId === target.id) resetForm();
       showFeedback(
         isMl ? `"${target.name}" നീക്കം ചെയ്തു.` : `Removed "${target.name}".`,
@@ -566,12 +905,330 @@ export default function DressUploadPortal() {
     );
   };
 
+  // Shared minimal header for Auth / Pending / Rejected views
+  const renderMinimalHeader = () => (
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-rose-100 shadow-2xs">
+      <div className="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white text-xl flex items-center justify-center shadow-sm shrink-0">
+            👗
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-slate-900 leading-tight truncate">
+              {isMl ? 'ഡ്രസ്സ് അപ്‌ലോഡ് സ്റ്റുഡിയോ' : 'Dress Upload Studio'}
+            </h1>
+            <p className="text-[11px] font-semibold text-rose-600 truncate">
+              {isMl ? 'അപ്‌ലോഡർ ലോഗിൻ & അംഗീകാരം' : 'Uploader Registration & Access'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setLang(prev => (prev === 'en' ? 'ml' : 'en'))}
+          className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-black shrink-0 cursor-pointer transition"
+        >
+          {isMl ? 'EN' : 'മലയാളം'}
+        </button>
+      </div>
+    </header>
+  );
+
+  // GATE 1: Loading saved session
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-16 text-center space-y-2">
+          <p className="text-3xl">👗</p>
+          <p className="text-sm font-black text-slate-800">
+            {isMl ? 'അക്കൗണ്ട് പരിശോധിക്കുന്നു...' : 'Checking your uploader account...'}
+          </p>
+        </main>
+      </div>
+    );
+  }
+
+  // GATE 2: Login / Register (No Password, No OTP)
+  if (!activeUploader) {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-6 space-y-4">
+          <div className="bg-white rounded-3xl border border-rose-100 p-5 shadow-xs space-y-4">
+            <div className="text-center space-y-1">
+              <h2 className="text-lg font-black text-slate-900">
+                {authMode === 'login'
+                  ? isMl
+                    ? 'സ്റ്റുഡിയോ ലോഗിൻ'
+                    : 'Uploader Login'
+                  : isMl
+                    ? 'പുതിയ അപ്‌ലോഡർ രജിസ്ട്രേഷൻ'
+                    : 'New Uploader Registration'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {authMode === 'login'
+                  ? isMl
+                    ? 'മൊബൈൽ നമ്പർ അല്ലെങ്കിൽ Uploader ID Code ഉപയോഗിച്ച് പ്രവേശിക്കുക'
+                    : 'Sign in with your registered Mobile Number or ID Code (No password or OTP)'
+                  : isMl
+                    ? 'പേരും മൊബൈൽ നമ്പറും നൽകി നിങ്ങളുടെ Uploader ID Code നേടുക'
+                    : 'Register with your Name & Mobile Number to get your unique ID Code'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-rose-50">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className={`h-10 rounded-xl text-xs font-black transition cursor-pointer ${
+                  authMode === 'login'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-rose-800 hover:bg-rose-100'
+                }`}
+              >
+                {isMl ? 'ലോഗിൻ' : 'Login'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                }}
+                className={`h-10 rounded-xl text-xs font-black transition cursor-pointer ${
+                  authMode === 'register'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-rose-800 hover:bg-rose-100'
+                }`}
+              >
+                {isMl ? 'രജിസ്റ്റർ' : 'Register'}
+              </button>
+            </div>
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-bold text-red-800"
+              >
+                {authError}
+              </div>
+            )}
+
+            {authMode === 'login' ? (
+              <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-black text-slate-800">
+                    {isMl
+                      ? 'മൊബൈൽ നമ്പർ അല്ലെങ്കിൽ ID Code *'
+                      : 'Mobile Number or Uploader ID Code *'}
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={loginInput}
+                    onChange={e => setLoginInput(e.target.value)}
+                    placeholder={isMl ? 'ഉദാ: 9876543210 അല്ലെങ്കിൽ A01L0001' : 'e.g. 9876543210 or A01L0001'}
+                    className="w-full h-12 px-4 rounded-2xl border border-slate-300 bg-slate-50 text-sm font-bold outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="w-full h-12 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white font-black text-sm shadow-md cursor-pointer disabled:opacity-60"
+                >
+                  {authBusy
+                    ? isMl
+                      ? 'പരിശോധിക്കുന്നു...'
+                      : 'Checking...'
+                    : isMl
+                      ? 'പ്രവേശിക്കുക →'
+                      : 'Continue →'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-black text-slate-800">
+                    {isMl ? 'മുഴുവൻ പേര് *' : 'Full Name *'}
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={regName}
+                    onChange={e => setRegName(e.target.value)}
+                    placeholder={isMl ? 'നിങ്ങളുടെ പേര് നൽകുക' : 'Enter your full name'}
+                    className="w-full h-12 px-4 rounded-2xl border border-slate-300 bg-slate-50 text-sm font-bold outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-black text-slate-800">
+                    {isMl ? '10-അക്ക മൊബൈൽ നമ്പർ *' : '10-Digit Mobile Number *'}
+                  </span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    value={regPhone}
+                    onChange={e => setRegPhone(e.target.value)}
+                    placeholder="9876543210"
+                    className="w-full h-12 px-4 rounded-2xl border border-slate-300 bg-slate-50 text-sm font-bold tabular-nums outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="w-full h-12 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white font-black text-sm shadow-md cursor-pointer disabled:opacity-60"
+                >
+                  {authBusy
+                    ? isMl
+                      ? 'ID തയ്യാറാക്കുന്നു...'
+                      : 'Creating Your ID...'
+                    : isMl
+                      ? 'രജിസ്റ്റർ ചെയ്ത് ID Code നേടുക'
+                      : 'Register & Get ID Code'}
+                </button>
+              </form>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // GATE 3: Pending Manager Approval screen
+  if (activeUploader.status === 'PENDING') {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-6 space-y-4">
+          <div className="bg-white rounded-3xl border border-amber-200 p-6 shadow-xs text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 text-2xl flex items-center justify-center mx-auto">
+              ⏳
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-lg font-black text-slate-900">
+                {isMl ? 'മാനേജർ അംഗീകാരം കാത്തിരിക്കുന്നു' : 'Pending Manager Approval'}
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {isMl
+                  ? 'നിങ്ങളുടെ രജിസ്ട്രേഷൻ ലഭിച്ചിട്ടുണ്ട്. മാനേജർ അംഗീകരിച്ച ഉടൻ തന്നെ ഡ്രസ്സ് അപ്‌ലോഡ് ചെയ്യാം.'
+                  : 'Your registration has been submitted. Once the Manager approves your ID, this page will unlock automatically.'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+                {isMl ? 'നിങ്ങളുടെ Uploader ID Code' : 'Your Uploader ID Code'}
+              </p>
+              <p className="text-2xl font-mono font-black tracking-widest text-rose-950">
+                {activeUploader.uploaderId}
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleCopyId(activeUploader.uploaderId)}
+                className="h-8 px-4 rounded-xl bg-white border border-rose-200 text-rose-800 text-xs font-extrabold cursor-pointer hover:bg-rose-100 transition"
+              >
+                {copiedId
+                  ? isMl
+                    ? '✓ കോപ്പി ചെയ്തു'
+                    : '✓ Copied!'
+                  : isMl
+                    ? 'ID കോപ്പി ചെയ്യുക'
+                    : 'Copy ID Code'}
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-600 font-semibold space-y-0.5 tabular-nums">
+              <p>{activeUploader.fullName}</p>
+              <p>📱 {activeUploader.phone}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full h-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold cursor-pointer transition"
+            >
+              {isMl ? 'ലോഗിൻ പേജിലേക്ക് മടങ്ങുക' : 'Back to Login'}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // GATE 4: Rejected screen (with Re-submit option)
+  if (activeUploader.status === 'REJECTED') {
+    return (
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10">
+        {renderMinimalHeader()}
+        <main className="max-w-md mx-auto px-4 pt-6 space-y-4">
+          <div className="bg-white rounded-3xl border border-red-200 p-6 shadow-xs text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-700 text-2xl flex items-center justify-center mx-auto">
+              ⚠️
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-lg font-black text-slate-900">
+                {isMl ? 'അക്കൗണ്ട് നിരസിച്ചു' : 'Approval Not Granted'}
+              </h2>
+              <p className="text-xs font-mono font-black text-slate-700">
+                ID: {activeUploader.uploaderId}
+              </p>
+            </div>
+
+            {activeUploader.rejectionReason && (
+              <div className="rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-xs font-bold text-red-800">
+                {activeUploader.rejectionReason}
+              </div>
+            )}
+
+            {authError && (
+              <div className="rounded-2xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-800">
+                {authError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={resubmitting}
+                onClick={() => void handleResubmitForApproval()}
+                className="w-full h-12 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-black cursor-pointer disabled:opacity-60"
+              >
+                {resubmitting
+                  ? isMl
+                    ? 'അയക്കുന്നു...'
+                    : 'Submitting...'
+                  : isMl
+                    ? 'വീണ്ടും അംഗീകാരത്തിന് അയക്കുക'
+                    : 'Re-submit for Approval'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full h-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold cursor-pointer"
+              >
+                {isMl ? 'ലോഗിൻ പേജിലേക്ക് മടങ്ങുക' : 'Back to Login'}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // APPROVED STUDIO: Only accessible when status === 'APPROVED'
   return (
     <div
       ref={formTopRef}
       className="min-h-screen w-full max-w-full overflow-x-clip bg-[#fff8f9] text-slate-900 pb-10"
     >
-      {/* Simple Clean Header */}
+      {/* Clean Header with Approved Uploader ID Badge & Logout */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-rose-100 shadow-2xs">
         <div className="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -582,19 +1239,29 @@ export default function DressUploadPortal() {
               <h1 className="text-base font-black text-slate-900 leading-tight truncate">
                 {isMl ? 'ഡ്രസ്സ് അപ്‌ലോഡ് സ്റ്റുഡിയോ' : 'Dress Upload Studio'}
               </h1>
-              <p className="text-[11px] font-semibold text-rose-600 truncate">
-                {isMl ? 'ഫോട്ടോ ചേർത്ത് ഉടൻ വെബ്സൈറ്റിൽ ഇടാം' : 'Quick Photo Upload for Dresses'}
+              <p className="text-[11px] font-bold text-rose-700 truncate">
+                {activeUploader.fullName} ·{' '}
+                <span className="font-mono font-black">{activeUploader.uploaderId}</span>
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLang(prev => (prev === 'en' ? 'ml' : 'en'))}
-            className="h-9 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-black shrink-0 cursor-pointer transition"
-          >
-            {isMl ? 'EN' : 'മലയാളം'}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang(prev => (prev === 'en' ? 'ml' : 'en'))}
+              className="h-9 px-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-black cursor-pointer transition"
+            >
+              {isMl ? 'EN' : 'മലയാളം'}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition"
+            >
+              {isMl ? 'പുറത്ത്' : 'Logout'}
+            </button>
+          </div>
         </div>
 
         {/* Simple Two-Tab Switcher */}
@@ -619,7 +1286,7 @@ export default function DressUploadPortal() {
                 : 'bg-rose-50 text-rose-800 hover:bg-rose-100'
             }`}
           >
-            📋 {isMl ? 'അപ്‌ലോഡ് ചെയ്തവ' : 'Uploaded'} ({uploadedDresses.length})
+            📋 {isMl ? 'എന്റെ ഡ്രസ്സുകൾ' : 'My Uploaded'} ({uploadedDresses.length})
           </button>
         </div>
       </header>
@@ -644,7 +1311,7 @@ export default function DressUploadPortal() {
               {editingId && (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-amber-900">
                   <span>
-                    {isMl ? '✏️ തിരഞ്ഞെടുത്ത ഡ്രസ്സ് തിരുത്തുന്നു' : '✏️ Editing an uploaded dress'}
+                    {isMl ? '✏️ തിരഞ്ഞെടുത്ത ഡ്രസ്സ് തിരുത്തുന്നു' : '✏️ Editing your uploaded dress'}
                   </span>
                   <button
                     type="button"
@@ -970,12 +1637,12 @@ export default function DressUploadPortal() {
               </button>
             </form>
 
-            {/* Quick Recent Uploads Preview below the Form */}
+            {/* Quick Recent Uploads Preview (strictly own items only) */}
             {uploadedDresses.length > 0 && (
               <section className="space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-black text-slate-900">
-                    {isMl ? 'അവസാനം അപ്‌ലോഡ് ചെയ്തവ' : 'Recently Uploaded'}
+                    {isMl ? 'നിങ്ങൾ അവസാനം അപ്‌ലോഡ് ചെയ്തവ' : 'Your Recently Uploaded'}
                   </h2>
                   <button
                     type="button"
@@ -1000,8 +1667,8 @@ export default function DressUploadPortal() {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black text-slate-900">
                 {isMl
-                  ? `അപ്‌ലോഡ് ചെയ്ത ഡ്രസ്സുകൾ (${uploadedDresses.length})`
-                  : `Uploaded Dresses (${uploadedDresses.length})`}
+                  ? `നിങ്ങളുടെ ഡ്രസ്സുകൾ (${uploadedDresses.length})`
+                  : `Your Uploaded Dresses (${uploadedDresses.length})`}
               </h2>
               <button
                 type="button"
@@ -1017,18 +1684,18 @@ export default function DressUploadPortal() {
 
             {loadingList ? (
               <div className="bg-white rounded-2xl border border-rose-100 p-8 text-center text-xs font-bold text-slate-500">
-                {isMl ? 'ലോഡ് ചെയ്യുന്നു...' : 'Loading dresses...'}
+                {isMl ? 'ലോഡ് ചെയ്യുന്നു...' : 'Loading your dresses...'}
               </div>
             ) : uploadedDresses.length === 0 ? (
               <div className="bg-white rounded-2xl border border-dashed border-rose-200 p-8 text-center space-y-2">
                 <p className="text-3xl">👗</p>
                 <p className="text-sm font-black text-slate-800">
-                  {isMl ? 'ഇതുവരെ ഡ്രസ്സുകൾ ചേർത്തിട്ടില്ല' : 'No dresses uploaded yet'}
+                  {isMl ? 'നിങ്ങൾ ഇതുവരെ ഡ്രസ്സുകൾ ചേർത്തിട്ടില്ല' : 'No dresses uploaded by you yet'}
                 </p>
                 <p className="text-xs text-slate-500">
                   {isMl
                     ? 'ആദ്യത്തെ ഡ്രസ്സ് ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യാൻ താഴെയുള്ള ബട്ടൺ അമർത്തുക.'
-                    : 'Tap the button below to upload your first dress photo.'}
+                    : 'Only dresses uploaded with your ID Code will appear here.'}
                 </p>
                 <button
                   type="button"

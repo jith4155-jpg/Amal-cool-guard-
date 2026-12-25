@@ -42,6 +42,7 @@ import AdminSeoBox from './AdminSeoBox';
 import AdminBrandDetailsBox from './AdminBrandDetailsBox';
 import DressVariantsEditor from './DressVariantsEditor';
 import DynamicCategorySpecsFields from './DynamicCategorySpecsFields';
+import AdminDressUploaderApprovals from './AdminDressUploaderApprovals';
 import { hasCustomSeoDetails } from '../utils/seoManager';
 import { parseGatewayMetaFromSettings } from '../utils/paymentGateway';
 import { Product, ProductColorVariant, ProductPlacement, ProductReview } from '../data/mockProducts';
@@ -416,7 +417,7 @@ export default function AdminDashboard() {
   const adminSectionFilterState = useState<string>('all');
   const [adminSectionFilter, setAdminSectionFilter] = adminSectionFilterState;
   const [productWorkspaceTab, setProductWorkspaceTab] = useState<
-    'add-product' | 'dress-upload' | 'manage-categories' | 'storefront-sections'
+    'add-product' | 'dress-upload' | 'uploader-approvals' | 'manage-categories' | 'storefront-sections'
   >('add-product');
   const [showQuickAddCatInForm, setShowQuickAddCatInForm] = useState(false);
   const [quickAddCatName, setQuickAddCatName] = useState('');
@@ -4486,6 +4487,18 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
 
             <button
               type="button"
+              onClick={() => setProductWorkspaceTab('uploader-approvals')}
+              className={`flex-1 min-w-[145px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                productWorkspaceTab === 'uploader-approvals'
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+              }`}
+            >
+              <span>🛡️ Uploader Approvals</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setProductWorkspaceTab('manage-categories')}
               className={`flex-1 min-w-[140px] h-8 px-3 rounded-lg text-[11px] font-extrabold transition flex items-center justify-center gap-1 whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                 productWorkspaceTab === 'manage-categories'
@@ -4508,6 +4521,10 @@ AMOUNT: ₹${order.price || 2499} (${order.paymentMethod || 'UPI'})${gstLine}${
               <span>Sections</span>
             </button>
           </div>
+
+          {productWorkspaceTab === 'uploader-approvals' && (
+            <AdminDressUploaderApprovals showToast={showToast} products={products} />
+          )}
 
           {/* SECTION TAB 2: MANAGE CATEGORIES */}
           {productWorkspaceTab === 'manage-categories' && (
